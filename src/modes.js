@@ -18,6 +18,12 @@ class FreeMode {
     this.piano = piano;
     this.notesEl = document.getElementById("free-notes");
     this.chordEl = document.getElementById("free-chord");
+    this.degreesEl = document.getElementById("free-degrees");
+    this.staffEl2 = document.getElementById("free-staff");     // 押している音のリアルタイム五線
+    this.emptyEl = document.getElementById("fs-empty");
+    this._lastChord = null;
+    const goto = document.getElementById("fs-goto-compose");
+    if (goto) goto.addEventListener("click", () => { const t = document.querySelector('.tab[data-mode="compose"]'); if (t) t.click(); });
 
     // 参考楽譜（AI作曲・楽譜エディタで保存した曲を表示して、見ながら演奏する）
     this.songSel = document.getElementById("fs-song");
@@ -35,8 +41,48 @@ class FreeMode {
   }
   update(notes) {
     this.notesEl.textContent = notes.length ? notes.map(midiToName).join("  ") : "—";
-    const chord = detectChord(notes);
-    this.chordEl.textContent = chord || (notes.length >= 3 ? "(該当なし)" : "—");
+    const parts = detectChordParts(notes);
+    const chord = parts ? makeChordName(NOTE_NAMES[parts.rootPc], parts.typeKey) : null;
+    const text = chord || (notes.length >= 3 ? "該当するコードなし" : "—");
+    // コード名だけが主役サイズ。「該当なし」やプレースホルダは添え書きの大きさに落とす
+    // （文字数が多いぶん、主役サイズのままだと画面を占領してしまうため）。
+    if (text !== this._lastChord) {
+      this._lastChord = text;
+      this.chordEl.textContent = text;
+      this.chordEl.classList.toggle("muted", !chord);
+      // コードが変わった瞬間だけ軽く弾ませる（差し替わるだけだと演奏している実感が出ない）
+      this.chordEl.classList.remove("bump");
+      void this.chordEl.offsetWidth;                      // アニメーションを再開させるための reflow
+      if (chord) this.chordEl.classList.add("bump");
+    }
+    this.renderDegrees(parts);
+    this.renderLiveStaff(notes);
+  }
+
+  // 度数の輪（R / 3 / 5 …）。「何のコードか」だけでなく「どういう構成か」を見せる。
+  renderDegrees(parts) {
+    if (!this.degreesEl) return;
+    const degs = parts && CHORD_TYPES[parts.typeKey] ? CHORD_TYPES[parts.typeKey].degrees : null;
+    if (!degs) { this.degreesEl.innerHTML = ""; return; }
+    this.degreesEl.innerHTML = degs
+      .map((d, i) => `<span class="np-deg${i === 0 ? " root" : ""}">${i === 0 ? "R" : d}</span>`)
+      .join("");
+  }
+
+  // いま押している音を五線に描く（空いていた中央を「機能」で埋める）。
+  // 何も押していないときは全休符の小節を描く＝五線が消えないので、下の要素が上下しない。
+  renderLiveStaff(notes) {
+    if (!this.staffEl2) return;
+    const key = notes.slice().sort((a, b) => a - b).join(",");
+    if (key === this._staffKey) return;                   // 同じ音の集合なら描き直さない
+    this._staffKey = key;
+    this.staffEl2.innerHTML = "";
+    this.staffEl2.classList.toggle("idle", !notes.length);
+    const names = notes.slice().sort((a, b) => a - b).map(midiToName);
+    const spec = !names.length ? { rest: true, beats: 4 }
+      : names.length > 1 ? { chord: names, beats: 4 }
+      : { name: names[0], beats: 4 };
+    this.staffEl2.appendChild(renderStaff([spec], {}));
   }
 
   // ライブラリの一覧をセレクタに反映（選択は維持）。ScoreLibrary は editor.js 由来。
@@ -63,8 +109,13 @@ class FreeMode {
     if (!this.staffEl) return;
     this.staffEl.innerHTML = "";
     this.host = null;
-    if (!this.songData) { this.staffEl.hidden = true; return; }
+    if (!this.songData) {
+      this.staffEl.hidden = true;
+      if (this.emptyEl) this.emptyEl.hidden = false;      // 曲が無いときだけ空状態を出す
+      return;
+    }
     this.staffEl.hidden = false;
+    if (this.emptyEl) this.emptyEl.hidden = true;
     this.host = renderSongStaff(this.songData, this.staffEl.clientWidth || 700);
     this.staffEl.appendChild(this.host);
   }
@@ -290,7 +341,7 @@ class LearnMode {
       if (hasExample) {
         const b2 = document.createElement("button");
         b2.className = "btn ghost example-btn";
-        b2.textContent = "🎵 応用例を聴く";
+        b2.className += " icon-btn"; b2.innerHTML = ICONS.svg("play", 15) + "応用例を聴く";
         b2.addEventListener("click", () => this.playExample());
         bar.appendChild(b2);
         this.exampleBtn = b2;
@@ -376,7 +427,7 @@ class LearnMode {
   // ---- 応用例（その概念を使った短いメロディ＋伴奏）----
   _updateExampleBtn() {
     if (!this.exampleBtn) return;
-    this.exampleBtn.textContent = this._exBusy ? "🎵 再生中…" : "🎵 応用例を聴く";
+    this.exampleBtn.innerHTML = ICONS.svg(this._exBusy ? "stop" : "play", 15) + (this._exBusy ? "再生中…" : "応用例を聴く");
     this.exampleBtn.disabled = this._exBusy;
   }
 
@@ -597,7 +648,7 @@ class LearnMode {
     const box = document.createElement("div");
     box.className = "practice-box";
     box.innerHTML = `
-      <p class="phase-label">✍️ 練習 — ${p.label || ""}</p>
+      <p class="phase-label">練習 — ${p.label || ""}</p>
       <div class="quiz-prompt">
         <span class="quiz-label" id="p-label">次を弾いてください</span>
         <span class="quiz-chord" id="p-target">—</span>
@@ -663,7 +714,7 @@ class LearnMode {
     this.pIndex += 1;
     if (this.pIndex >= this.pSeq.length) {
       this.refs.bar.style.width = "100%";
-      this.refs.target.textContent = "🎉";
+      this.refs.target.textContent = "クリア";
       this.refs.label.textContent = "できました！";
       this.refs.feedback.textContent = "クリア！";
       this.refs.feedback.className = "quiz-feedback correct";
@@ -671,7 +722,7 @@ class LearnMode {
       this.completed.add(this.topic.title); this.save(); this.renderList();
       return;
     }
-    this.refs.feedback.textContent = "✅ いいね！";
+    this.refs.feedback.textContent = "いいね！";
     this.refs.feedback.className = "quiz-feedback correct";
     if (lock) this.timers.push(setTimeout(() => { this.locked = false; this.showPracticeStep(); }, 550));
     else this.showPracticeStep();

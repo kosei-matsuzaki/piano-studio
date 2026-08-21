@@ -291,13 +291,13 @@ class Piano {
       this.node = null;
     }
     this.ready = false;
-    this._setStatus(`🎵 ${def.label} を読み込み中...`);
+    this._setStatus(`${def.label} を読み込み中…`);
     const node = def.make().toDestination();
     if (node.volume) node.volume.value = def.volume ?? -8;
     this.node = node;
     if (def.sampled) await Tone.loaded(); // 全バッファのロードを待つ
     this.ready = true;
-    this._setStatus(`🔊 ${def.label}`);
+    this._setStatus(def.label);
   }
 
   // 楽器を切り替え（必要ならAudioContextも開始）
@@ -340,8 +340,16 @@ class Piano {
   }
 
   // 単音/和音を鍵盤ハイライトなしで鳴らす（流れるメロディ用）。velocity(0-1,省略可)で強弱。
-  playTones(names, durationSec, velocity) {
-    if (this.ready && names) this.node.triggerAttackRelease(names, durationSec, undefined, velocity);
+  // time を渡すとオーディオクロックの絶対時刻でスケジュールする（サンプル精度＝再生の揺れ防止）。
+  // 省略時は従来どおり「今」発音（単発試聴・鍵盤入力用）。
+  playTones(names, durationSec, velocity, time) {
+    if (this.ready && names) this.node.triggerAttackRelease(names, durationSec, time, velocity);
+  }
+
+  // 再生開始の基準となるオーディオクロック時刻（現在＋わずかな安全マージン）。
+  // これに各音の相対秒を足して playTones の time に渡すと、setTimeout の揺れに依存しない発音になる。
+  audioNow(offsetSec) {
+    return (window.Tone ? Tone.now() : 0) + (offsetSec || 0);
   }
 
   // ---- リズム編用の合成ドラムキット（選択楽器とは独立）----

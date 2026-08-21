@@ -45,6 +45,26 @@ function switchMode(mode) {
 tabs.forEach((t) => t.addEventListener("click", () => switchMode(t.dataset.mode)));
 document.body.dataset.mode = currentMode;
 
+// ---- テーマ切り替え（ライト / ダーク） ----
+// 明示指定が無いときは OS 設定に追従。トグルすると localStorage に保存して固定する。
+(function initTheme() {
+  const root = document.documentElement;
+  const btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const effective = () => root.getAttribute("data-theme") || (media.matches ? "dark" : "light");
+  const sync = () => btn.setAttribute("aria-pressed", effective() === "dark" ? "true" : "false");
+  btn.addEventListener("click", () => {
+    const next = effective() === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("piano-theme", next); } catch (e) {}
+    sync();
+  });
+  // 明示指定が無い間は OS 設定の変化に追従
+  media.addEventListener("change", () => { if (!root.getAttribute("data-theme")) sync(); });
+  sync();
+})();
+
 // ---- ウィンドウリサイズ ----
 // 画面左端ドッキングのサイドレール用に、ヘッダー・下部ドックの実高さをCSS変数へ反映
 const appBarEl = document.querySelector(".app-bar");
@@ -142,6 +162,138 @@ window.addEventListener("keyup", (e) => {
 
 // マウス操作でも音声を有効化
 document.body.addEventListener("mousedown", () => piano.ensureAudio(), { once: true });
+
+// ---- メトロノーム ----
+// 選択楽器とは独立した専用クリック音を、オーディオクロックの絶対時刻へ先読み予約する
+// （setInterval の揺れに依存せず、一定テンポで刻む）。4拍子の頭(1拍目)を強拍として強調。
+class Metronome {
+  constructor(piano) {
+    this.piano = piano;
+    this.on = false;
+    this.bpm = 110;
+    this.beat = 0;
+    this._synth = null;
+    this._timer = null;
+    this._next = 0;
+    this._starting = false;
+    this._songBound = false;   // 曲の再生に同期中は、単体のフリー刻みを止めて曲側から鳴らす
+  }
+  _ensureSynth() {
+    if (this._synth || !window.Tone) return;
+    // ポリ音源にする：フリー刻みが予約済みの未来クリックと曲同期クリックが時間的に前後しても、
+    // 声部が分かれてモノ音源の「時刻は単調増加」制約に触れず、スケジュールエラーにならない。
+    this._synth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "triangle" },
+      envelope: { attack: 0.001, decay: 0.045, sustain: 0, release: 0.02 },
+    }).toDestination();
+    this._synth.volume.value = -6;
+  }
+  async toggle() {
+    if (this.on) { this.stop(); return false; }
+    await this.start();
+    return this.on;
+  }
+  async start() {
+    if (this._starting || this.on) return;
+    this._starting = true;
+    await this.piano.ensureAudio();          // AudioContext 開始（初回のみ）
+    this._starting = false;
+    this._ensureSynth();
+    if (!this._synth) return;
+    this.on = true;
+    this.beat = 0;
+    this._next = Tone.now() + 0.12;          // 先読みの余裕
+    this._timer = setInterval(() => this._schedule(), 25);
+    this._schedule();
+  }
+  // クリックを1回、オーディオクロックの絶対時刻 time で鳴らす（曲同期・フリー刻み共用）。
+  _click(time, accent) {
+    if (this._synth) this._synth.triggerAttackRelease(accent ? "C6" : "G5", 0.03, time, accent ? 1 : 0.6);
+  }
+  _schedule() {
+    if (!this.on || !this._synth || this._songBound) return;   // 曲同期中はフリー刻みを止める
+    const spb = 60 / this.bpm;               // 1拍の秒数
+    const horizon = Tone.now() + 0.08;       // 先読み幅（狭くして曲同期開始時の重なりを抑える）
+    while (this._next < horizon) {
+      this._click(this._next, this.beat % 4 === 0);            // 4拍子の頭を強拍に
+      this._next += spb;
+      this.beat++;
+    }
+  }
+  // 曲の再生から呼ぶ: その曲の拍位置(絶対時刻)にクリックを鳴らす。accent=小節頭。
+  clickAt(time, accent) { this._click(time, accent); }
+  // 曲の再生に同期する/しないを切り替える。同期中はフリー刻みを止め、解除時にフリーを頭から再開。
+  bindSong(bound) {
+    this._songBound = !!bound;
+    if (!bound && window.Tone) { this._next = Tone.now() + 0.06; this.beat = 0; }
+  }
+  stop() {
+    this.on = false;
+    this._songBound = false;
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+  }
+  setBpm(v) {
+    this.bpm = Math.max(30, Math.min(300, Math.round(v) || 110));  // 進行中でも次拍から新テンポに追従
+    return this.bpm;
+  }
+}
+
+const metro = new Metronome(piano);
+piano.metronome = metro;   // 各モードの再生から参照できるようにする（曲に同期してクリック）
+const metroToggle = document.getElementById("metro-toggle");
+const metroLabel = document.getElementById("metro-label");
+const setMetroLabel = () => { metroLabel.innerHTML = `${metro.bpm}<small> BPM</small>`; };
+try { const b = parseInt(localStorage.getItem("piano-metro-bpm"), 10); if (b) metro.setBpm(b); } catch (e) {}
+setMetroLabel();
+metroToggle.addEventListener("click", async () => {
+  const on = await metro.toggle();
+  metroToggle.classList.toggle("on", on);
+  metroToggle.setAttribute("aria-pressed", on ? "true" : "false");
+});
+const stepMetro = (d) => {
+  metro.setBpm(metro.bpm + d);
+  setMetroLabel();
+  try { localStorage.setItem("piano-metro-bpm", String(metro.bpm)); } catch (e) {}
+};
+document.getElementById("metro-down").addEventListener("click", () => stepMetro(-5));
+document.getElementById("metro-up").addEventListener("click", () => stepMetro(5));
+
+// ---- 鍵盤の表示 / 非表示 ----
+// 画面下の鍵盤を隠して楽譜の作業領域を広げられる（PCキー入力は隠しても有効）。
+const kbdToggle = document.getElementById("kbd-toggle");
+const applyKbdHidden = (hidden) => {
+  document.body.classList.toggle("kbd-hidden", hidden);
+  kbdToggle.classList.toggle("on", hidden);
+  kbdToggle.setAttribute("aria-pressed", hidden ? "true" : "false");
+  const lbl = kbdToggle.querySelector(".kbd-toggle-txt");
+  if (lbl) lbl.textContent = hidden ? "鍵盤を表示" : "鍵盤を隠す";
+  updateRailBounds();                        // ドック高さが変わるのでサイドレールの下端を再計算
+};
+let kbdHidden = false;
+try { kbdHidden = localStorage.getItem("piano-kbd-hidden") === "1"; } catch (e) {}
+applyKbdHidden(kbdHidden);
+kbdToggle.addEventListener("click", () => {
+  kbdHidden = !kbdHidden;
+  applyKbdHidden(kbdHidden);
+  try { localStorage.setItem("piano-kbd-hidden", kbdHidden ? "1" : "0"); } catch (e) {}
+});
+
+// ---- 設定ポップオーバー（音色・キー） ----
+// 演奏中に触らないコントロールはバーから畳み、必要なときだけ開く。
+(function initSettingsPop() {
+  const btn = document.getElementById("settings-btn");
+  const pop = document.getElementById("settings-pop");
+  if (!btn || !pop) return;
+  const setOpen = (open) => {
+    pop.hidden = !open;
+    btn.classList.toggle("on", open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); setOpen(pop.hidden); });
+  pop.addEventListener("click", (e) => e.stopPropagation());     // 中の select 操作で閉じない
+  document.addEventListener("click", () => setOpen(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+})();
 
 // 初期表示
 modes.free.update([]);

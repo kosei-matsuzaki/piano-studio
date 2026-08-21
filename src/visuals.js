@@ -74,7 +74,7 @@ function normalizeEntry(e) {
   if (typeof e === "string") return { names: [e], beats: 4 };
   if (Array.isArray(e)) return { names: e, beats: 4 };
   const beats = e.beats == null ? 4 : e.beats;
-  const expr = { dyn: e.dyn, mark: e.mark, slurNext: e.slurNext };
+  const expr = { dyn: e.dyn, mark: e.mark, slurNext: e.slurNext, userTie: e.userTie };
   if (e.rest) return { names: [], rest: true, beats, label: e.label, ...expr };
   if (e.chord) {
     if (Array.isArray(e.chord)) return { names: e.chord, label: e.label, beats, ...expr };
@@ -119,13 +119,28 @@ function makeStaveNote(e, opts, VF, clef) {
 }
 
 // エントリ列を小節（barBeats 拍ごと）に分割。barBeats 未指定なら全体で1小節。
+// 小節境界をまたぐ音符・休符は、境界でピースに分割する（例: 4拍めに置いた2分音符は
+// 「今の小節の残り1拍」＋「次の小節の1拍」へ）。分割の2つ目以降のピースには _tieFromPrev を付け、
+// buildMeasure でタイ（音符）としてつなぐ。ラベル・強弱・スラーは先頭ピースだけが持つ。
+// こうしないと後段 tileMeasure があふれ分を切り詰めてしまい、音価が短く化けて（タイにならない）。
 function splitMeasures(entries, barBeats) {
   if (!barBeats) return [entries.slice()];
+  const EPS = 1e-6;
   const measures = []; let cur = []; let acc = 0;
   entries.forEach((e) => {
-    cur.push(e);
-    acc += e.beats == null ? 4 : e.beats;
-    if (acc >= barBeats - 0.001) { measures.push(cur); cur = []; acc = 0; }
+    let remain = e.beats == null ? 4 : e.beats;
+    let first = true;
+    while (remain > EPS) {
+      const take = Math.min(barBeats - acc, remain);       // この小節に入るぶん
+      const piece = { ...e, beats: take };
+      if (!first) {                                         // 2つ目以降＝前のピースから続く
+        piece._tieFromPrev = true;
+        delete piece.label; delete piece.dyn; delete piece.mark; delete piece.slurNext;
+      }
+      cur.push(piece);
+      acc += take; remain -= take; first = false;
+      if (acc >= barBeats - EPS) { measures.push(cur); cur = []; acc = 0; }
+    }
   });
   if (cur.length) measures.push(cur);
   return measures;
@@ -140,12 +155,15 @@ function splitMeasures(entries, barBeats) {
 //   measuresPerRow:n   … 段（システム）あたりの小節数の上限。
 //   fitWidth:px        … コンテナ幅。密な小節で縮小してつぶれないよう、
 //                        この幅に収まる小節数まで自動で段を分ける。
-//   bass:[…]           … 指定すると下段（ヘ音記号）に伴奏を描き、大譜表にする。
+//   mid:[…]            … 指定すると2段目（ト音記号）に伴奏の和音を描く。
+//   bass:[…]           … 指定すると最下段（ヘ音記号）に伴奏を描き、大譜表にする。
 //                        各要素は normalizeEntry 互換で、小節ごとに barBeats 拍ぶん。
+//                        mid と bass の両方を渡すと3段譜（メロディ＋伴奏の大譜表）になる。
 // 8分・16分など旗のある音符は小節内で自動的に連桁（ビーム）でつながる。
 // }
 // 返り値 host には以下が付く（再生追従用）:
 //   host._marks        : 上段エントリごとのハイライト枠（休符は null）
+//   host._midMarks     : 2段目（伴奏の和音）エントリごとのハイライト枠（休符は null）
 //   host._bassMarks    : 下段（伴奏）エントリごとのハイライト枠（休符は null）
 //   host._measureRow   : 小節index → 段index
 //   host._measureMark  : 小節index → その小節の先頭音符の枠要素（スクロール位置合わせ用）
@@ -157,6 +175,7 @@ function renderStaff(noteSpecs, opts) {
   const host = document.createElement("div");
   host.className = "staff-host";
   host._marks = [];
+  host._midMarks = [];
   host._bassMarks = [];
   host._measureRow = [];
   host._measureMark = [];
@@ -193,23 +212,32 @@ function renderStaff(noteSpecs, opts) {
   host._marks = new Array(entries.length).fill(null);
 
   const hasBrackets = !!(opts.brackets && opts.brackets.length);
-  const hasLabels = !!opts.solfege || entries.some((e) => e.label !== undefined);
+  // コード名は伴奏（和音・ルート）の段だけに付くことも多いので、下段のラベルも見て判定する。
+  const anyLabel = (arr) => Array.isArray(arr) && arr.some((e) => e && e.label !== undefined);
+  const hasLabels = !!opts.solfege || entries.some((e) => e.label !== undefined) || anyLabel(opts.mid) || anyLabel(opts.bass);
 
-  // 伴奏（下段・ヘ音記号）。opts.bass は normalizeEntry 互換の配列（小節ごとに barBeats 拍）。
-  const hasBass = !!(opts.bass && opts.bass.length);
-  let bassEntries = [], bassMeasures = [], bassAbove = 0, bassBelowExtent = 1, bassBelowPx = 0;
-  if (hasBass) {
-    bassEntries = opts.bass.map(normalizeEntry);
-    bassEntries.forEach((e, i) => { e._gi = i; });
-    host._bassMarks = new Array(bassEntries.length).fill(null);
-    bassMeasures = splitMeasures(bassEntries, opts.barBeats);
-    const bDi = bassEntries.flatMap((e) => e.names.map(diOf));
-    const bMax = Math.max(26, ...bDi);   // ヘ音記号 上線 A3=26
-    const bMin = Math.min(18, ...bDi);   // ヘ音記号 下線 G2=18
-    bassAbove = Math.max(0, Math.ceil((bMax - 26) / 2));
-    bassBelowExtent = Math.max(1, Math.ceil((18 - bMin) / 2));
-    bassBelowPx = Math.max(0, 18 - bMin) * 5;
-  }
+  // 伴奏の段（上段より下）。opts.mid=2段目（ト音記号・和音）、opts.bass=最下段（ヘ音記号・ルート）。
+  // topDi/botDi はその音部記号の五線 上線/下線の全音階インデックス。
+  //   ト音記号: 上線 F5=38 / 下線 E4=30、ヘ音記号: 上線 A3=26 / 下線 G2=18
+  const LOWER_DEFS = [
+    { key: "mid", clef: "treble", marks: "_midMarks", topDi: 38, botDi: 30 },
+    { key: "bass", clef: "bass", marks: "_bassMarks", topDi: 26, botDi: 18 },
+  ];
+  const lowers = LOWER_DEFS.filter((d) => opts[d.key] && opts[d.key].length).map((d) => {
+    const es = opts[d.key].map(normalizeEntry);
+    es.forEach((e, i) => { e._gi = i; });
+    host[d.marks] = new Array(es.length).fill(null);
+    const dis = es.flatMap((e) => e.names.map(diOf));
+    const hi = Math.max(d.topDi, ...dis), lo = Math.min(d.botDi, ...dis);
+    return {
+      def: d,
+      measures: splitMeasures(es, opts.barBeats),
+      abovePx: Math.ceil((hi - d.topDi) / 2) * 10,        // 上線より上へはみ出すぶん
+      belowPx: (d.botDi - lo) * 5,                        // 下線より下へはみ出すぶん
+      belowExtent: Math.max(1, Math.ceil((d.botDi - lo) / 2)),
+    };
+  });
+  const hasBass = lowers.length > 0;                      // 大譜表（2段以上）かどうか
 
   // 音域から、五線の上下にはみ出す量を求めて余白・高さを決める（見切れ防止）
   // di = 全音階インデックス。F5(上線)=38、E4(下線)=30。1行=di 2つ分。
@@ -219,8 +247,8 @@ function renderStaff(noteSpecs, opts) {
   const aboveExtent = Math.ceil((diMax - 38) / 2);      // 上線より上の行数
   const belowExtent = Math.max(1, Math.ceil((30 - diMin) / 2)); // 下線より下の行数
   const belowPx = Math.max(0, 30 - diMin) * 5;          // 最低音が下線より下にはみ出すpx
-  // 大譜表のときはコード名ラベルを上段の上に出すため、上余白を少し広げる。
-  const aboveLn = Math.max(hasBrackets ? 3 : 2, aboveExtent + 2) + (hasBass && hasLabels ? 2 : 0);
+  // 大譜表のときはコード名ラベルを上段の上に離して出すため、上余白を広げる。
+  const aboveLn = Math.max(hasBrackets ? 3 : 2, aboveExtent + 2) + (hasBass && hasLabels ? 4 : 0);
 
   // 小節に分割
   const measures = splitMeasures(entries, opts.barBeats);
@@ -230,7 +258,7 @@ function renderStaff(noteSpecs, opts) {
   // 小節ごとに必要な幅を、その小節自身の音符数（上段・下段の多い方）で見積もる。
   // 密な小節ほど広く要る。全体の最大でそろえると疎な小節が間延びするため個別に。
   const measW = measures.map((m, i) => {
-    const n = Math.max(m.length, hasBass ? ((bassMeasures[i] || []).length) : 1);
+    const n = Math.max(m.length, 1, ...lowers.map((L) => (L.measures[i] || []).length));
     return Math.max(96, 22 + n * 44);
   });
 
@@ -264,9 +292,9 @@ function renderStaff(noteSpecs, opts) {
 
   // 縦：1段の高さ。多段はラベル無しで詰める。大譜表のときは下段のぶんを加える。
   const labelSpace = (hasLabels && !hasBass) ? 42 : 0;
-  const braceGap = hasBass ? 34 : 0;                          // 上段下線 と 下段上線 の間隔
-  const bassBlock = hasBass ? (bassAbove * 10 + 40 + bassBelowPx) : 0;
-  const rowSpan = aboveLn * 10 + 40 + belowPx + braceGap + bassBlock + labelSpace + (multi ? 16 : 8);
+  const braceGap = 34;                                        // 段の下線 と 次の段の上線 の間隔
+  const lowerBlock = lowers.reduce((s, L) => s + braceGap + L.abovePx + 40 + L.belowPx, 0);
+  const rowSpan = aboveLn * 10 + 40 + belowPx + lowerBlock + labelSpace + (multi ? 16 : 8);
   const topPad = 8, botPad = 6;
   const height = rows.length * rowSpan + topPad + botPad + 8;
 
@@ -298,20 +326,25 @@ function renderStaff(noteSpecs, opts) {
       if (opts.timeSig && ri === 0) stave.addTimeSignature(opts.timeSig);   // 拍子は先頭段のみ
       stave.setContext(ctx);
 
-      // 下段（ヘ音記号）。上段の下線から braceGap ぶん空けて配置。
-      let bassStave = null;
+      // 伴奏の段。直前の段の下線から、はみ出しぶん＋braceGap 空けて順に積む。
+      let prevStave = stave, prevBelow = belowPx;
+      lowers.forEach((L) => {
+        const topY = prevStave.getYForLine(4) + prevBelow + braceGap + L.abovePx;
+        const st = new VF.Stave(0, topY, rowW - 2, { space_above_staff_ln: 1, space_below_staff_ln: L.belowExtent + 1 });
+        st.addClef(L.def.clef);
+        if (opts.keySig) st.addKeySignature(opts.keySig);
+        if (opts.timeSig && ri === 0) st.addTimeSignature(opts.timeSig);
+        st.setContext(ctx);
+        L.stave = st;
+        prevStave = st; prevBelow = L.belowPx;
+      });
+      const rowStaves = [stave, ...lowers.map((L) => L.stave)];
+      const lastStave = rowStaves[rowStaves.length - 1];
       if (hasBass) {
-        const bassTopY = stave.getYForLine(4) + belowPx + braceGap;
-        bassStave = new VF.Stave(0, bassTopY, rowW - 2, { space_above_staff_ln: 1, space_below_staff_ln: bassBelowExtent + 1 });
-        bassStave.addClef("bass");
-        if (opts.keySig) bassStave.addKeySignature(opts.keySig);
-        if (opts.timeSig && ri === 0) bassStave.addTimeSignature(opts.timeSig);
-        bassStave.setContext(ctx);
-        // 上下段の音符開始位置を揃える（ト音記号とヘ音記号で幅が違うため）。
-        // これで同じ拍の音符・小節線が両段でぴったり縦にそろう。
-        const nsx = Math.max(stave.getNoteStartX(), bassStave.getNoteStartX());
-        if (typeof stave.setNoteStartX === "function") stave.setNoteStartX(nsx);
-        if (typeof bassStave.setNoteStartX === "function") bassStave.setNoteStartX(nsx);
+        // 各段の音符開始位置を揃える（ト音記号とヘ音記号で幅が違うため）。
+        // これで同じ拍の音符・小節線が全段でぴったり縦にそろう。
+        const nsx = Math.max(...rowStaves.map((s) => s.getNoteStartX()));
+        rowStaves.forEach((s) => { if (typeof s.setNoteStartX === "function") s.setNoteStartX(nsx); });
       }
 
       // 段内の音符＋連桁グループ。小節境界に BarNote を入れて小節を区切る。
@@ -322,9 +355,10 @@ function renderStaff(noteSpecs, opts) {
       const beamGroups = [];       // 連桁対象（小節ごとの StaveNote 配列）
       const barNotes = [];         // 内部小節線の BarNote（連結線の位置決めに使う）
       const ties = [];             // [firstSN, lastSN] … 分割音符をつなぐタイ
-      const buildMeasure = (measure, clef, tickList, rowList, groupList, tieList) => {
+      // tieState.prev … 直前に描いた「タイ元」になりうる音符（小節をまたいで持ち越す）。
+      // 段（システム）をまたぐタイは描けないので、段ごとに新しい state を作って持ち越さない。
+      const buildMeasure = (measure, clef, tickList, rowList, groupList, tieList, top, tieState) => {
         const grp = [];
-        let tiePrev = null;
         let pos = 0;                                       // 小節内の拍位置（連桁のグループ分け用）
         tileMeasure(measure, opts.barBeats).forEach((p) => {
           const pe = { names: p.base.names, rest: p.base.rest, beats: p.beats };
@@ -332,32 +366,38 @@ function renderStaff(noteSpecs, opts) {
           tickList.push(sn);
           grp.push({ sn, beats: p.beats, rest: !!p.base.rest, pos });
           pos += p.beats;
-          if (!p.tieStart && rowList) rowList.push({ sn, e: p.base, measure: measIndex });  // measure は下で上書き
-          if (!p.tieStart && clef === "treble") allStaveNotes.push({ sn, e: p.base });
-          if (p.tieStart && tiePrev && !p.base.rest) tieList.push([tiePrev, sn]);
-          tiePrev = sn;
+          // 「分割の後ろ側ピース」か: 音符内の分割(tileMeasure=tieStart) か 小節をまたぐ分割(_tieFromPrev)。
+          // これらは元の1音符の続きなので、ハイライト枠・選択・再生の対象にしない（先頭ピースだけ登録）。
+          const isSplitCont = p.tieStart || !!p.base._tieFromPrev;
+          // 手動タイ(userTie): 別々の音符どうしを1つの持続音としてつなぐ。こちらは前の音符へタイ曲線を
+          // 引くだけで、この音符自体は独立した音符（枠・選択・再生の対象）として残す＝先頭ピースで判定。
+          const userTie = !p.tieStart && !!p.base.userTie;
+          const isHead = !isSplitCont;                     // マーク・選択・再生の対象か
+          if (isHead && rowList) rowList.push({ sn, e: p.base, measure: measIndex });  // measure は下で上書き
+          if (isHead && top) allStaveNotes.push({ sn, e: p.base });
+          if ((isSplitCont || userTie) && tieState.prev && !p.base.rest) tieList.push([tieState.prev, sn]);
+          tieState.prev = p.base.rest ? null : sn;         // 休符をまたぐタイはしない
         });
         groupList.push(grp);
         return grp;
       };
+      const trebleTie = { prev: null };                    // 段の先頭でリセット（段またぎのタイはしない）
       row.forEach((measure, mi) => {
         if (mi > 0) { const bn = new VF.BarNote(); tickables.push(bn); barNotes.push(bn); }
         const before = rowNotes.length;
-        buildMeasure(measure, "treble", tickables, rowNotes, beamGroups, ties);
+        buildMeasure(measure, "treble", tickables, rowNotes, beamGroups, ties, true, trebleTie);
         for (let k = before; k < rowNotes.length; k++) rowNotes[k].measure = measIndex + mi;
       });
 
-      // 下段（伴奏）の音符＋連桁グループ。上段と同じ位置に BarNote を入れて揃える。
-      const bassTickables = [];
-      const bassRowNotes = [];
-      const bassBeamGroups = [];
-      const bassTies = [];
-      if (hasBass) {
+      // 伴奏の各段の音符＋連桁グループ。上段と同じ位置に BarNote を入れて揃える。
+      lowers.forEach((L) => {
+        L.tickables = []; L.rowNotes = []; L.beamGroups = []; L.ties = [];
+        const lTie = { prev: null };
         row.forEach((measure, mi) => {
-          if (mi > 0) bassTickables.push(new VF.BarNote());
-          buildMeasure(bassMeasures[measIndex + mi] || [], "bass", bassTickables, bassRowNotes, bassBeamGroups, bassTies);
+          if (mi > 0) L.tickables.push(new VF.BarNote());
+          buildMeasure(L.measures[measIndex + mi] || [], L.def.clef, L.tickables, L.rowNotes, L.beamGroups, L.ties, false, lTie);
         });
-      }
+      });
 
       const rowBeats = row.reduce((s, m) => s + m.reduce((t, e) => t + (e.beats == null ? 4 : e.beats), 0), 0);
       const nb = Math.max(1, Math.round(rowBeats));
@@ -365,19 +405,18 @@ function renderStaff(noteSpecs, opts) {
       voice.addTickables(tickables);
       voice.setStave(stave);                              // ← 各声部に譜表を割当てて上下段を揃える
       if (opts.keySig) VF.Accidental.applyAccidentals([voice], opts.keySig);
-      let bassVoice = null;
-      if (hasBass) {
-        bassVoice = new VF.Voice({ num_beats: nb, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT);
-        bassVoice.addTickables(bassTickables);
-        bassVoice.setStave(bassStave);
-        if (opts.keySig) VF.Accidental.applyAccidentals([bassVoice], opts.keySig);
-      }
-      // 音符開始位置は上段・下段のうち広い方（音部記号の幅差を吸収）に合わせる。
-      const startX = Math.max(stave.getNoteStartX(), bassStave ? bassStave.getNoteStartX() : 0);
+      lowers.forEach((L) => {
+        L.voice = new VF.Voice({ num_beats: nb, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT);
+        L.voice.addTickables(L.tickables);
+        L.voice.setStave(L.stave);
+        if (opts.keySig) VF.Accidental.applyAccidentals([L.voice], opts.keySig);
+      });
+      // 音符開始位置は全段のうち最も広い段（音部記号の幅差を吸収）に合わせる。
+      const startX = Math.max(...rowStaves.map((s) => s.getNoteStartX()));
+      const allVoices = [voice, ...lowers.map((L) => L.voice)];
       const fmt = new VF.Formatter();
-      fmt.joinVoices([voice]);
-      if (bassVoice) fmt.joinVoices([bassVoice]);
-      fmt.format(bassVoice ? [voice, bassVoice] : [voice], Math.max(60, rowW - startX - 14));
+      allVoices.forEach((v) => fmt.joinVoices([v]));
+      fmt.format(allVoices, Math.max(60, rowW - startX - 14));
 
       // 連桁：小節内の拍位置を自前で数え、同じ半小節（2拍）窓の中で連続する
       // 旗つき音符（8分・付点8分・16分）をつなぐ。休符・4分以上の音符・窓境界で切る。
@@ -395,8 +434,8 @@ function renderStaff(noteSpecs, opts) {
         });
         flush();
       });
-      addBeams(beamGroups);        // 上段
-      addBeams(bassBeamGroups);    // 下段（伴奏）も連桁
+      addBeams(beamGroups);                          // 上段
+      lowers.forEach((L) => addBeams(L.beamGroups)); // 伴奏の各段も連桁
 
       // 最終段の右端は終止線（細＋太）。大譜表は連結記号側で両段を貫く終止線にする。
       const lastRow = ri === rows.length - 1;
@@ -404,30 +443,35 @@ function renderStaff(noteSpecs, opts) {
 
       // 描画：五線 → 連結記号 → 声部 → 連桁
       stave.draw();
-      if (bassStave) {
-        bassStave.draw();
+      if (hasBass) {
+        lowers.forEach((L) => L.stave.draw());
         const rightType = lastRow && VF.StaveConnector.type.BOLD_DOUBLE_RIGHT != null
           ? VF.StaveConnector.type.BOLD_DOUBLE_RIGHT : VF.StaveConnector.type.SINGLE_RIGHT;
-        new VF.StaveConnector(stave, bassStave).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();
-        new VF.StaveConnector(stave, bassStave).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
-        new VF.StaveConnector(stave, bassStave).setType(rightType).setContext(ctx).draw();
+        // ブレース（波括弧）は「両手で弾くピアノ譜」の範囲に付ける。伴奏が2段（和音＋ルート）
+        // なら、メロディ段はブレースの外に置き、伴奏の2段だけを括る。
+        const braceTop = lowers.length >= 2 ? lowers[0].stave : stave;
+        new VF.StaveConnector(braceTop, lastStave).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();
+        new VF.StaveConnector(stave, lastStave).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
+        new VF.StaveConnector(stave, lastStave).setType(rightType).setContext(ctx).draw();
       }
       voice.draw(ctx, stave);
-      if (bassVoice) bassVoice.draw(ctx, bassStave);
+      lowers.forEach((L) => L.voice.draw(ctx, L.stave));
       beams.forEach((bm) => bm.setContext(ctx).draw());
       // タイ（分割した音符をつなぐ）
       const drawTie = (a, b) => { try { new VF.StaveTie({ first_note: a, last_note: b }).setContext(ctx).draw(); } catch (e) {} };
       ties.forEach(([a, b]) => drawTie(a, b));
-      bassTies.forEach(([a, b]) => drawTie(a, b));
+      lowers.forEach((L) => L.ties.forEach(([a, b]) => drawTie(a, b)));
 
-      // 大譜表：BarNote が描く上段・下段の小節線の隙間（両段の間）を縦線でつなぎ、
+      // 大譜表：BarNote が描く各段の小節線の隙間（段と段の間）を縦線でつなぎ、
       // 一本の貫通した小節線に見せる。位置は BarNote に合わせるので音符とも揃う。
-      if (bassStave && svg) {
-        const yGapTop = stave.getYForLine(4);       // 上段の下線
-        const yGapBot = bassStave.getYForLine(0);   // 下段の上線
+      if (hasBass && svg) {
         barNotes.forEach((bn) => {
           const x = bn.getAbsoluteX();
-          svg.appendChild(mkSvg("line", { x1: x, y1: yGapTop, x2: x, y2: yGapBot, class: "staff-barline" }));
+          for (let k = 0; k + 1 < rowStaves.length; k++) {
+            const y1 = rowStaves[k].getYForLine(4);        // 上の段の下線
+            const y2 = rowStaves[k + 1].getYForLine(0);    // 下の段の上線
+            svg.appendChild(mkSvg("line", { x1: x, y1, x2: x, y2, class: "staff-barline" }));
+          }
         });
       }
 
@@ -435,8 +479,7 @@ function renderStaff(noteSpecs, opts) {
       const botLineY = stave.getYForLine(4);
       if (ri === 0) firstTopLineY = topLineY;
       const yOf = (di) => botLineY - (di - 30) * 5;
-      const sysBot = bassStave ? bassStave.getYForLine(4) : botLineY;
-      host._rowY[ri] = { top: topLineY, bot: sysBot };
+      host._rowY[ri] = { top: topLineY, bot: lastStave.getYForLine(4) };
 
       // 小節番号（各段の頭。1小節目は省略＝一般的な楽譜の慣習）
       if (svg && multi && ri > 0) {
@@ -477,37 +520,63 @@ function renderStaff(noteSpecs, opts) {
         const bb = sn.getBoundingBox && sn.getBoundingBox();
         if (bb) { contentTop = Math.min(contentTop, bb.getY()); contentBot = Math.max(contentBot, bb.getY() + bb.getH()); }
       });
-      if (bassStave) {
-        contentBot = Math.max(contentBot, bassStave.getYForLine(4) + bassBelowPx + 6);
-        bassRowNotes.forEach(({ sn }) => {
+      lowers.forEach((L) => {
+        contentBot = Math.max(contentBot, L.stave.getYForLine(4) + L.belowPx + 6);
+        L.rowNotes.forEach(({ sn }) => {
           const bb = sn.getBoundingBox && sn.getBoundingBox();
           if (bb) contentBot = Math.max(contentBot, bb.getY() + bb.getH());
         });
-      }
+      });
 
-      // ラベル（単音のドレミ or コード名）。大譜表では上段の上にコード名を出す。
+      // コード名ラベルを置くY。大譜表では上段（メロディ）の五線の上に、五線と音符から
+      // 十分離して出す（リードシート風。和音の段に付けたコード名もここへ集める）。
+      let topContentY = topLineY;
+      if (hasBass) rowNotes.forEach(({ sn }) => {
+        const bb = sn.getBoundingBox && sn.getBoundingBox();
+        if (bb) topContentY = Math.min(topContentY, bb.getY());
+      });
+      const chordLabelY = Math.min(topLineY - 24, topContentY - 14);   // 五線から≥24px、音符からも離す
+
+      // ラベル（単音のドレミ or コード名）。
       if (svg && hasLabels) {
-        const labelY = hasBass ? (topLineY - 14) : (botLineY + belowPx + 22);
-        rowNotes.forEach(({ sn, e }) => {
-          let lbl = e.label;
-          const isSolfege = lbl === undefined && opts.solfege && !e.rest && e.names.length === 1;
-          if (isSolfege) { const p = parseNote(e.names[0]); lbl = SOLFEGE[p.letter] + accMark(p.acc); }
-          if (lbl) {
-            const t = mkSvg("text", { x: centerX(sn), y: labelY, class: "staff-label" + (isSolfege ? " solfege" : "") });
-            t.textContent = lbl;
+        if (hasBass) {
+          // 大譜表: すべてのコード名を上段の上の1行にまとめる。同じ拍位置(x)は1つに（上段優先）。
+          const seen = new Set();
+          const put = (sn, text) => {
+            if (!text) return;
+            const x = Math.round(centerX(sn));
+            if (seen.has(x)) return;
+            seen.add(x);
+            const t = mkSvg("text", { x: centerX(sn), y: chordLabelY, class: "staff-label" });
+            t.textContent = text;
             svg.appendChild(t);
-          }
-        });
-        contentTop = hasBass ? Math.min(contentTop, labelY - 12) : contentTop;
-        contentBot = hasBass ? contentBot : Math.max(contentBot, labelY + 6);
+          };
+          rowNotes.forEach(({ sn, e }) => { if (e.label) put(sn, e.label); });                       // メロディ段
+          lowers.forEach((L) => L.rowNotes.forEach(({ sn, e }) => { if (e.label) put(sn, e.label); })); // 和音・ルート段
+          contentTop = Math.min(contentTop, chordLabelY - 12);
+        } else {
+          // 単段: 従来どおり音符の下（学習のソルフェージュ／単段のコード名）。
+          const labelY = botLineY + belowPx + 22;
+          rowNotes.forEach(({ sn, e }) => {
+            let lbl = e.label;
+            const isSolfege = lbl === undefined && opts.solfege && !e.rest && e.names.length === 1;
+            if (isSolfege) { const p = parseNote(e.names[0]); lbl = SOLFEGE[p.letter] + accMark(p.acc); }
+            if (lbl) {
+              const t = mkSvg("text", { x: centerX(sn), y: labelY, class: "staff-label" + (isSolfege ? " solfege" : "") });
+              t.textContent = lbl;
+              svg.appendChild(t);
+            }
+          });
+          contentBot = Math.max(contentBot, labelY + 6);
+        }
       }
 
       // 演奏表現の記譜: 強弱記号(dyn: p/mp/mf/f)・発想標語(mark: rit.等)・スラー(slurNext)
       if (svg) {
-        // 強弱は大譜表なら上下段の間、単段なら五線（とラベル）の下
-        const dynY = bassStave ? (stave.getYForLine(4) + belowPx + braceGap - 8)
-                               : (botLineY + belowPx + (hasLabels ? 40 : 18));
-        const markY = topLineY - (hasBass && hasLabels ? 30 : 12);
+        // 強弱は大譜表なら上段と次の段の間、単段なら五線（とラベル）の下
+        const dynY = hasBass ? (stave.getYForLine(4) + belowPx + braceGap - 8)
+                             : (botLineY + belowPx + (hasLabels ? 40 : 18));
+        const markY = (hasBass && hasLabels) ? (chordLabelY - 16) : (topLineY - 12);
         rowNotes.forEach(({ sn, e }, ni) => {
           if (e.dyn) {
             const t = mkSvg("text", { x: centerX(sn) - 10, y: dynY, class: "staff-dyn" });
@@ -576,24 +645,25 @@ function renderStaff(noteSpecs, opts) {
         });
       }
 
-      // 下段（伴奏）のハイライト枠。ヘ音記号の下線 G2=di18 を基準に配置。休符も対象。
-      if (svg && bassStave) {
-        const bassBotLineY = bassStave.getYForLine(4);
-        const yOfBass = (di) => bassBotLineY - (di - 18) * 5;
-        bassRowNotes.forEach(({ sn, e }) => {
+      // 伴奏の各段のハイライト枠。その段の下線（ト音記号=di30 / ヘ音記号=di18）を基準に配置。
+      // 休符も対象。
+      if (svg) lowers.forEach((L) => {
+        const botY = L.stave.getYForLine(4);
+        const yOfL = (di) => botY - (di - L.def.botDi) * 5;
+        L.rowNotes.forEach(({ sn, e }) => {
           let rect;
           if (e.rest || !e.names.length) {
-            rect = mkSvg("rect", { x: centerX(sn) - 9, y: yOfBass(24), width: 18, height: 20, rx: 6, class: "staff-note-hl rest" });
+            rect = mkSvg("rect", { x: centerX(sn) - 9, y: yOfL(L.def.botDi + 6), width: 18, height: 20, rx: 6, class: "staff-note-hl rest" });
           } else {
             const dis = e.names.map(diOf);
-            const yTop = yOfBass(Math.max(...dis)) - 8;
-            const yBot = yOfBass(Math.min(...dis)) + 8;
+            const yTop = yOfL(Math.max(...dis)) - 8;
+            const yBot = yOfL(Math.min(...dis)) + 8;
             rect = mkSvg("rect", { x: centerX(sn) - 11, y: yTop, width: 22, height: Math.max(14, yBot - yTop), rx: 6, class: "staff-note-hl" });
           }
           svg.appendChild(rect);
-          host._bassMarks[e._gi] = rect;
+          host[L.def.marks][e._gi] = rect;
         });
-      }
+      });
 
       measIndex += row.length;
     });
@@ -621,12 +691,15 @@ function renderStaff(noteSpecs, opts) {
     }
 
     // viewBox を内容の上下端に合わせ、上下の見切れを防ぐ。単段(単一五線)のみ少し拡大。
+    // 連結記号（ブレース）は譜表の左外（x が負）に描かれるので、大譜表では左にも余白を取る。
     if (svg && isFinite(contentTop)) {
       const S = (multi || hasBass) ? 1.0 : 1.22;
+      const vbX = hasBass ? -18 : 0;
       const vbY = contentTop - topPad;
+      const vbW = width - vbX;
       const vbH = (contentBot + botPad) - vbY;
-      svg.setAttribute("viewBox", `0 ${vbY} ${width} ${vbH}`);
-      svg.setAttribute("width", Math.round(width * S));
+      svg.setAttribute("viewBox", `${vbX} ${vbY} ${vbW} ${vbH}`);
+      svg.setAttribute("width", Math.round(vbW * S));
       svg.setAttribute("height", Math.round(vbH * S));
     }
   } catch (e) {

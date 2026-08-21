@@ -310,7 +310,7 @@ class ComposeMode {
     const bass = [];
     if (this.accompOn) {
       this.bars.forEach((bar) => this.accompToBassNotes(bar).forEach((n) =>
-        bass.push(n.midis ? { midis: n.midis.slice(), beats: n.beats } : { rest: true, beats: n.beats })));
+        bass.push(n.midis && n.midis.length ? { midis: n.midis.slice(), beats: n.beats } : { rest: true, beats: n.beats })));
     }
     const keyName = this.minorMode
       ? `${NOTE_NAMES[(this.tonicPc + 9) % 12]}マイナー`
@@ -358,10 +358,10 @@ class ComposeMode {
     const tsel = document.getElementById("tonic"); if (tsel) tsel.value = String(tonicPc);
 
     this.render();
-    const base2 = this.net ? "🧠 学習モデルで生成（メロディ）" : "📐 ルールで生成";
+    const base2 = this.net ? "学習モデルで生成（メロディ）" : "ルールで生成";
     const keyName = this.minorMode ? `${NOTE_NAMES[(tonicPc + 9) % 12]}マイナー（短調）` : `${NOTE_NAMES[tonicPc]}メジャー（長調）`;
     const tag = this.form ? `${base2}・${this.bars.length}小節・${keyName}・構造 ${this.form}` : `${base2}・${this.bars.length}小節・${keyName}`;
-    this.infoEl.textContent = `${tag}。▶ 再生 で聴けます。テンポは自由に調整できます。🎲 生成 で作り直し。`;
+    this.infoEl.textContent = `${tag}。「再生」で聴けます。「生成する」で作り直し。`;
   }
 
   // 曲を生成する（学習モデルは可変長＝EOSまで）。伴奏・ハモリは generate() 側で
@@ -663,18 +663,114 @@ class ComposeMode {
     return segs;
   }
 
-  render() {
-    // コード進行のチップ（コードが変わる区切りごと＝拍数もわかる）
+  // 4小節ブロックごとに「構造ラベル(A/B/C…)＋役割(サビ/メロ)」を出し、
+  // 連続する同じブロックをまとめてセクションにする（進行表示の見出しに使う）。
+  computeSections() {
+    const W = 4;
+    const bars = this.bars || [];
+    const nBlocks = Math.ceil(bars.length / W);
+    const barKey = (b) => b.beats.map((x) => romanBaseOf(x.roman)).join(",");
+    const map = new Map(); let next = 0;
+    const blocks = [];
+    for (let j = 0; j < nBlocks; j++) {
+      const slice = bars.slice(j * W, j * W + W);
+      const key = slice.map(barKey).join("|");
+      if (!map.has(key)) map.set(key, String.fromCharCode(65 + (next++ % 26)));
+      // ブロック内で最も強いエネルギー＝そのセクションの役割
+      const en = slice.some((b) => b.energy === "high") ? "high"
+        : slice.every((b) => b.energy === "low") ? "low" : "mid";
+      blocks.push({ letter: map.get(key), energy: en, from: j * W, to: Math.min(bars.length, j * W + W) });
+    }
+    // 同じ構造ラベルが続くブロックは1つのセクションに統合する。ただし「サビ(high)」は
+    // 曲の山なので独立させる（同じ進行の繰り返しでも、盛り上がる回だけ切り出したい）。
+    const secs = [];
+    blocks.forEach((b) => {
+      const chorus = b.energy === "high";
+      const last = secs[secs.length - 1];
+      if (last && last.letter === b.letter && last.chorus === chorus) last.to = b.to;
+      else secs.push({ ...b, chorus });
+    });
+    // 役割の語は情報が増えるときだけ添える（"A Aメロ" のような重複を出さない）
+    secs.forEach((s) => { s.role = s.chorus ? "サビ" : s.energy === "low" ? "静かめ" : ""; });
+    return secs;
+  }
+
+  // コード進行を「小節で区切り・拍数に比例した幅・セクション見出し」で描く。
+  // 1つのコード(セグメント)が小節をまたぐ場合はセルに分割し、同じ segIndex を共有させて
+  // ハイライトが分割前と同じ単位で効くようにする。
+  renderProgression() {
     this.segments = this.computeSegments();
     this.chordsEl.innerHTML = "";
-    this.chipEls = this.segments.map((sg) => {
-      const chip = document.createElement("div");
-      chip.className = "cmp-chip";
-      const beatsLabel = sg.beats === 4 ? "" : `<span class="cmp-beats">${sg.beats}拍</span>`;
-      chip.innerHTML = `<span class="cmp-roman">${sg.roman}</span><span class="cmp-name">${chordDisplayName(sg)}</span>${beatsLabel}`;
-      this.chordsEl.appendChild(chip);
-      return chip;
+    this.chipEls = this.segments.map(() => []);
+    this.barEls = [];
+    if (!this.bars || !this.bars.length) return;
+
+    // セグメント → 小節ごとのセル（{segIndex, beats}）に割る
+    const cellsByBar = this.bars.map(() => []);
+    this.segments.forEach((sg, si) => {
+      let left = sg.beats, at = sg.startBeat;
+      while (left > 0.001) {
+        const bi = Math.floor(at / 4);
+        const take = Math.min(left, (bi + 1) * 4 - at);
+        if (cellsByBar[bi]) cellsByBar[bi].push({ si, beats: take, head: at === sg.startBeat });
+        at += take; left -= take;
+      }
     });
+
+    this.computeSections().forEach((sec) => {
+      const secEl = document.createElement("div");
+      secEl.className = "cmp-sec";
+      secEl.dataset.energy = sec.chorus ? "high" : sec.energy;
+      secEl.innerHTML =
+        `<div class="cmp-sec-head"><span class="cmp-sec-letter">${sec.letter}</span>` +
+        (sec.role ? `<span class="cmp-sec-role">${sec.role}</span>` : "") +
+        `<span class="cmp-sec-rule"></span>` +
+        `<span class="cmp-sec-range">${sec.from + 1}–${sec.to} 小節</span></div>`;
+      const barsEl = document.createElement("div");
+      barsEl.className = "cmp-bars";
+      for (let bi = sec.from; bi < sec.to; bi++) {
+        const barEl = document.createElement("div");
+        barEl.className = "cmp-bar";
+        barEl.dataset.bar = String(bi + 1);
+        cellsByBar[bi].forEach((c) => {
+          const sg = this.segments[c.si];
+          const chip = document.createElement("div");
+          chip.className = "cmp-chip" + (c.head ? "" : " tied");
+          chip.style.flex = `${c.beats} 1 0`;             // 幅を拍数に比例させる
+          chip.innerHTML = c.head
+            ? `<span class="cmp-roman">${sg.roman}</span><span class="cmp-name">${chordDisplayName(sg)}</span>`
+            : `<span class="cmp-roman">&nbsp;</span><span class="cmp-name cmp-tie">‒</span>`;
+          barEl.appendChild(chip);
+          this.chipEls[c.si].push(chip);
+        });
+        barsEl.appendChild(barEl);
+        this.barEls[bi] = barEl;
+      }
+      secEl.appendChild(barsEl);
+      this.chordsEl.appendChild(secEl);
+    });
+
+    // 再生位置バー（小節の上を左から右へ走る）
+    this.progCursor = document.createElement("div");
+    this.progCursor.className = "cmp-playhead";
+    this.progCursor.style.opacity = 0;
+    this.chordsEl.appendChild(this.progCursor);
+  }
+
+  // 再生位置バーを小節 bi の進捗 frac に置く（bi<0 で消す）。
+  setProgCursor(bi, frac) {
+    const ph = this.progCursor;
+    const el = bi >= 0 && this.barEls ? this.barEls[bi] : null;
+    if (!ph) return;
+    if (!el) { ph.style.opacity = 0; return; }
+    const f = Math.max(0, Math.min(1, frac || 0));
+    ph.style.height = el.offsetHeight + "px";
+    ph.style.transform = `translate(${el.offsetLeft + el.offsetWidth * f}px, ${el.offsetTop}px)`;
+    ph.style.opacity = 1;
+  }
+
+  render() {
+    this.renderProgression();
     // メロディ＋コード名の楽譜（コードが変わる位置にコード名ラベル、音価/休符も反映）。
     // 演奏表現も記譜: 強弱記号(p/mp/mf/f, 変化した小節のみ)・スラー(レガート)・rit.(終盤)。
     const specs = [];
@@ -685,7 +781,7 @@ class ComposeMode {
       let beat = 0;
       bar.melody.forEach((nt, ni) => {
         let spec;
-        if (nt.rest) spec = { rest: true, beats: nt.beats };
+        if (nt.rest || !nt.midis || !nt.midis.length) spec = { rest: true, beats: nt.beats };
         else if (nt.midis.length > 1)                    // ハモリつき＝和音として表示
           spec = { chord: nt.midis.slice().sort((a, b) => a - b).map((m) => spellInKey(m, this.tonicPc)), beats: nt.beats };
         else spec = { name: spellInKey(nt.midis[0], this.tonicPc), beats: nt.beats };
@@ -711,7 +807,7 @@ class ComposeMode {
       let bgi = 0;
       this.bassByBar.forEach((notes, bi) => {
         notes.forEach((n) => {
-          bass.push(n.midis
+          bass.push(n.midis && n.midis.length          // 空配列は truthy なので length も確認（休符化バグ防止）
             ? { chord: n.midis.map((m) => spellInKey(m, this.tonicPc)), beats: n.beats }
             : { rest: true, beats: n.beats });
           this.bassSeq.push({ gi: bgi, bar: bi, atBeat: n.atBeat, midis: n.midis });
@@ -776,13 +872,20 @@ class ComposeMode {
     host._bassMarks.forEach((m, j) => { if (m) m.classList.toggle("on", j === gi); });
   }
 
-  // 鍵盤の発光を「いま鳴っているメロディ＋伴奏」の音で更新（音名＝ピッチクラスで点灯）
+  // 鍵盤の発光を「いま鳴っているメロディ＋伴奏」の音で更新。
+  // 楽譜どおりの実音（オクターブ指定）だけを光らせる＝全オクターブは光らせない。
+  // 鍵盤の表示範囲外の音は該当キーが無いので光らない（それが楽譜上の高さ）。
   refreshHints() {
-    this.piano.setHints([...(this._melMidis || []), ...(this._accMidis || [])]);
+    this.piano.setHintsMidi([...(this._melMidis || []), ...(this._accMidis || [])]);
   }
 
+  // セグメント i を「いま鳴っているコード」にする。小節をまたぐコードは複数セルに分かれるので
+  // そのセグメントに属するセル全部を切り替える。
   highlightChip(i) {
-    this.chipEls.forEach((el, j) => el.classList.toggle("current", j === i));
+    (this.chipEls || []).forEach((els, j) => {
+      const on = j === i;
+      els.forEach((el) => el.classList.toggle("current", on));
+    });
   }
 
   // 終盤リタルダンドの深さ(0=なし〜0.3)。固定ではなく、学習した強弱曲線が終盤で下降している
@@ -824,24 +927,35 @@ class ComposeMode {
     this._melMidis = [];                              // いま鳴っているメロディ音
     this._accMidis = [];                              // いま鳴っている伴奏音
     let gi = 0;                                       // 楽譜エントリのグローバルindex
+
+    // ---- 音声と映像の同期スケジューリング ----
+    // 音声は setTimeout の発火時刻に依存せず、オーディオクロックの絶対時刻で予約する
+    //（＝再生中に楽譜描画・スクロール等でメインスレッドが詰まってもテンポが揺れない）。
+    // LEAD_MS ぶん先の時刻に置くことで、タイマーが多少遅れても発音予約は常に「未来」になる。
+    // 映像（ハイライト・スクロール・カーソル）は同じ LEAD_MS だけ遅らせて音と揃える。
+    const LEAD_MS = 110;
+    const audioT0 = this.piano.audioNow(LEAD_MS / 1000);
+    const audioTime = (ms) => audioT0 + ms / 1000;    // オフセットms → 絶対発音時刻(秒)
+    // 映像イベント（音より LEAD_MS 前にタイマーを置き、発火時に音と同時刻で反映）
+    const vis = (ms, fn) => this.timers.push(setTimeout(() => { if (this.playing) fn(); }, ms + LEAD_MS));
+    // 音声イベント（タイマーは素のオフセットで置く＝LEAD_MS の先読み余裕を確保）
+    const aud = (ms, names, dur, vel) => this.timers.push(setTimeout(() => {
+      if (this.playing) this.piano.playTones(names, dur, vel, audioTime(ms));
+    }, ms));
+
     // コードチップ（セグメント）のハイライトは、コードが変わる拍のタイミングで点灯
     (this.segments || []).forEach((sg, si) => {
-      this.timers.push(setTimeout(() => { if (this.playing) this.highlightChip(si); }, tm.beatTime(sg.startBeat)));
+      vis(tm.beatTime(sg.startBeat), () => this.highlightChip(si));
     });
     this.bars.forEach((bar, bi) => {
       const t = tm.starts[bi], f = tm.factors[bi];
       // 小節頭：スクロール追従
-      this.timers.push(setTimeout(() => {
-        if (!this.playing) return;
-        this.scrollToMeasure(bi);                     // 現在小節の段へスクロール
-      }, t));
+      vis(t, () => this.scrollToMeasure(bi));         // 現在小節の段へスクロール
       // 伴奏の音声（アルペジオ/コンピング＋ベース）。セクションのエネルギーで強弱をつける
       const vel = bar.vel || 0.85;
       (bar.accomp || []).forEach((evn) => {
         const accent = evn.at === 0 ? 0.06 : 0;       // 小節頭のベース/和音は少し強く
-        this.timers.push(setTimeout(() => {
-          if (this.playing) this.piano.playTones(evn.midis.map(midiToName), (evn.dur * beatMs * f / 1000) * 0.95, Math.min(1, vel * 0.9 + accent));
-        }, t + evn.at * beatMs * f));
+        aud(t + evn.at * beatMs * f, evn.midis.map(midiToName), (evn.dur * beatMs * f / 1000) * 0.95, Math.min(1, vel * 0.9 + accent));
       });
       // メロディ: annotateExpression が事前計算した強弱(nt.vel)・アーティキュレーション(nt.artic)を使う
       // ＝楽譜の強弱記号・スラー表示と完全に一致した演奏になる。
@@ -851,37 +965,49 @@ class ComposeMode {
         const mt = t + cur * beatMs * f;
         const v = nt.vel != null ? nt.vel : Math.min(1, vel + 0.07);
         const artic = nt.artic != null ? nt.artic : 0.9;
-        this.timers.push(setTimeout(() => {
-          if (!this.playing) return;
+        vis(mt, () => {
           this.setStaffHighlight(g);                  // 上段でこの音を光らせる
           this._melMidis = nt.rest ? [] : nt.midis;   // 鍵盤：メロディの現在音を更新
           this.refreshHints();
-          if (!nt.rest) this.piano.playTones(nt.midis.map(midiToName), (nt.beats * beatMs * f / 1000) * artic, v);
-        }, mt));
+        });
+        if (!nt.rest) aud(mt, nt.midis.map(midiToName), (nt.beats * beatMs * f / 1000) * artic, v);
         cur += nt.beats;
         gi++;
       });
     });
     // 下段（伴奏）の楽譜ハイライト＋鍵盤発光を、各音符の発音位置に合わせて追従
     (this.bassSeq || []).forEach((bn) => {
-      const when = tm.beatTime(bn.bar * 4 + bn.atBeat);
-      this.timers.push(setTimeout(() => {
-        if (!this.playing) return;
+      vis(tm.beatTime(bn.bar * 4 + bn.atBeat), () => {
         this.setBassHighlight(bn.gi);                 // 下段でこの音を光らせる
         this._accMidis = bn.midis || [];              // 鍵盤：伴奏の現在音を更新
         this.refreshHints();
-      }, when));
+      });
     });
-    this.timers.push(setTimeout(() => {
+    // メトロノーム: オンなら曲の拍に合わせてクリック（テンポマップ＝rit. も追従）。
+    // フリー刻みは bindSong(true) の間だけ止め、曲側の拍だけを鳴らす。
+    const metro = this.piano.metronome;
+    if (metro && metro.on) {
+      metro.bindSong(true);
+      const totalBeats = this.bars.length * 4;
+      for (let k = 0; k < totalBeats; k++) {
+        const ms = tm.beatTime(k);
+        this.timers.push(setTimeout(() => {
+          if (this.playing) metro.clickAt(audioTime(ms), k % 4 === 0);   // 小節頭を強拍に
+        }, ms));
+      }
+    }
+    vis(tm.starts[this.bars.length] + 60, () => {
       this.playing = false;
       this._melMidis = []; this._accMidis = [];
       this.piano.setHints([]); this.highlightChip(-1);
       this.setStaffHighlight(-1); this.setBassHighlight(-1);
       this.clearPlayCursor();
-    }, tm.starts[this.bars.length] + 60));
+      if (metro) metro.bindSong(false);                                   // フリー刻みに戻す
+    });
     // 再生カーソル：テンポマップから「経過時間→小節＋小節内進捗」を毎フレーム求めて動かす。
     // 小節内は等速（rit. も小節単位の伸長）なので frac は時間比でそのまま拍進捗になる。
-    const t0 = performance.now();
+    // 音声と同じく LEAD_MS だけ遅らせて開始位置を合わせる。
+    const t0 = performance.now() + LEAD_MS;
     const totalMs = tm.starts[this.bars.length];
     const tick = () => {
       if (!this.playing) return;
@@ -891,6 +1017,7 @@ class ComposeMode {
       while (bi + 1 < this.bars.length && tm.starts[bi + 1] <= el) bi++;
       const frac = (el - tm.starts[bi]) / Math.max(1, tm.starts[bi + 1] - tm.starts[bi]);
       if (this.staffHost && this.staffHost.setPlayCursor) this.staffHost.setPlayCursor(bi, frac);
+      this.setProgCursor(bi, frac);                                       // コード進行の再生位置バー
       this._cursorRaf = requestAnimationFrame(tick);
     };
     this._cursorRaf = requestAnimationFrame(tick);
@@ -901,6 +1028,7 @@ class ComposeMode {
     if (this._cursorRaf) { cancelAnimationFrame(this._cursorRaf); this._cursorRaf = 0; }
     const host = this.staffHost;
     if (host && host.setPlayCursor) host.setPlayCursor(-1);
+    this.setProgCursor(-1);
   }
 
   stop() {
@@ -912,6 +1040,7 @@ class ComposeMode {
     this.setStaffHighlight(-1);
     this.setBassHighlight(-1);
     this.clearPlayCursor();
+    if (this.piano.metronome) this.piano.metronome.bindSong(false);   // 停止でフリー刻みに戻す
   }
 
   update() {}

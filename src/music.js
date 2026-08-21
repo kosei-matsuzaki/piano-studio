@@ -28,7 +28,43 @@ const CHORD_TYPES = {
   min9:   { label: "マイナーナイン",    symbol: "m9",    intervals: [0, 3, 7, 10, 14],     degrees: ["1", "♭3", "5", "♭7", "9"] },
   min11:  { label: "マイナーイレブン",  symbol: "m11",   intervals: [0, 3, 7, 10, 14, 17], degrees: ["1", "♭3", "5", "♭7", "9", "11"] },
   madd9:  { label: "マイナーアドナイン", symbol: "m(add9)", intervals: [0, 3, 7, 14],       degrees: ["1", "♭3", "5", "9"] },
+  // 5度を変化させたコード（♭5 / ♯5）。CHORD_ALT から参照する。
+  // detectChordParts はルートを昇順に総当たりして最初に一致した型を返すので、ここに足す型は
+  // 「今どのコードにも判定されない音の集合」に限る（既存の解釈を奪わないため）。
+  //   除外した例: maj9♭5 は D13 と同じ音、m(♯5)・m7(♯5) はメジャー系の転回形と同じ音になる。
+  majb5:  { label: "メジャー♭5",        symbol: "(♭5)",  intervals: [0, 4, 6],             degrees: ["1", "3", "♭5"] },
+  maj7b5: { label: "メジャーセブン♭5",  symbol: "maj7♭5", intervals: [0, 4, 6, 11],        degrees: ["1", "3", "♭5", "7"] },
+  dom7b5: { label: "セブン♭5",          symbol: "7♭5",   intervals: [0, 4, 6, 10],         degrees: ["1", "3", "♭5", "♭7"] },
+  min9b5: { label: "マイナーナイン♭5",  symbol: "m9♭5",  intervals: [0, 3, 6, 10, 14],     degrees: ["1", "♭3", "♭5", "♭7", "9"] },
+  dom9b5: { label: "ナインス♭5",        symbol: "9♭5",   intervals: [0, 4, 6, 10, 14],     degrees: ["1", "3", "♭5", "♭7", "9"] },
+  maj7s5: { label: "メジャーセブン♯5",  symbol: "maj7♯5", intervals: [0, 4, 8, 11],        degrees: ["1", "3", "#5", "7"] },
+  dom7s5: { label: "セブン♯5",          symbol: "7♯5",   intervals: [0, 4, 8, 10],         degrees: ["1", "3", "#5", "♭7"] },
+  maj9s5: { label: "メジャーナイン♯5",  symbol: "maj9♯5", intervals: [0, 4, 8, 11, 14],    degrees: ["1", "3", "#5", "7", "9"] },
+  dom9s5: { label: "ナインス♯5",        symbol: "9♯5",   intervals: [0, 4, 8, 10, 14],     degrees: ["1", "3", "#5", "♭7", "9"] },
 };
+
+// 5度の変化（♭5 / ♯5）。変化前の型 → 変化後の型。
+// 表に無い組合せは変化させない（例: マイナー系の♯5 はメジャーコードの転回形と同じ音になり、
+// コードとして成立しない。maj9♭5 は D13 と同じ音なので置かない）。
+const CHORD_ALT = {
+  b5: {
+    maj: "majb5", min: "dim", dim: "dim", aug: "majb5",
+    maj7: "maj7b5", min7: "m7b5", dom7: "dom7b5", m7b5: "m7b5",
+    min9: "min9b5", dom9: "dom9b5",
+  },
+  s5: {
+    maj: "aug", aug: "aug",
+    maj7: "maj7s5", dom7: "dom7s5",
+    maj9: "maj9s5", dom9: "dom9s5",
+  },
+};
+const CHORD_ALT_MARK = { b5: "♭5", s5: "♯5" };
+
+// 型に5度の変化を当てる。当てられない組合せは元の型のまま返す。
+function alterChordType(typeKey, alt) {
+  const table = CHORD_ALT[alt];
+  return (table && table[typeKey]) || typeKey;
+}
 
 // コードタイプの簡単な解説（コードガイド用）。
 const CHORD_DESC = {
@@ -50,9 +86,14 @@ const CHORD_DESC = {
 
 // メジャースケールの各度数のルート(主音からの半音数)
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
-// 各度数のダイアトニックコード(トライアド / セブンス)。index 0=I 〜 6=vii
+// 各度数のダイアトニックコード(トライアド / セブンス / ナインス)。index 0=I 〜 6=vii
 const DIATONIC_TRIAD = ["maj", "min", "min", "maj", "maj", "min", "dim"];
 const DIATONIC_SEVENTH = ["maj7", "min7", "min7", "maj7", "dom7", "min7", "m7b5"];
+// iii と vii は 9th を積むとキー外の音（C調で iii→F#, vii→C#）になるため、セブンスのまま据え置く。
+// これで 9th モードでもキー内の音だけでコードが構成される。
+const DIATONIC_NINTH = ["maj9", "min9", "min7", "maj9", "dom9", "min9", "m7b5"];
+// ダイアトニックの積み方（コードパレットの「3和音 / 7th / 9th」に対応）
+const DIATONIC_EXT = { triad: DIATONIC_TRIAD, seventh: DIATONIC_SEVENTH, ninth: DIATONIC_NINTH };
 // ローマ数字表記（大文字=メジャー系, 小文字=マイナー系）
 const ROMAN = ["I", "ii", "iii", "IV", "V", "vi", "vii°"];
 
@@ -95,6 +136,10 @@ const SUFFIX_TO_TYPE = {
   "aug": "aug", "+": "aug",
   "sus4": "sus4", "sus": "sus4", "sus2": "sus2",
   "6": "six", "add9": "add9", "m7b5": "m7b5",
+  // 5度の変化。「-5」「+5」は ♭5 / ♯5 の別表記
+  "7b5": "dom7b5", "7-5": "dom7b5", "maj7b5": "maj7b5", "M7b5": "maj7b5",
+  "7#5": "dom7s5", "7+5": "dom7s5", "maj7#5": "maj7s5", "M7#5": "maj7s5",
+  "m7-5": "m7b5", "9b5": "dom9b5", "9-5": "dom9b5", "9#5": "dom9s5", "9+5": "dom9s5",
 };
 function parseChord(str) {
   const m = String(str).match(/^([A-G])([#b]?)(.*)$/);
@@ -181,38 +226,90 @@ function spellChord(root, type, baseOct) {
 // 転回形の名前
 const INVERSION_NAMES = ["基本形", "第1転回形", "第2転回形", "第3転回形"];
 
+// 転回形の名前（9th 等で構成音が5つ以上あっても名前を返す）
+function inversionName(i) {
+  return INVERSION_NAMES[i] || `第${i}転回形`;
+}
+
 // コードの転回形をすべて返す（[0]=基本形, [1]=第1転回形, ...）。
 // 最低音を1オクターブ上へ移すことで転回していく。
 function chordInversions(rootMidi, typeKey) {
-  const base = chordNotes(rootMidi, typeKey);
+  const base = chordNotes(rootMidi, typeKey).slice().sort((a, b) => a - b);
   const result = [base.slice()];
   let cur = base.slice();
   for (let i = 1; i < base.length; i++) {
     cur = cur.slice();
     cur.push(cur.shift() + 12);
+    cur.sort((a, b) => a - b);
     result.push(cur);
   }
   return result;
 }
 
-// 押されている音(ピッチクラスの集合)から該当するコードを推定する。
+// ルート音・コードタイプ・転回番号から和音(MIDI配列・昇順)を組む。
+// inv 番目の構成音が最低音になるよう、他の音をその上へ積む。
+// inv は構成音数で丸める（トライアドに第3転回形を指定しても壊れない）。
+// chordInversions の「最低音を1オクターブ上げる」方式と違い、9th のように
+// オクターブを超える構成音があっても、指定した音が必ず最低音になる。
+function chordVoicing(rootMidi, typeKey, inv) {
+  const intervals = CHORD_TYPES[typeKey].intervals;
+  const i = Math.max(0, Math.min(intervals.length - 1, inv || 0));
+  const bass = rootMidi + intervals[i];
+  return intervals
+    .map((iv) => { let m = rootMidi + iv; while (m < bass) m += 12; return m; })
+    .sort((a, b) => a - b);
+}
+
+// コードタイプと転回番号から、最低音になる構成音のピッチクラスを求める。
+function chordBassPc(rootPc, typeKey, inv) {
+  const intervals = CHORD_TYPES[typeKey].intervals;
+  const i = Math.max(0, Math.min(intervals.length - 1, inv || 0));
+  return (((rootPc + intervals[i]) % 12) + 12) % 12;
+}
+
+// 和音(MIDI配列)が何番目の転回形かを調べる。
+// 返り値: { rootPc, typeKey, inv, count } / 該当コードなしは null。
+function chordInversionOf(midiNotes, preferRootPc) {
+  const parts = detectChordParts(midiNotes, preferRootPc);
+  if (!parts) return null;
+  const intervals = CHORD_TYPES[parts.typeKey].intervals;
+  const lowPc = pitchClass(Math.min(...midiNotes));
+  const inv = intervals.findIndex((iv) => (parts.rootPc + iv) % 12 === lowPc);
+  if (inv < 0) return null;
+  return { rootPc: parts.rootPc, typeKey: parts.typeKey, inv, count: intervals.length };
+}
+
+// 押されている音(ピッチクラスの集合)から該当するコードの {rootPc, typeKey} を推定する。
 // notes は MIDI番号の配列。一致するものがなければ null。
 // 転回形も拾えるよう、すべてのルート候補で照合する。
-function detectChord(midiNotes) {
+//
+// preferRootPc … 同じ音の並びが複数のコードとして読めるとき、このルートでの解釈を優先する。
+//   7♭5 や aug は対称形で、どのルートで読んでも正しい（G7♭5 と D♭7♭5 は同じ音＝裏コード）。
+//   指定が無いと常にピッチクラスの小さいルートが勝ち、編集のたびに名前が入れ替わってしまう。
+function detectChordParts(midiNotes, preferRootPc) {
   const classes = [...new Set(midiNotes.map(pitchClass))].sort((a, b) => a - b);
   if (classes.length < 3) return null;
 
+  let first = null;
   for (const root of classes) {
     // ルートを基準にした半音差の集合を作る
     const relative = new Set(classes.map((c) => ((c - root + 12) % 12)));
     for (const [key, type] of Object.entries(CHORD_TYPES)) {
       const target = new Set(type.intervals.map((i) => i % 12));
       if (target.size === relative.size && [...target].every((t) => relative.has(t))) {
-        return makeChordName(NOTE_NAMES[root], key);
+        if (preferRootPc != null && root === preferRootPc) return { rootPc: root, typeKey: key };
+        if (!first) first = { rootPc: root, typeKey: key };
+        break;                          // このルートでは最初に一致した型を採る
       }
     }
   }
-  return null;
+  return first;
+}
+
+// 押されている音からコード名を推定する（該当なしは null）。
+function detectChord(midiNotes) {
+  const p = detectChordParts(midiNotes);
+  return p ? makeChordName(NOTE_NAMES[p.rootPc], p.typeKey) : null;
 }
 
 // 与えられた音(MIDI)が、目標コードの構成音(ピッチクラス)を過不足なく満たすか判定。
