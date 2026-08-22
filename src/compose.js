@@ -28,15 +28,29 @@ const MAJOR_KEY = {
   0: "C", 1: "Db", 2: "D", 3: "Eb", 4: "E", 5: "F",
   6: "F#", 7: "G", 8: "Ab", 9: "A", 10: "Bb", 11: "B",
 };
+// 各キー（短調）の主音綴り。調号は平行長調と同じだが、主音の綴りは短調側で決まる。
+const MINOR_KEY = {
+  0: "Cm", 1: "C#m", 2: "Dm", 3: "Ebm", 4: "Em", 5: "Fm",
+  6: "F#m", 7: "Gm", 8: "G#m", 9: "Am", 10: "Bbm", 11: "Bm",
+};
 const CMP_LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
 const CMP_LETTER_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// キーごとの「臨時記号の向き」。フラット系の調ではキー外の音もフラットで綴る。
+// これがないと F調の E♭ が D♯ に、B♭調の A♭ が G♯ に化けて楽譜として読みにくくなる。
+const FLAT_KEYS = new Set([1, 3, 5, 8, 10]);            // Db, Eb, F, Ab, Bb
 
 // ダイアトニック音を調に合わせて綴る（例: Bb調の A#→Bb、F#調の F→E#）。
 // 調号と組み合わせると VexFlow 側で余計な臨時記号を出さずに正しく表示できる。
 function spellInKey(midi, tonicPc) {
   const pc = ((midi % 12) + 12) % 12;
   const deg = MAJOR_SCALE.indexOf((((pc - tonicPc) % 12) + 12) % 12);
-  if (deg < 0) return midiToName(midi);                 // 非ダイアトニックはそのまま（保険）
+  if (deg < 0) {
+    // キー外の音。フラット系の調ではフラットで綴る（シャープ固定だと読みにくい）。
+    if (!FLAT_KEYS.has(tonicPc)) return midiToName(midi);
+    const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+    return FLATS[pc] + (Math.floor(midi / 12) - 1);
+  }
   const tonicLetter = MAJOR_KEY[tonicPc][0];
   const letter = CMP_LETTERS[(CMP_LETTERS.indexOf(tonicLetter) + deg) % 7];
   const naturalPc = CMP_LETTER_PC[letter];

@@ -5,42 +5,78 @@
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 // コードの種類。intervals はルートからの半音数。degrees は度数表記（表示用）。
+//
+// rank … コード判定(detectChordParts)の優先度。小さいほど優先。
+//   構成音の集合が同じコードは必ず存在する（例: C6 と Am7 は同じ4音、Csus4 と Gsus2 も同じ3音）。
+//   どちらの名前で呼ぶかは「よく使う読み」を優先したいので、辞書の並び順ではなく rank で決める。
+//   これで、新しいコードを足しても既存コードの解釈を奪わない。
+// detect:false … 辞書には載せるが判定には使わない（＝作るためだけの型）。
+//   別のコードの転回と完全に同じ音になる型（四度堆積・alt など）に付ける。
 const CHORD_TYPES = {
-  maj:    { label: "メジャー",          symbol: "",      intervals: [0, 4, 7],      degrees: ["1", "3", "5"] },
-  min:    { label: "マイナー",          symbol: "m",     intervals: [0, 3, 7],      degrees: ["1", "♭3", "5"] },
-  dim:    { label: "ディミニッシュ",    symbol: "dim",   intervals: [0, 3, 6],      degrees: ["1", "♭3", "♭5"] },
-  aug:    { label: "オーギュメント",    symbol: "aug",   intervals: [0, 4, 8],      degrees: ["1", "3", "#5"] },
-  sus4:   { label: "サスフォー",        symbol: "sus4",  intervals: [0, 5, 7],      degrees: ["1", "4", "5"] },
-  sus2:   { label: "サスツー",          symbol: "sus2",  intervals: [0, 2, 7],      degrees: ["1", "2", "5"] },
-  maj7:   { label: "メジャーセブン",    symbol: "maj7",  intervals: [0, 4, 7, 11],  degrees: ["1", "3", "5", "7"] },
-  min7:   { label: "マイナーセブン",    symbol: "m7",    intervals: [0, 3, 7, 10],  degrees: ["1", "♭3", "5", "♭7"] },
-  dom7:   { label: "ドミナントセブン",  symbol: "7",     intervals: [0, 4, 7, 10],  degrees: ["1", "3", "5", "♭7"] },
-  m7b5:   { label: "ハーフディミニッシュ", symbol: "m7♭5", intervals: [0, 3, 6, 10], degrees: ["1", "♭3", "♭5", "♭7"] },
-  six:    { label: "シックス",          symbol: "6",     intervals: [0, 4, 7, 9],   degrees: ["1", "3", "5", "6"] },
-  m6:     { label: "マイナーシックス",  symbol: "m6",    intervals: [0, 3, 7, 9],   degrees: ["1", "♭3", "5", "6"] },
-  mM7:    { label: "マイナーメジャー7", symbol: "mM7",   intervals: [0, 3, 7, 11],  degrees: ["1", "♭3", "5", "7"] },
-  add9:   { label: "アドナイン",        symbol: "add9",  intervals: [0, 4, 7, 14],  degrees: ["1", "3", "5", "9"] },
+  maj:    { label: "メジャー",          symbol: "",      intervals: [0, 4, 7],      degrees: ["1", "3", "5"], rank: 10 },
+  min:    { label: "マイナー",          symbol: "m",     intervals: [0, 3, 7],      degrees: ["1", "♭3", "5"], rank: 10 },
+  dim:    { label: "ディミニッシュ",    symbol: "dim",   intervals: [0, 3, 6],      degrees: ["1", "♭3", "♭5"], rank: 14 },
+  aug:    { label: "オーギュメント",    symbol: "aug",   intervals: [0, 4, 8],      degrees: ["1", "3", "#5"], rank: 16 },
+  sus4:   { label: "サスフォー",        symbol: "sus4",  intervals: [0, 5, 7],      degrees: ["1", "4", "5"], rank: 14 },
+  sus2:   { label: "サスツー",          symbol: "sus2",  intervals: [0, 2, 7],      degrees: ["1", "2", "5"], rank: 32 },
+  maj7:   { label: "メジャーセブン",    symbol: "maj7",  intervals: [0, 4, 7, 11],  degrees: ["1", "3", "5", "7"], rank: 10 },
+  min7:   { label: "マイナーセブン",    symbol: "m7",    intervals: [0, 3, 7, 10],  degrees: ["1", "♭3", "5", "♭7"], rank: 10 },
+  dom7:   { label: "ドミナントセブン",  symbol: "7",     intervals: [0, 4, 7, 10],  degrees: ["1", "3", "5", "♭7"], rank: 10 },
+  m7b5:   { label: "ハーフディミニッシュ", symbol: "m7♭5", intervals: [0, 3, 6, 10], degrees: ["1", "♭3", "♭5", "♭7"], rank: 12 },
+  six:    { label: "シックス",          symbol: "6",     intervals: [0, 4, 7, 9],   degrees: ["1", "3", "5", "6"], rank: 30 },
+  m6:     { label: "マイナーシックス",  symbol: "m6",    intervals: [0, 3, 7, 9],   degrees: ["1", "♭3", "5", "6"], rank: 30 },
+  mM7:    { label: "マイナーメジャー7", symbol: "mM7",   intervals: [0, 3, 7, 11],  degrees: ["1", "♭3", "5", "7"], rank: 20 },
+  add9:   { label: "アドナイン",        symbol: "add9",  intervals: [0, 4, 7, 14],  degrees: ["1", "3", "5", "9"], rank: 22 },
   // テンションコード（9th/11th/13th）
-  dom9:   { label: "ナインス",          symbol: "9",     intervals: [0, 4, 7, 10, 14],     degrees: ["1", "3", "5", "♭7", "9"] },
-  dom11:  { label: "イレブンス",        symbol: "11",    intervals: [0, 7, 10, 14, 17],    degrees: ["1", "5", "♭7", "9", "11"] },
-  dom13:  { label: "サーティーン",      symbol: "13",    intervals: [0, 4, 10, 14, 21],    degrees: ["1", "3", "♭7", "9", "13"] },
-  maj9:   { label: "メジャーナイン",    symbol: "maj9",  intervals: [0, 4, 7, 11, 14],     degrees: ["1", "3", "5", "7", "9"] },
-  min9:   { label: "マイナーナイン",    symbol: "m9",    intervals: [0, 3, 7, 10, 14],     degrees: ["1", "♭3", "5", "♭7", "9"] },
-  min11:  { label: "マイナーイレブン",  symbol: "m11",   intervals: [0, 3, 7, 10, 14, 17], degrees: ["1", "♭3", "5", "♭7", "9", "11"] },
-  madd9:  { label: "マイナーアドナイン", symbol: "m(add9)", intervals: [0, 3, 7, 14],       degrees: ["1", "♭3", "5", "9"] },
+  dom9:   { label: "ナインス",          symbol: "9",     intervals: [0, 4, 7, 10, 14],     degrees: ["1", "3", "5", "♭7", "9"], rank: 20 },
+  dom11:  { label: "イレブンス",        symbol: "11",    intervals: [0, 7, 10, 14, 17],    degrees: ["1", "5", "♭7", "9", "11"], rank: 26 },
+  dom13:  { label: "サーティーン",      symbol: "13",    intervals: [0, 4, 10, 14, 21],    degrees: ["1", "3", "♭7", "9", "13"], rank: 26 },
+  maj9:   { label: "メジャーナイン",    symbol: "maj9",  intervals: [0, 4, 7, 11, 14],     degrees: ["1", "3", "5", "7", "9"], rank: 20 },
+  min9:   { label: "マイナーナイン",    symbol: "m9",    intervals: [0, 3, 7, 10, 14],     degrees: ["1", "♭3", "5", "♭7", "9"], rank: 20 },
+  min11:  { label: "マイナーイレブン",  symbol: "m11",   intervals: [0, 3, 7, 10, 14, 17], degrees: ["1", "♭3", "5", "♭7", "9", "11"], rank: 24 },
+  madd9:  { label: "マイナーアドナイン", symbol: "m(add9)", intervals: [0, 3, 7, 14],       degrees: ["1", "♭3", "5", "9"], rank: 22 },
   // 5度を変化させたコード（♭5 / ♯5）。CHORD_ALT から参照する。
-  // detectChordParts はルートを昇順に総当たりして最初に一致した型を返すので、ここに足す型は
-  // 「今どのコードにも判定されない音の集合」に限る（既存の解釈を奪わないため）。
-  //   除外した例: maj9♭5 は D13 と同じ音、m(♯5)・m7(♯5) はメジャー系の転回形と同じ音になる。
-  majb5:  { label: "メジャー♭5",        symbol: "(♭5)",  intervals: [0, 4, 6],             degrees: ["1", "3", "♭5"] },
-  maj7b5: { label: "メジャーセブン♭5",  symbol: "maj7♭5", intervals: [0, 4, 6, 11],        degrees: ["1", "3", "♭5", "7"] },
-  dom7b5: { label: "セブン♭5",          symbol: "7♭5",   intervals: [0, 4, 6, 10],         degrees: ["1", "3", "♭5", "♭7"] },
-  min9b5: { label: "マイナーナイン♭5",  symbol: "m9♭5",  intervals: [0, 3, 6, 10, 14],     degrees: ["1", "♭3", "♭5", "♭7", "9"] },
-  dom9b5: { label: "ナインス♭5",        symbol: "9♭5",   intervals: [0, 4, 6, 10, 14],     degrees: ["1", "3", "♭5", "♭7", "9"] },
-  maj7s5: { label: "メジャーセブン♯5",  symbol: "maj7♯5", intervals: [0, 4, 8, 11],        degrees: ["1", "3", "#5", "7"] },
-  dom7s5: { label: "セブン♯5",          symbol: "7♯5",   intervals: [0, 4, 8, 10],         degrees: ["1", "3", "#5", "♭7"] },
-  maj9s5: { label: "メジャーナイン♯5",  symbol: "maj9♯5", intervals: [0, 4, 8, 11, 14],    degrees: ["1", "3", "#5", "7", "9"] },
-  dom9s5: { label: "ナインス♯5",        symbol: "9♯5",   intervals: [0, 4, 8, 10, 14],     degrees: ["1", "3", "#5", "♭7", "9"] },
+  majb5:  { label: "メジャー♭5",        symbol: "(♭5)",  intervals: [0, 4, 6],             degrees: ["1", "3", "♭5"], rank: 34 },
+  maj7b5: { label: "メジャーセブン♭5",  symbol: "maj7♭5", intervals: [0, 4, 6, 11],        degrees: ["1", "3", "♭5", "7"], rank: 34 },
+  dom7b5: { label: "セブン♭5",          symbol: "7♭5",   intervals: [0, 4, 6, 10],         degrees: ["1", "3", "♭5", "♭7"], rank: 32 },
+  min9b5: { label: "マイナーナイン♭5",  symbol: "m9♭5",  intervals: [0, 3, 6, 10, 14],     degrees: ["1", "♭3", "♭5", "♭7", "9"], rank: 36 },
+  dom9b5: { label: "ナインス♭5",        symbol: "9♭5",   intervals: [0, 4, 6, 10, 14],     degrees: ["1", "3", "♭5", "♭7", "9"], rank: 36 },
+  maj7s5: { label: "メジャーセブン♯5",  symbol: "maj7♯5", intervals: [0, 4, 8, 11],        degrees: ["1", "3", "#5", "7"], rank: 34 },
+  dom7s5: { label: "セブン♯5",          symbol: "7♯5",   intervals: [0, 4, 8, 10],         degrees: ["1", "3", "#5", "♭7"], rank: 32 },
+  maj9s5: { label: "メジャーナイン♯5",  symbol: "maj9♯5", intervals: [0, 4, 8, 11, 14],    degrees: ["1", "3", "#5", "7", "9"], rank: 36 },
+  dom9s5: { label: "ナインス♯5",        symbol: "9♯5",   intervals: [0, 4, 8, 10, 14],     degrees: ["1", "3", "#5", "♭7", "9"], rank: 36 },
+
+  // ---- 追加した和音（実務でよく使うもの） ----
+  // 三和音・パワーコード
+  five:    { label: "パワーコード",        symbol: "5",        intervals: [0, 7],                    degrees: ["1", "5"], rank: 18 },
+  // 減七・増七まわり
+  dim7:    { label: "ディミニッシュセブン", symbol: "dim7",    intervals: [0, 3, 6, 9],              degrees: ["1", "♭3", "♭5", "♭♭7"], rank: 12 },
+  dimM7:   { label: "ディミニッシュメジャー7", symbol: "dimM7", intervals: [0, 3, 6, 11],            degrees: ["1", "♭3", "♭5", "7"], rank: 38 },
+  // サスペンデッド系（ポップス・ゴスペルの定番）
+  dom7sus4:  { label: "セブンサスフォー",   symbol: "7sus4",   intervals: [0, 5, 7, 10],             degrees: ["1", "4", "5", "♭7"], rank: 18 },
+  dom9sus4:  { label: "ナインサスフォー",   symbol: "9sus4",   intervals: [0, 5, 7, 10, 14],         degrees: ["1", "4", "5", "♭7", "9"], rank: 30 },
+  dom13sus4: { label: "サーティーンサスフォー", symbol: "13sus4", intervals: [0, 5, 10, 14, 21],     degrees: ["1", "4", "♭7", "9", "13"], rank: 34 },
+  // 6/9・add 系（トニックの代理としてよく使う）
+  sixnine: { label: "シックスナイン",      symbol: "6/9",      intervals: [0, 4, 7, 9, 14],          degrees: ["1", "3", "5", "6", "9"], rank: 24 },
+  m6nine:  { label: "マイナーシックスナイン", symbol: "m6/9",   intervals: [0, 3, 7, 9, 14],          degrees: ["1", "♭3", "5", "6", "9"], rank: 28 },
+  add11:   { label: "アドイレブン",        symbol: "add11",    intervals: [0, 4, 7, 17],             degrees: ["1", "3", "5", "11"], rank: 26 },
+  madd11:  { label: "マイナーアドイレブン", symbol: "m(add11)", intervals: [0, 3, 7, 17],             degrees: ["1", "♭3", "5", "11"], rank: 26 },
+  m7add11: { label: "マイナーセブンアドイレブン", symbol: "m7(add11)", intervals: [0, 3, 7, 10, 17], degrees: ["1", "♭3", "5", "♭7", "11"], rank: 28 },
+  // 13th / マイナーメジャー9th
+  maj13:   { label: "メジャーサーティーン", symbol: "maj13",   intervals: [0, 4, 7, 11, 14, 21],     degrees: ["1", "3", "5", "7", "9", "13"], rank: 26 },
+  min13:   { label: "マイナーサーティーン", symbol: "m13",      intervals: [0, 3, 7, 10, 14, 21],     degrees: ["1", "♭3", "5", "♭7", "9", "13"], rank: 26 },
+  mM9:     { label: "マイナーメジャーナイン", symbol: "mM9",    intervals: [0, 3, 7, 11, 14],         degrees: ["1", "♭3", "5", "7", "9"], rank: 26 },
+  // リディアン系（♯11）。シティポップ・現代ポップスの色
+  maj7s11: { label: "メジャーセブン♯11",   symbol: "maj7♯11",  intervals: [0, 4, 7, 11, 18],         degrees: ["1", "3", "5", "7", "#11"], rank: 30 },
+  maj9s11: { label: "メジャーナイン♯11",   symbol: "maj9♯11",  intervals: [0, 4, 7, 11, 14, 18],     degrees: ["1", "3", "5", "7", "9", "#11"], rank: 32 },
+  // オルタードテンション（ドミナントの緊張）
+  dom7b9:  { label: "セブン♭9",            symbol: "7♭9",      intervals: [0, 4, 7, 10, 13],         degrees: ["1", "3", "5", "♭7", "♭9"], rank: 28 },
+  dom7s9:  { label: "セブン♯9",            symbol: "7♯9",      intervals: [0, 4, 7, 10, 15],         degrees: ["1", "3", "5", "♭7", "#9"], rank: 28 },
+  dom7s11: { label: "セブン♯11",           symbol: "7♯11",     intervals: [0, 4, 7, 10, 18],         degrees: ["1", "3", "5", "♭7", "#11"], rank: 30 },
+  dom7b13: { label: "セブン♭13",           symbol: "7♭13",     intervals: [0, 4, 7, 10, 20],         degrees: ["1", "3", "5", "♭7", "♭13"], rank: 30 },
+  dom7alt: { label: "オルタード",          symbol: "7alt",     intervals: [0, 4, 10, 15, 20],        degrees: ["1", "3", "♭7", "#9", "♭13"], rank: 40 },
+  // 四度堆積（So What ヴォイシング）。別のコードの転回と同じ音になるので判定には使わない。
+  quartal: { label: "四度堆積",            symbol: "quartal",  intervals: [0, 5, 10, 15],            degrees: ["1", "4", "♭7", "♭3"], rank: 60, detect: false },
 };
 
 // 5度の変化（♭5 / ♯5）。変化前の型 → 変化後の型。
@@ -97,30 +133,167 @@ const DIATONIC_EXT = { triad: DIATONIC_TRIAD, seventh: DIATONIC_SEVENTH, ninth: 
 // ローマ数字表記（大文字=メジャー系, 小文字=マイナー系）
 const ROMAN = ["I", "ii", "iii", "IV", "V", "vi", "vii°"];
 
-// よく使われるコード進行。degrees は度数(0始まり)の並び。
+// よく使われるコード進行。
+//
+// 各コードは { semi, type, roman, beats } で表す。
+//   semi  … 主音からの半音数(0-11)。度数インデックスではなく半音で持つのがポイントで、
+//           これで ♭VII・♭VI のような借用和音、V/vi のようなセカンダリードミナント、
+//           ♭II7（裏コード）まで、ダイアトニックの外側をそのまま書ける。
+//   type  … CHORD_TYPES のキー（進行ごとに和音の質を指定できる）。
+//   roman … 表示用のローマ数字（機能を読み取れるように手で書く）。
+//   beats … 長さ（拍）。省略時は4拍＝1小節。
+// minor:true の進行は主音を短調のトニックとして解釈する（roman も短調表記）。
+// cat は選択UIのグループ分けに使う。
+const PROGRESSION_CATS = ["基本", "J-POP", "ジャズ", "ブルース", "マイナー", "モーダル", "クラシック"];
 const PROGRESSIONS = {
-  ohdo:    { label: "王道進行 (I–V–vi–IV)",   degrees: [0, 4, 5, 3],          seventh: false, desc: "J-POPで最頻出。明るさと切なさが同居する王道の響き。" },
-  komuro:  { label: "小室進行 (vi–IV–V–I)",   degrees: [5, 3, 4, 0],          seventh: false, desc: "マイナーで始まり高揚していく。90年代J-POPの定番。" },
-  canon:   { label: "カノン進行",             degrees: [0, 4, 5, 2, 3, 0, 3, 4], seventh: false, desc: "パッヘルベルのカノン。壮大で感動的に展開する。" },
-  fifties: { label: "50s進行 (I–vi–IV–V)",   degrees: [0, 5, 3, 4],          seventh: false, desc: "オールディーズの定番。優しく懐かしい雰囲気。" },
-  twofive: { label: "ツーファイブワン (ii–V–I)", degrees: [1, 4, 0],          seventh: true,  desc: "ジャズの最重要進行。強い解決感が得られる。" },
-  basic:   { label: "基本進行 (I–IV–V–I)",    degrees: [0, 3, 4, 0],          seventh: false, desc: "最も基本的なスリーコード。多くの曲の土台。" },
+  // ---- 基本 ----
+  basic:    { cat: "基本", label: "基本進行 I–IV–V–I", desc: "最も基本的なスリーコード。多くの曲の土台。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "maj", roman: "I" }] },
+  plagal:   { cat: "基本", label: "アーメン終止 IV–I", desc: "教会終止。おだやかに閉じる。",
+    chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 0, type: "maj", roman: "I" }] },
+  deceptive:{ cat: "基本", label: "偽終止 V–vi", desc: "I へ行くと見せて vi へ。話がまだ続く感じになる。",
+    chords: [{ semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }] },
+  half:     { cat: "基本", label: "半終止 I–IV–V", desc: "V で止めて宙吊りにする。Aメロの終わりなどに。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }] },
+
+  // ---- J-POP ----
+  ohdo:     { cat: "J-POP", label: "王道進行 I–V–vi–IV", desc: "J-POPで最頻出。明るさと切なさが同居する。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }] },
+  komuro:   { cat: "J-POP", label: "小室進行 vi–IV–V–I", desc: "マイナーで始まり高揚していく。90年代J-POPの定番。",
+    chords: [{ semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "maj", roman: "I" }] },
+  yonrokugo:{ cat: "J-POP", label: "4536進行 IV–V–iii–vi", desc: "J-POPのサビで頻出。浮遊感のある切なさ。",
+    chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 4, type: "min", roman: "iii" }, { semi: 9, type: "min", roman: "vi" }] },
+  rokuyongo:{ cat: "J-POP", label: "6451進行 vi–IV–V–I", desc: "小室進行の別名でも呼ばれる王道ループ。",
+    chords: [{ semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "maj", roman: "I" }] },
+  marunouchi:{ cat: "J-POP", label: "丸の内進行 IVmaj7–III7–vim7–I7", desc: "「Just the Two of Us」進行。シティポップの代表格。",
+    chords: [{ semi: 5, type: "maj7", roman: "IVmaj7" }, { semi: 4, type: "dom7", roman: "III7" }, { semi: 9, type: "min7", roman: "vim7" }, { semi: 0, type: "dom7", roman: "I7" }] },
+  kirimoji: { cat: "J-POP", label: "切ない進行 IV–V–vi", desc: "サビ頭でよく使う。ぐっと持ち上がる。",
+    chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi", beats: 8 }] },
+  subdomMinor:{ cat: "J-POP", label: "サブドミナントマイナー IV–IVm–I", desc: "IVm の陰りが効く定番。ぐっと泣かせる。",
+    chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 5, type: "min", roman: "IVm" }, { semi: 0, type: "maj", roman: "I" }] },
+  clicheMaj:{ cat: "J-POP", label: "クリシェ I–Imaj7–I7–IV", desc: "内声が B→B♭→A と半音で下りる。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 0, type: "maj7", roman: "Imaj7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 5, type: "maj", roman: "IV" }] },
+  fifties:  { cat: "J-POP", label: "50s進行 I–vi–IV–V", desc: "オールディーズの定番。優しく懐かしい。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }] },
+
+  // ---- ジャズ ----
+  twofive:  { cat: "ジャズ", label: "ツーファイブワン ii7–V7–Imaj7", desc: "ジャズの最重要進行。強い解決感。",
+    chords: [{ semi: 2, type: "min7", roman: "ii7" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "maj7", roman: "Imaj7", beats: 8 }] },
+  twofiveMin:{ cat: "ジャズ", label: "マイナー・ツーファイブ iiø7–V7♭9–i", minor: true, desc: "短調のツーファイブ。V7 に♭9 で緊張を足す。",
+    chords: [{ semi: 2, type: "m7b5", roman: "iiø7" }, { semi: 7, type: "dom7b9", roman: "V7♭9" }, { semi: 0, type: "mM7", roman: "imM7", beats: 8 }] },
+  tritoneSub:{ cat: "ジャズ", label: "裏コード ii7–♭II7–Imaj7", desc: "V7 を半音上の♭II7 に置換。ベースが半音で下りる。",
+    chords: [{ semi: 2, type: "min7", roman: "ii7" }, { semi: 1, type: "dom7", roman: "♭II7" }, { semi: 0, type: "maj7", roman: "Imaj7", beats: 8 }] },
+  backdoor: { cat: "ジャズ", label: "バックドア iv7–♭VII7–Imaj7", desc: "裏口から I へ。ミクソリディアン的な解決。",
+    chords: [{ semi: 5, type: "min7", roman: "iv7" }, { semi: 10, type: "dom7", roman: "♭VII7" }, { semi: 0, type: "maj7", roman: "Imaj7", beats: 8 }] },
+  circle:   { cat: "ジャズ", label: "5度圏 III7–VI7–II7–V7", desc: "セカンダリードミナントの連鎖。5度ずつ下降。",
+    chords: [{ semi: 4, type: "dom7", roman: "III7" }, { semi: 9, type: "dom7", roman: "VI7" }, { semi: 2, type: "dom7", roman: "II7" }, { semi: 7, type: "dom7", roman: "V7" }] },
+  rhythmA:  { cat: "ジャズ", label: "リズムチェンジ A I–vi–ii–V", desc: "「I Got Rhythm」のA部。ジャズの基本形式。",
+    chords: [{ semi: 0, type: "maj7", roman: "Imaj7", beats: 2 }, { semi: 9, type: "min7", roman: "vi7", beats: 2 }, { semi: 2, type: "min7", roman: "ii7", beats: 2 }, { semi: 7, type: "dom7", roman: "V7", beats: 2 }] },
+  rhythmB:  { cat: "ジャズ", label: "リズムチェンジ B（サビ）", desc: "ブリッジ。ドミナントが5度ずつ下る。",
+    chords: [{ semi: 4, type: "dom7", roman: "III7", beats: 8 }, { semi: 9, type: "dom7", roman: "VI7", beats: 8 }, { semi: 2, type: "dom7", roman: "II7", beats: 8 }, { semi: 7, type: "dom7", roman: "V7", beats: 8 }] },
+  secondary:{ cat: "ジャズ", label: "セカンダリードミナント I–V7/vi–vi", desc: "vi を一時的なトニックに見立てて V7 を当てる。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 4, type: "dom7", roman: "V7/vi" }, { semi: 9, type: "min", roman: "vi" }] },
+  passDim:  { cat: "ジャズ", label: "パッシングディミニッシュ I–♯Idim7–ii7", desc: "半音でベースを上げてつなぐ。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 1, type: "dim7", roman: "♯Idim7" }, { semi: 2, type: "min7", roman: "ii7" }] },
+
+  // ---- ブルース ----
+  blues12:  { cat: "ブルース", label: "12小節ブルース", desc: "最も基本的なブルース形式。I7–IV7–V7。",
+    chords: [{ semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
+             { semi: 5, type: "dom7", roman: "IV7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
+             { semi: 7, type: "dom7", roman: "V7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 7, type: "dom7", roman: "V7" }] },
+  blues12q: { cat: "ブルース", label: "12小節ブルース（クイックチェンジ）", desc: "2小節目で早めに IV7 へ動く形。",
+    chords: [{ semi: 0, type: "dom7", roman: "I7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
+             { semi: 5, type: "dom7", roman: "IV7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
+             { semi: 2, type: "min7", roman: "ii7" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 7, type: "dom7", roman: "V7" }] },
+  bluesMin: { cat: "ブルース", label: "マイナーブルース12小節", minor: true, desc: "短調のブルース。暗く粘る。",
+    chords: [{ semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" },
+             { semi: 5, type: "min7", roman: "iv7" }, { semi: 5, type: "min7", roman: "iv7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" },
+             { semi: 8, type: "maj7", roman: "♭VImaj7" }, { semi: 7, type: "dom7b9", roman: "V7♭9" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 7, type: "dom7b9", roman: "V7♭9" }] },
+
+  // ---- マイナー ----
+  minorPop: { cat: "マイナー", label: "i–♭VII–♭VI–♭VII", minor: true, desc: "自然短音階のループ。ロック・ゲーム音楽の定番。",
+    chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 10, type: "maj", roman: "♭VII" }, { semi: 8, type: "maj", roman: "♭VI" }, { semi: 10, type: "maj", roman: "♭VII" }] },
+  andalusian:{ cat: "マイナー", label: "アンダルシア終止 i–♭VII–♭VI–V", minor: true, desc: "スペイン風。ベースが半音階的に下降する。",
+    chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 10, type: "maj", roman: "♭VII" }, { semi: 8, type: "maj", roman: "♭VI" }, { semi: 7, type: "maj", roman: "V" }] },
+  minorHarm:{ cat: "マイナー", label: "i–iv–V7–i（和声的短音階）", minor: true, desc: "導音を持つ V7 で強く解決する短調の基本形。",
+    chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 5, type: "min", roman: "iv" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "min", roman: "i" }] },
+  minorCliche:{ cat: "マイナー", label: "クリシェ i–imM7–i7–i6", minor: true, desc: "内声が半音で下りる。ミステリアスな定番。",
+    chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 0, type: "mM7", roman: "imM7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "m6", roman: "i6" }] },
+  minorLoop:{ cat: "マイナー", label: "i–VI–III–VII", minor: true, desc: "エモーショナルな4和音ループ。",
+    chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 8, type: "maj", roman: "♭VI" }, { semi: 3, type: "maj", roman: "♭III" }, { semi: 10, type: "maj", roman: "♭VII" }] },
+
+  // ---- モーダル ----
+  dorian:   { cat: "モーダル", label: "ドリアン i–IV", minor: true, desc: "短調なのに IV が長三和音。ケルト／ジャズの浮遊感。",
+    chords: [{ semi: 0, type: "min7", roman: "i7" }, { semi: 5, type: "dom7", roman: "IV7" }] },
+  mixolydian:{ cat: "モーダル", label: "ミクソリディアン I–♭VII", desc: "導音がない明るさ。ロック・フォークの開放感。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 10, type: "maj", roman: "♭VII" }] },
+  lydian:   { cat: "モーダル", label: "リディアン Imaj7–II", desc: "♯11 の浮遊感。夢見るような明るさ。",
+    chords: [{ semi: 0, type: "maj7", roman: "Imaj7" }, { semi: 2, type: "maj", roman: "II" }] },
+  phrygian: { cat: "モーダル", label: "フリジアン i–♭II", minor: true, desc: "主音の半音上。スペイン風のダークさ。",
+    chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 1, type: "maj", roman: "♭II" }] },
+  modalInterchange:{ cat: "モーダル", label: "モーダルインターチェンジ ♭VI–♭VII–I", desc: "同主短調から借りた2和音でサビを締める。",
+    chords: [{ semi: 8, type: "maj", roman: "♭VI" }, { semi: 10, type: "maj", roman: "♭VII" }, { semi: 0, type: "maj", roman: "I", beats: 8 }] },
+
+  // ---- クラシック ----
+  canon:    { cat: "クラシック", label: "カノン進行", desc: "パッヘルベルのカノン。壮大で感動的に展開する。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }, { semi: 4, type: "min", roman: "iii" },
+             { semi: 5, type: "maj", roman: "IV" }, { semi: 0, type: "maj", roman: "I" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }] },
+  neapolitan:{ cat: "クラシック", label: "ナポリの和音 ♭II–V–i", minor: true, desc: "♭II の大きな陰り。古典の劇的な終止。",
+    chords: [{ semi: 1, type: "maj", roman: "♭II" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "min", roman: "i", beats: 8 }] },
+  romanesca:{ cat: "クラシック", label: "ロマネスカ I–V–vi–III", desc: "ルネサンス〜バロックの定型。カノンの親戚。",
+    chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }, { semi: 4, type: "min", roman: "iii" }] },
+  folia:    { cat: "クラシック", label: "フォリア i–V–i–♭VII", minor: true, desc: "17世紀から使われる変奏の定型。",
+    chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "min", roman: "i" }, { semi: 10, type: "maj", roman: "♭VII" }] },
 };
 
+// ローマ数字から、そのコードのルート音名を「正しい綴り」で作る。
+//   例: C調の ♭II7 は C♯7 ではなく D♭7。Cm の ♭VI は G♯ ではなく A♭。
+// ローマ数字が音度（何番目の音か）を持っているので、そこから音名の文字を決め、
+// 実際の音高（主音＋semi）に合うように臨時記号を付ける＝異名同音を取り違えない。
+const ROMAN_NUM = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7 };
+function romanRootName(roman, semi, tonicPc, tonicName) {
+  // 長いものから順に並べる（"IV" より先に "I" を試すと IV が I に化ける）
+  const m = String(roman).match(/^([♭♯b#]?)(VII|VI|V|IV|III|II|I)/i);
+  const tm = String(tonicName || NOTE_NAMES[tonicPc]).match(/^([A-G])(#|b|)$/);
+  const rootPc = (((tonicPc + semi) % 12) + 12) % 12;
+  if (!m || !tm) return NOTE_NAMES[rootPc];
+  const step = ROMAN_NUM[m[2].toUpperCase()];
+  if (!step) return NOTE_NAMES[rootPc];
+  const letterIdx = (LETTERS.indexOf(tm[1]) + step - 1) % 7;
+  const letter = LETTERS[letterIdx];
+  let acc = ((rootPc - LETTER_PC[letter]) % 12 + 12) % 12;
+  if (acc > 6) acc -= 12;                                 // -5..6 に正規化
+  const accStr = acc === 1 ? "#" : acc === 2 ? "##" : acc === -1 ? "b" : acc === -2 ? "bb" : "";
+  return acc >= -2 && acc <= 2 ? letter + accStr : NOTE_NAMES[rootPc];
+}
+
 // キー(主音名)と進行キーから、各コードの情報を計算する。
-// 返り値: [{ roman, rootName, typeKey, chordName, degree }]
+// 返り値: [{ roman, rootName, rootPc, typeKey, chordName, semi, beats }]
+// useSeventh を true にすると三和音を四和音へ「格上げ」する。
+// 格上げは度数を見て決める（V は dom7、vii は m7♭5）。質を明示している進行の和音はそのまま。
+const TRIAD_TO_SEVENTH = { maj: "maj7", min: "min7", dim: "m7b5", aug: "maj7s5", sus4: "dom7sus4" };
 function buildProgression(keyRoot, progKey, useSeventh) {
   const prog = PROGRESSIONS[progKey];
-  const seventh = useSeventh ?? prog.seventh;
-  const tonicPc = NOTE_NAMES.indexOf(keyRoot);
-  const table = seventh ? DIATONIC_SEVENTH : DIATONIC_TRIAD;
-  return prog.degrees.map((d) => {
-    const rootPc = (tonicPc + MAJOR_SCALE[d]) % 12;
-    const rootName = NOTE_NAMES[rootPc];
-    const typeKey = table[d];
-    let roman = ROMAN[d];
-    if (seventh) roman += (typeKey === "dom7" ? "7" : typeKey === "m7b5" ? "ø7" : "7");
-    return { roman, rootName, typeKey, chordName: makeChordName(rootName, typeKey), degree: d };
+  if (!prog) return [];
+  // キー名はフラット表記（B♭ など）で渡ってくることがある。音高はシャープ表記に正規化して求め、
+  // 綴りには元のキー名をそのまま使う（B♭調の IV は E♭ であって D♯ ではない）。
+  const tonicPc = NOTE_NAMES.indexOf(FLAT_TO_SHARP[keyRoot] || keyRoot);
+  if (tonicPc < 0) return [];
+  return prog.chords.map((c) => {
+    const rootPc = (tonicPc + c.semi) % 12;
+    const rootName = romanRootName(c.roman, c.semi, tonicPc, keyRoot);
+    let typeKey = c.type;
+    let roman = c.roman;
+    if (useSeventh && TRIAD_TO_SEVENTH[c.type]) {
+      // ダイアトニックな度数なら、そのキーで正しい四和音にする（C調の V は Gmaj7 ではなく G7）
+      const deg = MAJOR_SCALE.indexOf(c.semi);
+      const dia = deg >= 0 ? DIATONIC_SEVENTH[deg] : null;
+      // 進行が指定した3和音の性格（長/短）が保てる場合だけダイアトニック表を採用する
+      const keepsQuality = dia && CHORD_TYPES[dia].intervals[1] === CHORD_TYPES[c.type].intervals[1];
+      typeKey = keepsQuality ? dia : TRIAD_TO_SEVENTH[c.type];
+      roman += typeKey === "m7b5" ? "ø7" : "7";
+    }
+    return { roman, rootName, rootPc, typeKey, chordName: makeChordName(rootName, typeKey), semi: c.semi, beats: c.beats == null ? 4 : c.beats };
   });
 }
 
@@ -132,10 +305,22 @@ const SUFFIX_TO_TYPE = {
   "7": "dom7", "dom7": "dom7",
   "maj7": "maj7", "M7": "maj7",
   "m7": "min7", "min7": "min7", "-7": "min7",
-  "dim": "dim", "dim7": "dim",
-  "aug": "aug", "+": "aug",
+  // dim7 は減七（0,3,6,9）。以前は減三和音(dim)に潰れていて Bdim7 が B-D-F になっていた。
+  "dim": "dim", "°": "dim", "dim7": "dim7", "°7": "dim7", "dimM7": "dimM7",
+  "aug": "aug", "+": "aug", "aug7": "dom7s5", "+7": "dom7s5",
   "sus4": "sus4", "sus": "sus4", "sus2": "sus2",
-  "6": "six", "add9": "add9", "m7b5": "m7b5",
+  "6": "six", "add9": "add9", "m7b5": "m7b5", "ø": "m7b5", "ø7": "m7b5",
+  // 追加した和音の表記ゆれ
+  "5": "five", "m6": "m6", "mM7": "mM7", "m(maj7)": "mM7", "mMaj7": "mM7", "mM9": "mM9",
+  "7sus4": "dom7sus4", "7sus": "dom7sus4", "9sus4": "dom9sus4", "13sus4": "dom13sus4",
+  "6/9": "sixnine", "69": "sixnine", "m6/9": "m6nine",
+  "add11": "add11", "add4": "add11", "m(add9)": "madd9", "madd9": "madd9", "m(add11)": "madd11",
+  "9": "dom9", "11": "dom11", "13": "dom13",
+  "maj9": "maj9", "M9": "maj9", "maj13": "maj13", "M13": "maj13",
+  "m9": "min9", "min9": "min9", "m11": "min11", "min11": "min11", "m13": "min13", "min13": "min13",
+  "7b9": "dom7b9", "7-9": "dom7b9", "7#9": "dom7s9", "7+9": "dom7s9",
+  "7#11": "dom7s11", "7b13": "dom7b13", "7-13": "dom7b13", "alt": "dom7alt", "7alt": "dom7alt",
+  "maj7#11": "maj7s11", "M7#11": "maj7s11", "maj9#11": "maj9s11",
   // 5度の変化。「-5」「+5」は ♭5 / ♯5 の別表記
   "7b5": "dom7b5", "7-5": "dom7b5", "maj7b5": "maj7b5", "M7b5": "maj7b5",
   "7#5": "dom7s5", "7+5": "dom7s5", "maj7#5": "maj7s5", "M7#5": "maj7s5",
@@ -286,24 +471,47 @@ function chordInversionOf(midiNotes, preferRootPc) {
 // preferRootPc … 同じ音の並びが複数のコードとして読めるとき、このルートでの解釈を優先する。
 //   7♭5 や aug は対称形で、どのルートで読んでも正しい（G7♭5 と D♭7♭5 は同じ音＝裏コード）。
 //   指定が無いと常にピッチクラスの小さいルートが勝ち、編集のたびに名前が入れ替わってしまう。
+// 判定に使う型を rank 順に並べておく（辞書の並び順に依存させないため）。
+// 同じ構成音を持つコードは必ずあるので（C6 と Am7、Csus4 と Gsus2 など）、
+// 「どちらの名前で呼ぶか」は rank＝よく使う読みの順で決める。
+const CHORD_DETECT_LIST = Object.entries(CHORD_TYPES)
+  .filter(([, t]) => t.detect !== false)
+  .map(([key, t]) => ({ key, rank: t.rank == null ? 50 : t.rank, pcs: new Set(t.intervals.map((i) => ((i % 12) + 12) % 12)) }))
+  .sort((a, b) => a.rank - b.rank);
+
 function detectChordParts(midiNotes, preferRootPc) {
   const classes = [...new Set(midiNotes.map(pitchClass))].sort((a, b) => a - b);
-  if (classes.length < 3) return null;
+  if (classes.length < 2) return null;                    // パワーコード(2音)まで判定する
 
-  let first = null;
+  // 一致する読みを全部集めてから、rank の小さい＝よく使う読みを採る。
+  // 「最初に見つかったもの」を返していた頃は、辞書に型を足すたびに既存の解釈が変わっていた。
+  //
+  // 最低音がルートの読みには rank をおまけする。ベースはたいていルートを示すので、
+  // 同点の読みが並ぶとき（dim7 は4つの転回すべてが dim7）に正しいルートを選べる。
+  // ただしおまけは 6 どまりなので、A-C-E-G のように「よく使う読み(Am7)」が
+  // はっきり優先されるケースの解釈は変わらない。
+  const BASS_BONUS = 6;
+  const bassPc = pitchClass(midiNotes.reduce((a, b) => (b < a ? b : a)));
+  const hits = [];
   for (const root of classes) {
-    // ルートを基準にした半音差の集合を作る
     const relative = new Set(classes.map((c) => ((c - root + 12) % 12)));
-    for (const [key, type] of Object.entries(CHORD_TYPES)) {
-      const target = new Set(type.intervals.map((i) => i % 12));
-      if (target.size === relative.size && [...target].every((t) => relative.has(t))) {
-        if (preferRootPc != null && root === preferRootPc) return { rootPc: root, typeKey: key };
-        if (!first) first = { rootPc: root, typeKey: key };
-        break;                          // このルートでは最初に一致した型を採る
-      }
+    for (const t of CHORD_DETECT_LIST) {
+      if (t.pcs.size !== relative.size) continue;
+      let ok = true;
+      for (const pc of t.pcs) if (!relative.has(pc)) { ok = false; break; }
+      if (ok) hits.push({ rootPc: root, typeKey: t.key, rank: t.rank - (root === bassPc ? BASS_BONUS : 0) });
     }
   }
-  return first;
+  if (!hits.length) return null;
+  const best = (list) => list.reduce((a, b) => (b.rank < a.rank ? b : a));
+  // 呼び元が「このルートで読みたい」と指定していれば、その読みを優先する
+  // （7♭5 や aug のように対称で複数の読みが成立するコードで、今の名前を保つため）。
+  if (preferRootPc != null) {
+    const pref = hits.filter((h) => h.rootPc === preferRootPc);
+    if (pref.length) { const b = best(pref); return { rootPc: b.rootPc, typeKey: b.typeKey }; }
+  }
+  const b = best(hits);
+  return { rootPc: b.rootPc, typeKey: b.typeKey };
 }
 
 // 押されている音からコード名を推定する（該当なしは null）。

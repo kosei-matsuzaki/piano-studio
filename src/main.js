@@ -1,8 +1,13 @@
-// main.js — 全体の組み立て。鍵盤・モード・キーボード入力・タブ切り替えをつなぐ。
+// main.js — 全体の組み立て。鍵盤・ワークスペース・ドロワー・キーボード入力をつなぐ。
+//
+// このアプリの本体は「楽譜をつくること」＝楽譜エディタ。モードタブは持たない。
+// AI生成と音楽Tipsは作業を中断させないドロワーとして開き、
+// 自由演奏（弾いてコードを見る）はインスペクタの「いま鳴っている和音」に溶けている。
 
 const piano = new Piano(document.getElementById("piano"));
 
-// 各モードを生成
+// 各機能。editor が常時の作業対象で、compose / learn はドロワーの中身。
+// free は「弾いた音の表示」だけを受け持つ（画面はインスペクタの一部）。
 const modes = {
   free: new FreeMode(piano),
   learn: new LearnMode(piano),
@@ -10,40 +15,81 @@ const modes = {
   editor: new EditorMode(piano),
 };
 
-let currentMode = "free";
+// いま鍵盤入力を受け取るもの。ドロワーを開いている間はそちらへ渡す。
+let currentMode = "editor";
 
-// 鍵盤の状態が変わるたびに、今アクティブなモードへ通知
+// 鍵盤の状態が変わるたびに通知する。
+// インスペクタの「いま鳴っている和音」は、どのモードにいても常に更新する
+// （弾けば必ず今の和音が読める＝自由演奏が特別なモードでなくなる）。
 piano.onChange((notes) => {
+  modes.free.update(notes);
   const m = modes[currentMode];
-  if (m && typeof m.update === "function") m.update(notes);
+  if (m && m !== modes.free && typeof m.update === "function") m.update(notes);
 });
-
-// ---- タブ切り替え ----
-const tabs = document.querySelectorAll(".tab");
-const panels = {
-  free: document.getElementById("panel-free"),
-  learn: document.getElementById("panel-learn"),
-  compose: document.getElementById("panel-compose"),
-  editor: document.getElementById("panel-editor"),
-};
 
 function switchMode(mode) {
   if (mode === currentMode) return;
-  // 退出処理
   const prev = modes[currentMode];
   if (prev && typeof prev.leave === "function") prev.leave();
-
   currentMode = mode;
-  document.body.dataset.mode = mode;   // CSSがモード別レイアウト（サイドレールの余白等）に使う
-  tabs.forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
-  Object.entries(panels).forEach(([k, el]) => el.classList.toggle("active", k === mode));
-
+  document.body.dataset.mode = mode;
   const next = modes[mode];
   if (next && typeof next.enter === "function") next.enter();
 }
-
-tabs.forEach((t) => t.addEventListener("click", () => switchMode(t.dataset.mode)));
 document.body.dataset.mode = currentMode;
+
+// ---- ドロワー（AI生成 / 音楽Tips）----
+// 開いている間はそのドロワーが鍵盤入力を受け取り、閉じるとエディタへ戻る。
+const scrim = document.getElementById("drawer-scrim");
+const DRAWERS = {
+  "drawer-ai": { btn: "open-ai", mode: "compose" },
+  "drawer-tips": { btn: "open-tips", mode: "learn" },
+};
+let openDrawer = null;
+
+function setDrawer(id) {
+  Object.entries(DRAWERS).forEach(([did, d]) => {
+    const el = document.getElementById(did);
+    const btn = document.getElementById(d.btn);
+    const on = did === id;
+    if (el) el.hidden = !on;
+    if (btn) { btn.classList.toggle("on", on); btn.setAttribute("aria-expanded", on ? "true" : "false"); }
+  });
+  if (scrim) scrim.hidden = !id;
+  document.body.classList.toggle("drawer-open", !!id);
+  openDrawer = id;
+  switchMode(id ? DRAWERS[id].mode : "editor");
+}
+
+Object.entries(DRAWERS).forEach(([id, d]) => {
+  const btn = document.getElementById(d.btn);
+  if (btn) btn.addEventListener("click", () => setDrawer(openDrawer === id ? null : id));
+});
+document.querySelectorAll("[data-close]").forEach((b) =>
+  b.addEventListener("click", () => setDrawer(null)));
+if (scrim) scrim.addEventListener("click", () => setDrawer(null));
+window.addEventListener("keydown", (e) => {
+  // Esc はドロワーを閉じる。エディタ側の Esc（選択解除）より先に処理する。
+  if (e.key === "Escape" && openDrawer) { e.preventDefault(); e.stopPropagation(); setDrawer(null); }
+}, true);
+
+// ---- 左右パネルの開閉 ----
+// 楽譜の幅を最大化したいときに、ライブラリ／インスペクタを畳めるようにする。
+[["lib-toggle", "lib-hidden", "ライブラリ"], ["insp-toggle", "insp-hidden", "インスペクタ"]].forEach(([id, cls, name]) => {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  const apply = (hidden) => {
+    document.body.classList.toggle(cls, hidden);
+    btn.title = `${name}を${hidden ? "開く" : "閉じる"}`;
+    btn.setAttribute("aria-label", btn.title);
+    try { localStorage.setItem("piano-" + cls, hidden ? "1" : "0"); } catch (e) {}
+    if (modes.editor && typeof modes.editor.onResize === "function") modes.editor.onResize();
+  };
+  let hidden = false;
+  try { hidden = localStorage.getItem("piano-" + cls) === "1"; } catch (e) {}
+  apply(hidden);
+  btn.addEventListener("click", () => { hidden = !hidden; apply(hidden); });
+});
 
 // ---- テーマ切り替え（ライト / ダーク） ----
 // 明示指定が無いときは OS 設定に追従。トグルすると localStorage に保存して固定する。
@@ -89,9 +135,10 @@ window.addEventListener("resize", () => {
   }, 200);
 });
 
-// 他モードから「楽譜エディタで開く」ためのAPI（AI作曲 → エディタへ送る で使用）
+// AI生成ドロワーから「この楽譜に取り込む」ためのAPI。
+// ドロワーを閉じて作業画面へ戻し、生成した曲を開く＝そのまま編集の続きに入れる。
 window.appOpenInEditor = (songId) => {
-  switchMode("editor");
+  setDrawer(null);
   if (songId) modes.editor.loadSong(songId);
 };
 
@@ -295,5 +342,12 @@ kbdToggle.addEventListener("click", () => {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
 })();
 
-// 初期表示
+// 初期表示。エディタが常時の作業対象なので、起動時にそのまま開く
+// （以前はタブ切り替えが enter() を呼んでいた）。
 modes.free.update([]);
+modes.editor.enter();
+
+// 空のまま放置された「無題の楽譜」は、ページを閉じるときに片付ける（一覧の散らかり防止）。
+window.addEventListener("pagehide", () => {
+  if (modes.editor && typeof modes.editor.cleanupIfEmpty === "function") modes.editor.cleanupIfEmpty(modes.editor.song);
+});

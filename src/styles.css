@@ -305,7 +305,7 @@ button, select, input { font-family: inherit; }
 /* ===== 上部アプリバー ===== */
 .app-bar {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
   padding: 0 clamp(18px, 3vw, 32px);
@@ -371,6 +371,34 @@ button, select, input { font-family: inherit; }
 
 .app-bar-end { justify-self: end; display: flex; align-items: center; gap: 10px; }
 
+/* アプリバーの曲情報（曲名・キー・拍子・テンポ）。制作ソフトなので常に見えている。 */
+.song-bar { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
+.song-title {
+  height: 32px;
+  width: clamp(120px, 18vw, 240px);
+  padding: 0 11px;
+  background: var(--surface-1);
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem; font-weight: 700;
+  transition: border-color 0.15s, background 0.15s;
+}
+.song-title:hover { border-color: var(--border); }
+.song-title:focus-visible { border-color: var(--accent); outline: none; background: var(--surface-2); }
+.song-field { display: flex; align-items: center; gap: 7px; font-size: 0.7rem; font-weight: 700; color: var(--muted-2); white-space: nowrap; }
+.song-field select { height: 32px; padding: 0 26px 0 9px; font-size: 0.82rem; }
+.song-key { display: flex; gap: 4px; }
+.song-key #ed-key { max-width: 118px; }
+.song-key #ed-mode { max-width: 84px; }
+#ed-timesig { max-width: 160px; }
+.song-sep { width: 1px; align-self: stretch; min-height: 24px; background: var(--border-soft); }
+.stepper-sm { height: 30px; }
+.stepper-sm .step-btn { width: 24px; height: 24px; font-size: 0.95rem; }
+.stepper-sm #ed-bpm-label { min-width: 34px; text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--accent); }
+.transport { display: flex; gap: 8px; }
+.transport .btn { height: 34px; padding-top: 0; padding-bottom: 0; }
+
 /* テーマトグル：太陽/月をクロスフェード */
 .theme-toggle {
   position: relative;
@@ -404,7 +432,126 @@ button, select, input { font-family: inherit; }
   :root:not([data-theme="dark"]) .theme-ico-moon { opacity: 0; transform: rotate(40deg) scale(0.6); }
 }
 
-/* ===== 中央ステージ ===== */
+/* ===== ワークスペース ==============================================
+   このアプリの本体は「楽譜をつくること」なので、楽譜が常に画面の中心にある。
+   左＝曲のライブラリ / 中央＝楽譜 / 右＝インスペクタ（選択中の和音・演奏中の和音）。
+   モード切り替えは無く、AI生成と音楽Tipsだけがドロワーとして重なる。 */
+.workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr) var(--insp-w, 288px);
+}
+body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr) var(--insp-w, 288px); }
+body.insp-hidden .workspace { grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr) 34px; }
+body.lib-hidden.insp-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr) 34px; }
+
+.lib, .inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bar);
+}
+.lib { border-right: 1px solid var(--border-soft); }
+.inspector { border-left: 1px solid var(--border-soft); }
+.pane-head {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.pane-title { font-size: 0.78rem; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.pane-collapse {
+  flex: none;
+  width: 22px; height: 22px;
+  display: grid; place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.9rem; line-height: 1;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.pane-collapse:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
+/* 畳んだ側はヘッダの開閉ボタンだけを残す */
+body.lib-hidden .lib .pane-title, body.insp-hidden .inspector .pane-title,
+body.lib-hidden .lib-body, body.insp-hidden .insp-body { display: none; }
+body.lib-hidden .lib .pane-head, body.insp-hidden .inspector .pane-head { padding: 10px 6px; justify-content: center; }
+body.lib-hidden #lib-toggle::before { content: "›"; }
+body.lib-hidden #lib-toggle { font-size: 0; }
+body.lib-hidden #lib-toggle::before { font-size: 0.9rem; }
+body.insp-hidden #insp-toggle { font-size: 0; }
+body.insp-hidden #insp-toggle::before { content: "‹"; font-size: 0.9rem; }
+
+.lib-body, .lib-inner { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; padding: 0 10px 10px; }
+.lib-body { padding: 0; }
+.lib-inner { padding: 10px; }
+
+/* 中央：楽譜の作業領域 */
+.score-area {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 14px clamp(14px, 2vw, 26px) 12px;
+  overflow: hidden;
+}
+
+/* インスペクタの中身 */
+.insp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px; }
+.insp-empty { margin: 0; color: var(--muted-2); font-size: 0.82rem; line-height: 1.7; }
+.insp-empty[hidden] { display: none; }
+.insp-live { text-align: center; padding-bottom: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--border-soft); }
+.insp-live[hidden] { display: none; }
+.insp-live .np-chord { font-size: clamp(2rem, 5vw, 2.6rem); }
+.insp-live .np-staff { min-height: 104px; margin: 12px auto 0; max-width: 100%; }
+.insp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.insp-row > .ed-label { flex: 0 0 42px; }
+.insp-row .ed-sel { flex: 1 1 auto; min-width: 0; }
+
+/* ===== ドロワー（AI生成 / 音楽Tips）===============================
+   作曲も学習も「制作の中の道具」なので、画面を占有するモードにはしない。 */
+.drawer {
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  z-index: 60;
+  width: min(760px, 94vw);
+  display: flex; flex-direction: column;
+  background: var(--bar-2);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: drawerIn 0.2s ease;
+}
+.drawer-wide { width: min(1080px, 96vw); }
+.drawer[hidden] { display: none; }
+@keyframes drawerIn { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.drawer-head {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px clamp(16px, 2vw, 26px);
+  border-bottom: 1px solid var(--border-soft);
+}
+.drawer-head h2 { margin: 0; font-size: 1rem; font-weight: 800; }
+.drawer-close {
+  width: 30px; height: 30px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted);
+  font-size: 1.1rem; line-height: 1; cursor: pointer;
+}
+.drawer-close:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
+.drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px clamp(16px, 2vw, 26px) 24px; }
+.drawer-scrim {
+  position: fixed; inset: 0; z-index: 55;
+  background: rgba(0, 0, 0, 0.38);
+  animation: fadeIn 0.18s ease;
+}
+.drawer-scrim[hidden] { display: none; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ===== 中央ステージ（旧レイアウトの名残。Tipsドロワー内で使う） ===== */
 .stage {
   flex: 1 1 auto;
   min-height: 0;
@@ -962,6 +1109,7 @@ option { background: var(--surface-3); color: var(--text); }
 .ed-card {
   padding: 0;
   min-width: 0;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1098,24 +1246,22 @@ option { background: var(--surface-3); color: var(--text); }
 /* 選択中（キャレットの左）の音符を編集するバー。
    左に「何を編集しているか」を主役サイズで出し（自由演奏の推定コード表示と同じ考え方）、
    右に操作を並べる。以前は小さなチップ列だけで、何の和音を触っているのか分からなかった。 */
+/* インスペクタの中では縦積み。左に主役表示、下に操作、という順に読ませる。 */
 .ed-selbar {
-  display: flex; align-items: stretch; gap: 16px; flex-wrap: wrap;
-  padding: 10px 12px; margin-bottom: 12px;
-  background: var(--accent-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
 }
 .ed-selbar[hidden] { display: none; }
 .ed-selbar .ed-sel { height: 30px; padding: 0 26px 0 10px; font-size: 0.82rem; }
 .ed-sel-hero {
-  flex: 0 0 auto;
-  min-width: 150px;
-  display: flex; flex-direction: column; justify-content: center; gap: 1px;
-  padding-right: 16px;
-  border-right: 1px solid var(--border-soft);
+  display: flex; flex-direction: column; gap: 2px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-soft);
 }
 .ed-hero-name {
-  font-size: 1.9rem; font-weight: 800; line-height: 1.1;
+  font-size: 2.2rem; font-weight: 800; line-height: 1.1;
   color: var(--accent);
   font-feature-settings: var(--num);
 }
@@ -1123,12 +1269,9 @@ option { background: var(--surface-3); color: var(--text); }
 .ed-hero-notes { font-size: 0.78rem; color: var(--muted); font-feature-settings: var(--num); }
 .ed-hero-degrees { display: flex; gap: 4px; margin-top: 4px; min-height: 20px; }
 .ed-hero-degrees .np-deg { width: 20px; height: 20px; font-size: 0.6rem; }
-.ed-sel-ops {
-  flex: 1 1 340px; min-width: 0;
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-}
-.ed-sel-tail { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.ed-sel-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ed-sel-ops { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.ed-sel-tail { margin-bottom: 0; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.ed-sel-note { display: block; }
 .ed-sel-note[hidden] { display: none; }
 .ed-tone-add .ed-sel { border-style: dashed; color: var(--accent-2); }
 .ed-del-btn { border: 1px solid var(--border); }
@@ -1478,57 +1621,52 @@ aside.hover-rail {
 .rail-panel .ed-song-list { flex: 1 1 auto; }
 
 /* ===== レスポンシブ ===== */
-@media (max-width: 860px) {
+/* 幅が足りなくなったら、まずインスペクタ → 次にライブラリを畳む。
+   楽譜（中央）は最後まで残す＝制作ソフトとして譲れない領域。 */
+@media (max-width: 1280px) {
+  .workspace, body.lib-hidden .workspace { grid-template-columns: var(--lib-w, 210px) minmax(0, 1fr) 34px; }
+  body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr) 34px; }
+  .inspector .pane-title, .insp-body { display: none; }
+  .inspector .pane-head { padding: 10px 6px; justify-content: center; }
+}
+@media (max-width: 1200px) {
   .app-bar {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: "brand end" "nav nav";
-    gap: 10px 14px;
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "brand end" "song song";
+    gap: 8px 14px;
     padding: 10px 16px;
   }
-  .brand { grid-area: brand; }
+  .brand { grid-area: brand; padding: 0; }
   .app-bar-end { grid-area: end; }
-  .mode-tabs { grid-area: nav; justify-self: stretch; justify-content: space-between; }
-  .tab { flex: 1 1 auto; justify-content: center; padding: 8px 8px; }
+  .song-bar { grid-area: song; }
+  .song-title { width: 100%; flex: 1 1 140px; }
+}
+@media (max-width: 860px) {
+  .workspace { grid-template-columns: 34px minmax(0, 1fr) 34px !important; }
+  .lib .pane-title, .lib-body { display: none; }
+  .lib .pane-head { padding: 10px 6px; justify-content: center; }
+  .score-area { padding: 10px 12px; }
 }
 @media (max-width: 760px) {
-  .tab { padding: 8px 11px; font-size: 0.8rem; }
   .stage { padding: 18px 14px 24px; }
-  body[data-mode="learn"] .stage, body[data-mode="editor"] .stage { padding-left: 14px; }
-  #panel-learn.active { height: auto; }
-  .learn-layout { grid-template-columns: 1fr; grid-template-rows: none; height: auto; min-height: 0; }
-  .lesson-rail .rail-panel { max-height: 260px; }
-  .lesson-list {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
+  /* Tipsドロワーの中は1カラムに畳む（目次→内容の縦積み） */
+  #drawer-tips .learn-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: auto; }
+  #drawer-tips .lesson-rail { border-right: none; border-bottom: 1px solid var(--border-soft); padding: 0 0 12px; max-height: 200px; }
+  #drawer-tips .drawer-body { overflow-y: auto; }
+  #drawer-tips .lesson-main { padding: 0; }
+  .lesson-list { flex-direction: row; flex-wrap: wrap; }
   .lesson-item { flex: 1 1 auto; }
   .lesson-item:hover { transform: none; }
-  /* 狭い画面ではエディタは高さ固定をやめて縦積み。楽譜は控えめな高さで内部スクロール。 */
-  #panel-editor.active { height: auto; }
-  .ed-layout { grid-template-columns: 1fr; height: auto; min-height: 0; }
-  .ed-card { height: auto; }
   #ed-staff { flex: none; max-height: 60vh; }
-  .rail-handle { display: none; }
-  .rail-panel {
-    position: static;
-    opacity: 1; visibility: visible; transform: none;
-    width: auto; max-height: none;
-    padding: 0;
-    background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: none; box-shadow: none;
-  }
-  aside.hover-rail { position: static; width: auto; height: auto; }
-  .ed-rail .rail-panel { max-height: 260px; padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); border-radius: 0; }
   .ed-song-del, .ed-song-export { opacity: 1; }
-  .lesson-main { padding: 18px 16px; height: auto; }
   .piano { height: 136px; }
   .quiz-chord { font-size: 2.2rem; }
   .toolbar { justify-content: center; }
   /* 折り返すと縦罫線が行頭に残って読みづらいので、狭い画面では隙間だけで仕切る */
   .toolbar-group + .toolbar-group { padding-left: 0; border-left: none; }
   .settings-pop { left: 50%; transform: translateX(-50%); }
+  .ed-edit-row > .ed-group + .ed-group,
+  .ed-chord-row > .ed-group + .ed-group { padding-left: 0; border-left: none; }
 }
 
 /* コード進行の1行あたりの小節数：広い画面は4小節、狭くなるほど減らす（C-2） */
@@ -1539,3 +1677,47 @@ aside.hover-rail {
   .np-chord { font-size: 3rem; }
   .cmp-name { font-size: 1rem; }
 }
+
+
+/* ===== Tipsドロワーの中身 ==========================================
+   カリキュラムは「作りながら引く参照物」。ドロワーの中では
+   左＝目次 / 右＝内容 の2カラムに置き、それぞれ独立してスクロールする。
+   （元のレイアウトは画面全体を前提にしていて、ドロワーの中では重なってしまう） */
+#drawer-tips .learn-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 20px;
+  height: 100%;
+  min-height: 0;
+}
+#drawer-tips .drawer-body { padding-bottom: 18px; overflow: hidden; }
+#drawer-tips .lesson-rail {
+  position: static;
+  width: auto; height: 100%; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 0 18px 0 0;
+  border-right: 1px solid var(--border-soft);
+  overflow: hidden;
+}
+#drawer-tips .rail-inner {
+  position: static;
+  display: flex; flex-direction: column;
+  min-height: 0; height: 100%;
+  width: auto; padding: 0;
+  opacity: 1; visibility: visible; transform: none;
+  background: transparent; border: none; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+#drawer-tips .lesson-main { padding: 0 4px 0 0; height: 100%; }
+#drawer-tips .slide-head { padding-bottom: 10px; margin-bottom: 12px; }
+
+/* ===== 記号（アーティキュレーション・強弱）のボタン ===== */
+#ed-artic { flex-wrap: wrap; }
+.ed-artic-btn { min-width: 26px; justify-content: center; font-size: 0.95rem; }
+.ed-dyn-btn { font-family: var(--font-score); font-style: italic; font-weight: 700; min-width: 26px; justify-content: center; }
+
+/* ===== 楽譜ライブラリ（常設パネル）===== */
+.lib .ed-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.lib .rail-title { display: none; }          /* パネル見出しは .pane-title が担う */
+.lib .ed-song-list { flex: 1 1 auto; min-height: 0; }

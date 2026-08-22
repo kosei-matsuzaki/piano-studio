@@ -41,6 +41,29 @@ function edDownloadJSON(obj, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// 拍子。beats = 1小節の拍数（4分音符換算）、unit = 拍の単位（楽譜の下の数字）。
+// 6/8・9/8・12/8 は8分音符が拍の単位なので、4分音符換算では 3・4.5・6 拍になる。
+const ED_TIME_SIGS = {
+  "4/4": { beats: 4, unit: 4, label: "4/4（四拍子）" },
+  "3/4": { beats: 3, unit: 4, label: "3/4（三拍子・ワルツ）" },
+  "2/4": { beats: 2, unit: 4, label: "2/4（二拍子・マーチ）" },
+  "2/2": { beats: 4, unit: 2, label: "2/2（アラブレーヴェ）" },
+  "5/4": { beats: 5, unit: 4, label: "5/4（五拍子）" },
+  "6/8": { beats: 3, unit: 8, label: "6/8（八分の六）" },
+  "7/8": { beats: 3.5, unit: 8, label: "7/8（八分の七）" },
+  "9/8": { beats: 4.5, unit: 8, label: "9/8（八分の九）" },
+  "12/8": { beats: 6, unit: 8, label: "12/8（八分の十二・シャッフル）" },
+};
+// 強弱記号と、音符に付けるアーティキュレーション（VexFlow の記号コード）。
+const ED_DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"];
+const ED_ARTICS = {
+  staccato: { code: "a.", label: "スタッカート", mark: "・" },
+  accent:   { code: "a>", label: "アクセント",   mark: ">" },
+  tenuto:   { code: "a-", label: "テヌート",     mark: "–" },
+  marcato:  { code: "a^", label: "マルカート",   mark: "^" },
+  fermata:  { code: "a@a", label: "フェルマータ", mark: "𝄐" },
+};
+
 // 読み込んだ曲データを検証・整形して安全な曲オブジェクトにする（不正値は既定へ丸める）。
 // id/updatedAt は付けない（保存時に新規採番）。壊れた音符は loadSong 側で休符に正規化される。
 function edSanitizeSong(raw) {
@@ -60,12 +83,19 @@ function edSanitizeSong(raw) {
     const out = { midis, beats };
     if (typeof n.label === "string") out.label = n.label.slice(0, 24);
     if (n.tieNext) out.tieNext = true;   // タイ（次の音符へ）を保持
+    // 表情記号。以前はここで捨てていたため、AI生成した曲を保存すると強弱・スラーが消えていた。
+    if (ED_DYNAMICS.includes(n.dyn)) out.dyn = n.dyn;
+    if (ED_ARTICS[n.artic]) out.artic = n.artic;
+    if (n.slurNext) out.slurNext = true;
+    if (typeof n.mark === "string") out.mark = n.mark.slice(0, 16);
     return out;
   };
   const track = (a) => (Array.isArray(a) ? a.map(note).filter(Boolean) : []);
   const song = {
     title: (typeof raw.title === "string" && raw.title.trim()) ? raw.title.trim().slice(0, 80) : "無題の楽譜",
     tonicPc: ((Math.round(num(raw.tonicPc, 0)) % 12) + 12) % 12,
+    mode: raw.mode === "minor" ? "minor" : "major",              // 長調 / 短調
+    timeSig: ED_TIME_SIGS[raw.timeSig] ? raw.timeSig : "4/4",    // 拍子
     bpm: Math.round(num(raw.bpm, 110, 30, 300)),
     treble: track(raw.treble), chord: track(raw.chord), bass: track(raw.bass),
   };
@@ -92,12 +122,29 @@ function edCanTie(arr, i) {
   return !!(n && m && !edIsRest(n) && !edIsRest(m) && edSameMidis(n.midis, m.midis));
 }
 
+// 曲の1小節あたりの拍数（4分音符換算）。拍子が未設定の古いデータは 4/4 として扱う。
+function edBarBeats(song) {
+  const ts = ED_TIME_SIGS[(song && song.timeSig) || "4/4"] || ED_TIME_SIGS["4/4"];
+  return ts.beats;
+}
+
+// 曲の調号名。短調は VexFlow の "Am" 形式（平行長調と同じ調号になる）で渡す。
+function edKeySig(song) {
+  const pc = (song && song.tonicPc) || 0;
+  if (song && song.mode === "minor") {
+    // 短調の主音 → 平行長調の主音は短3度上。調号自体は平行長調と同じ。
+    return MINOR_KEY[pc] || MAJOR_KEY[pc];
+  }
+  return MAJOR_KEY[pc];
+}
+
 // 曲データ → renderStaff 用スペック（メロディ／和音／ルートの3段）。
 // 各段を同じ拍数になるよう休符でパディングし、大譜表の小節割りがずれないようにする。
 // パディングの休符は小節境界をまたがないよう「まず小節の残り→あとは1小節ずつ」で足す。
 // 中身のない段は null にして、その段自体を描かせない（例: 和音のない曲は従来どおり2段譜）。
 function songToStaffSpecs(song) {
   const tonic = song.tonicPc || 0;
+  const barBeats = edBarBeats(song);
   const spell = (m) => spellInKey(m, tonic);
   const toSpec = (n) => {
     if (edIsRest(n)) return { rest: true, beats: n.beats };   // 壊れた音符も休符として一貫描画
@@ -106,12 +153,17 @@ function songToStaffSpecs(song) {
       ? { chord: sorted.map(spell), beats: n.beats }
       : { name: spell(sorted[0]), beats: n.beats };
     if (n.label) spec.label = n.label;
+    // 表情記号（強弱・アーティキュレーション・スラー・発想標語）をそのまま描画側へ渡す
+    if (n.dyn) spec.dyn = n.dyn;
+    if (n.artic && ED_ARTICS[n.artic]) spec.artic = ED_ARTICS[n.artic].code;
+    if (n.slurNext) spec.slurNext = true;
+    if (n.mark) spec.mark = n.mark;
     return spec;
   };
   const sum = (arr) => (arr || []).reduce((s, n) => s + (n.beats || 0), 0);
   const beats = {};
   ED_TRACKS.forEach((t) => { beats[t] = sum(song[t]); });
-  const total = Math.max(4, Math.ceil(Math.max(...ED_TRACKS.map((t) => beats[t])) / 4) * 4);
+  const total = Math.max(barBeats, Math.ceil(Math.max(...ED_TRACKS.map((t) => beats[t])) / barBeats) * barBeats);
   const pad = (arr, cur) => {
     const out = arr.map(toSpec);
     // 手動タイ: note[i] に tieNext があり、次が同じ高さの音符なら、note[i+1] のスペックに
@@ -120,9 +172,9 @@ function songToStaffSpecs(song) {
       if (arr[i].tieNext && edCanTie(arr, i)) out[i + 1].userTie = true;
     }
     let r = total - cur;
-    const head = (4 - (cur % 4)) % 4;               // まず今の小節の残りを埋める
+    const head = (barBeats - (cur % barBeats)) % barBeats;   // まず今の小節の残りを埋める
     if (r > 0 && head > 0) { const d = Math.min(head, r); out.push({ rest: true, beats: d }); r -= d; }
-    while (r > 0.001) { const d = Math.min(4, r); out.push({ rest: true, beats: d }); r -= d; }
+    while (r > 0.001) { const d = Math.min(barBeats, r); out.push({ rest: true, beats: d }); r -= d; }
     return out;
   };
   return {
@@ -138,11 +190,13 @@ function songToStaffSpecs(song) {
 // （末尾パディングの休符ぶんだけ marks が長い）。
 function renderSongStaff(song, fitWidth) {
   const specs = songToStaffSpecs(song);
+  const bb = edBarBeats(song);
   return renderStaff(specs.treble, {
-    keySig: MAJOR_KEY[song.tonicPc || 0],
-    timeSig: "4/4",
-    barBeats: 4,
-    measuresPerRow: 4,
+    keySig: edKeySig(song),
+    timeSig: song.timeSig || "4/4",
+    tempo: song.bpm || 110,               // ♩ = N を楽譜の先頭に出す
+    barBeats: bb,
+    measuresPerRow: bb <= 3 ? 5 : 4,      // 拍数の少ない拍子は1段に多く入れる
     fitWidth: fitWidth || 600,
     mid: specs.chord,
     bass: specs.bass,
@@ -169,13 +223,14 @@ function playSong(piano, song, host, opts) {
   // 楽譜どおりの実音（オクターブ指定）だけを光らせる＝全オクターブは光らせない。
   const state = { treble: [], chord: [], bass: [] };
   const refresh = () => piano.setHintsMidi(ED_TRACKS.flatMap((t) => state[t]));
+  const barBeats = edBarBeats(song);          // 小節の長さは拍子で決まる（4/4 固定ではない）
   const marksOn = (marks, j) => (marks || []).forEach((m, k) => m && m.classList.toggle("on", k === j));
   // opts.scrollEl を渡すと、再生位置の段が見えるようスクロールを追従させる（エディタ用）
   const scrollEl = opts.scrollEl || null;
   let scrolledRow = -1;
   const follow = (beatPos) => {
     if (!scrollEl || !host || !host._measureRow) return;
-    const mi = Math.floor(beatPos / 4);
+    const mi = Math.floor(beatPos / barBeats);
     const row = host._measureRow[mi];
     if (row == null || row === scrolledRow) return;
     scrolledRow = row;
@@ -220,11 +275,11 @@ function playSong(piano, song, host, opts) {
   const totalBeats = Math.max(...ends);
   const playBeats = totalBeats - startBeat;                         // 実際に再生する長さ（拍）
   // メトロノーム: オンなら曲の各拍でクリック（音符と同じ「今」発音でタイミングを揃える）。
-  // フリー刻みは bindSong(true) の間だけ止める。小節頭(4拍ごと)を強拍に。開始位置以降だけ鳴らす。
+  // フリー刻みは bindSong(true) の間だけ止める。小節頭を強拍に。開始位置以降だけ鳴らす。
   if (metro && metro.on) {
     metro.bindSong(true);
     for (let k = Math.ceil(startBeat - 1e-6); k < Math.ceil(totalBeats - 0.001); k++) {
-      timers.push(setTimeout(() => piano.metronome.clickAt(piano.audioNow(0), k % 4 === 0), (k - startBeat) * beatMs));
+      timers.push(setTimeout(() => piano.metronome.clickAt(piano.audioNow(0), k % barBeats === 0), (k - startBeat) * beatMs));
     }
   }
   // 再生カーソル（縦線）：一定テンポなので経過時間→拍位置をそのまま毎フレーム反映（起点=startBeat）
@@ -234,7 +289,7 @@ function playSong(piano, song, host, opts) {
     const tick = () => {
       const b = (performance.now() - t0) / beatMs + startBeat;
       if (b >= totalBeats) { host.setPlayCursor(-1); return; }
-      host.setPlayCursor(Math.floor(b / 4), (b % 4) / 4);
+      host.setPlayCursor(Math.floor(b / barBeats), (b % barBeats) / barBeats);
       cursorRaf = requestAnimationFrame(tick);
     };
     cursorRaf = requestAnimationFrame(tick);
@@ -305,14 +360,32 @@ function edRestIcon() {
   </svg>`;
 }
 
-// コードパレットの種類一覧（表示順。music.js の CHORD_TYPES のキー）
-const ED_CHORD_TYPES = [
-  "maj", "min", "dim", "aug", "sus4", "sus2", "six", "m6",
-  "dom7", "maj7", "min7", "m7b5", "mM7", "add9", "madd9",
-  "dom9", "maj9", "min9", "dom11", "min11", "dom13",
-  "majb5", "dom7b5", "maj7b5", "min9b5", "dom9b5",
-  "dom7s5", "maj7s5", "dom9s5", "maj9s5",
+// コードパレットの種類一覧。用途ごとのグループに分けて表示する。
+// music.js に型を足したのにここへ書き忘れて選べない、という取りこぼしが起きないよう、
+// どのグループにも入らなかった型は末尾の「その他」へ自動で回す（下の edChordTypeGroups）。
+const ED_CHORD_GROUPS = [
+  ["三和音", ["maj", "min", "dim", "aug", "sus4", "sus2", "five", "majb5"]],
+  ["四和音", ["maj7", "min7", "dom7", "m7b5", "dim7", "mM7", "six", "m6", "dom7sus4", "dimM7"]],
+  ["付加音", ["add9", "madd9", "add11", "madd11", "sixnine", "m6nine", "m7add11"]],
+  ["テンション", ["dom9", "maj9", "min9", "mM9", "dom11", "min11", "dom13", "maj13", "min13", "dom9sus4", "dom13sus4"]],
+  ["オルタード", ["dom7b9", "dom7s9", "dom7s11", "dom7b13", "dom7alt", "dom7b5", "dom7s5", "dom9b5", "dom9s5", "min9b5"]],
+  ["リディアン系", ["maj7s11", "maj9s11", "maj7b5", "maj7s5", "maj9s5"]],
+  ["ヴォイシング", ["quartal"]],
 ];
+// グループ定義を CHORD_TYPES と突き合わせ、未分類の型を「その他」にまとめて返す。
+function edChordTypeGroups() {
+  const seen = new Set();
+  const groups = ED_CHORD_GROUPS.map(([name, keys]) => {
+    const ks = keys.filter((k) => CHORD_TYPES[k] && !seen.has(k));
+    ks.forEach((k) => seen.add(k));
+    return [name, ks];
+  }).filter(([, ks]) => ks.length);
+  const rest = Object.keys(CHORD_TYPES).filter((k) => !seen.has(k));
+  if (rest.length) groups.push(["その他", rest]);
+  return groups;
+}
+// 平らな一覧（互換用。転回形の選択肢などが参照する）
+const ED_CHORD_TYPES = edChordTypeGroups().flatMap(([, ks]) => ks);
 
 class EditorMode {
   constructor(piano) {
@@ -344,16 +417,44 @@ class EditorMode {
     this.lastDeleted = null;     // 直近に削除した曲（「元に戻す」用）
     this.titleInput = document.getElementById("ed-title");
     this.keySel = document.getElementById("ed-key");
-    this.bpmSlider = document.getElementById("ed-bpm");
     this.bpmLabel = document.getElementById("ed-bpm-label");
+    this.modeSel = document.getElementById("ed-mode");       // 長調 / 短調
+    this.timeSigSel = document.getElementById("ed-timesig");  // 拍子
     this.staffEl = document.getElementById("ed-staff");
     this.statusEl = document.getElementById("ed-status");
 
-    // キー（調号）の選択肢
-    for (let pc = 0; pc < 12; pc++) {
+    // キー（調号）の選択肢。長調/短調は別セレクトなので、ここは主音だけ。
+    this.refreshKeyOptions();
+    // 拍子の選択肢
+    Object.entries(ED_TIME_SIGS).forEach(([k, v]) => {
       const o = document.createElement("option");
-      o.value = pc; o.textContent = MAJOR_KEY[pc];
-      this.keySel.appendChild(o);
+      o.value = k; o.textContent = v.label;
+      this.timeSigSel.appendChild(o);
+    });
+    // アーティキュレーション（スタッカート等）のボタン
+    const articEl = document.getElementById("ed-artic");
+    if (articEl) {
+      this.articBtns = Object.entries(ED_ARTICS).map(([k, a]) => {
+        const b = document.createElement("button");
+        b.className = "seg-btn ed-artic-btn";
+        b.dataset.artic = k;
+        b.textContent = a.mark;
+        b.title = a.label;
+        b.addEventListener("click", () => this.toggleArtic(k));
+        articEl.appendChild(b);
+        return b;
+      });
+      // 強弱記号もここに並べる（音符に付ける記号という点で同じ扱い）
+      ED_DYNAMICS.forEach((d) => {
+        const b = document.createElement("button");
+        b.className = "seg-btn ed-dyn-btn";
+        b.dataset.dyn = d;
+        b.textContent = d;
+        b.title = `強弱記号 ${d}`;
+        b.addEventListener("click", () => this.toggleDyn(d));
+        articEl.appendChild(b);
+        this.articBtns.push(b);
+      });
     }
 
     // 音価パレット
@@ -423,10 +524,32 @@ class EditorMode {
       if (this.chordRootSel) this.chordRootSel.value = String(this.song.tonicPc);
       this.save(); this.render();
     });
-    this.bpmSlider.addEventListener("input", () => {
-      this.bpmLabel.textContent = this.bpmSlider.value;
-      if (this.song) { this.song.bpm = parseInt(this.bpmSlider.value, 10) || 110; this.save(); }
+    // 長調 / 短調。調号（＝主音の綴り）とダイアトニックコードの並びが変わる。
+    this.modeSel.addEventListener("change", () => {
+      if (!this.song) return;
+      this.pushUndo();
+      this.song.mode = this.modeSel.value === "minor" ? "minor" : "major";
+      this.refreshKeyOptions();
+      this.save(); this.render();
     });
+    // 拍子。小節線の位置が変わるので描き直す。
+    this.timeSigSel.addEventListener("change", () => {
+      if (!this.song) return;
+      this.pushUndo();
+      this.song.timeSig = ED_TIME_SIGS[this.timeSigSel.value] ? this.timeSigSel.value : "4/4";
+      this.save(); this.render();
+    });
+    // テンポはステッパー（±5）。スライダーだと目的の値に合わせにくく、数値も読み取りにくい。
+    const stepBpm = (d) => {
+      if (!this.song) return;
+      this.song.bpm = Math.max(30, Math.min(300, (this.song.bpm || 110) + d));
+      this.bpmLabel.textContent = String(this.song.bpm);
+      this.save();
+    };
+    const bd = document.getElementById("ed-bpm-down");
+    const bu = document.getElementById("ed-bpm-up");
+    if (bd) bd.addEventListener("click", () => stepBpm(-5));
+    if (bu) bu.addEventListener("click", () => stepBpm(5));
 
     // 編集ボタン
     this.undoBtn = document.getElementById("ed-undo");
@@ -539,7 +662,7 @@ class EditorMode {
       const t = document.createElement("span");
       t.className = "ed-song-title";
       t.textContent = s.title || "無題の楽譜";
-      const bars = Math.max(1, Math.ceil(Math.max(...ED_TRACKS.map((t) => sum(s[t]))) / 4));
+      const bars = Math.max(1, Math.ceil(Math.max(...ED_TRACKS.map((t) => sum(s[t]))) / edBarBeats(s)));
       const d = new Date(s.updatedAt || Date.now());
       const m = document.createElement("span");
       m.className = "ed-song-meta";
@@ -595,10 +718,16 @@ class EditorMode {
     this.undoStack = []; this.redoStack = [];
     this.updateUndoBtns();
     this.titleInput.value = s.title || "";
+    // 拍子・長短は後から足した項目なので、古いデータには無い。既定へ寄せてから反映する。
+    s.mode = s.mode === "minor" ? "minor" : "major";
+    s.timeSig = ED_TIME_SIGS[s.timeSig] ? s.timeSig : "4/4";
+    this.modeSel.value = s.mode;
+    this.timeSigSel.value = s.timeSig;
+    this.refreshKeyOptions();
     this.keySel.value = String(s.tonicPc || 0);
     if (this.chordRootSel) this.chordRootSel.value = String(s.tonicPc || 0);   // コード欄の既定ルート＝主音
     const bpm = s.bpm || 110;
-    this.bpmSlider.value = String(bpm); this.bpmLabel.textContent = String(bpm);
+    this.bpmLabel.textContent = String(bpm);
     this.refreshSongList();
     this.setStaffScroll(0);   // 別の曲を開いたときは先頭から表示（編集時は render が位置を保つ）
     this.render();
@@ -606,7 +735,8 @@ class EditorMode {
 
   newSong() {
     const song = ScoreLibrary.save({
-      title: "無題の楽譜", tonicPc: this.piano.tonic || 0, bpm: 110, treble: [], chord: [], bass: [],
+      title: "無題の楽譜", tonicPc: this.piano.tonic || 0, mode: "major", timeSig: "4/4",
+      bpm: 110, treble: [], chord: [], bass: [],
     });
     this.loadSong(song.id);
   }
@@ -837,14 +967,15 @@ class EditorMode {
   updateStatus() {
     if (!this.statusEl) return;
     if (!this.song) { this.statusEl.innerHTML = ""; return; }
-    const bars = Math.max(1, Math.ceil(this.songBeats() / 4));
+    const bb = edBarBeats(this.song);
+    const bars = Math.max(1, Math.ceil(this.songBeats() / bb));
     const arr = this.song[this.track] || [];
     const beat = this.beatAt(arr, this.caret);
     const pos = this.caret <= 0
       ? "先頭の手前"
       : this.caret >= arr.length
         ? "末尾"
-        : `${Math.floor(beat / 4) + 1}小節 ${(beat % 4) + 1}拍目の手前`;
+        : `${Math.floor(beat / bb) + 1}小節 ${(beat % bb) + 1}拍目の手前`;
     const cell = (label, value, mod) =>
       `<span class="ed-stat${mod ? " " + mod : ""}"><span class="ed-stat-k">${label}</span>` +
       `<span class="ed-stat-v">${value}</span></span>`;
@@ -853,6 +984,61 @@ class EditorMode {
       cell("入力先", ED_TRACK_LABELS[this.track]) +
       cell("音価", edDurName(this.curBeats)) +
       cell("入力位置", pos, "ed-stat-caret");
+  }
+
+  // キーの選択肢を長調/短調に合わせて作り直す（主音の綴りが変わる: A♭ 長調 / G♯ 短調 など）。
+  refreshKeyOptions() {
+    const minor = this.song ? this.song.mode === "minor" : (this.modeSel && this.modeSel.value === "minor");
+    const cur = this.keySel.value;
+    this.keySel.innerHTML = "";
+    for (let pc = 0; pc < 12; pc++) {
+      const o = document.createElement("option");
+      o.value = pc;
+      o.textContent = minor ? String(MINOR_KEY[pc]).replace(/m$/, "") + " 短調" : MAJOR_KEY[pc] + " 長調";
+      this.keySel.appendChild(o);
+    }
+    this.keySel.value = cur || String((this.song && this.song.tonicPc) || 0);
+  }
+
+  // 選択中の音符にアーティキュレーション（スタッカート等）を付け外しする。
+  toggleArtic(key) {
+    const s = this.sel;
+    const n = this.selNote();
+    if (!s || !n || !ED_ARTICS[key]) return;
+    this.pushUndo();
+    if (n.artic === key) delete n.artic; else n.artic = key;
+    this.save(); this.render();
+  }
+
+  // 選択中の音符に強弱記号を付け外しする（その音符から先の強さの指示）。
+  toggleDyn(d) {
+    const s = this.sel;
+    const n = this.selNote();
+    if (!s || !n) return;
+    this.pushUndo();
+    if (n.dyn === d) delete n.dyn; else n.dyn = d;
+    this.save(); this.render();
+  }
+
+  // 和音の構成音を「そのコードとしての正しい綴り」にする。
+  // コードが判定できたときは spellChord の度数ベースの綴り（Bdim7 → B D F A♭）を使い、
+  // 判定できない音はキー基準の綴りにフォールバックする。
+  spellTones(midis, parts, tonic) {
+    let byPc = null;
+    if (parts) {
+      const rootName = this.pcNameInKey(parts.rootPc, tonic);
+      byPc = new Map();
+      spellChord(rootName, parts.typeKey, 4).forEach((nm) => {
+        const m = nm.match(/^([A-G](?:##|bb|#|b)?)(-?\d+)$/);
+        if (!m) return;
+        const pc = ((LETTER_PC[m[1][0]] + (m[1].match(/#/g) || []).length - (m[1].match(/b/g) || []).length) % 12 + 12) % 12;
+        if (!byPc.has(pc)) byPc.set(pc, m[1]);
+      });
+    }
+    return midis.map((m) => {
+      const nm = byPc && byPc.get(pitchClass(m));
+      return nm ? nm + (Math.floor(m / 12) - 1) : spellInKey(m, tonic);
+    });
   }
 
   // 選択中の音符・和音を「主役」として大きく見せる（自由演奏の推定コード表示と同じ考え方）。
@@ -869,15 +1055,21 @@ class EditorMode {
       return;
     }
     const tonic = this.song.tonicPc || 0;
-    const sorted = n.midis.slice().sort((a, b) => a - b);
-    const label = n.label || (sorted.length >= 3 ? this.chordNameFor(sorted, tonic) : null);
+    // 和音の段は最低音をルート段が受け持つので、そちらの音も合わせて1つの和音として見せる
+    // （でないと Bdim7 の構成音が「D F A♭」に見えて、ルートの B が消えてしまう）。
+    const s = this.sel;
+    const mateMidi = s && s.track === "chord" ? this.rootMidiAt(this.beatAt(this.song.chord, s.idx)) : null;
+    const sorted = [...new Set(mateMidi == null ? n.midis : [...n.midis, mateMidi])].sort((a, b) => a - b);
+    const label = n.label || (sorted.length >= 2 ? this.chordNameFor(sorted, tonic) : null);
     const single = sorted.length === 1 ? spellInKey(sorted[0], tonic) : null;
     nameEl.textContent = label || single || "—";
     nameEl.className = "ed-hero-name" + (label || single ? "" : " muted");
-    notesEl.textContent = sorted.map((m) => spellInKey(m, tonic)).join("  ") + " ・ " + edDurName(n.beats);
     // 度数の輪（R / 3 / 5 …）＝どういう構成の和音かを見せる
-    const parts = sorted.length >= 3 ? detectChordParts(sorted, this.labelRootPc(n.label)) : null;
+    const parts = sorted.length >= 2 ? detectChordParts(sorted, this.labelRootPc(n.label)) : null;
     const degs = parts && CHORD_TYPES[parts.typeKey] ? CHORD_TYPES[parts.typeKey].degrees : null;
+    // 構成音は「そのコードとしての綴り」で出す。キー基準の綴りだと、キー外の音が
+    // 常にシャープ表記になって Bdim7 の A♭ が G♯ に化けてしまう。
+    notesEl.textContent = this.spellTones(sorted, parts, tonic).join("  ") + " ・ " + edDurName(n.beats);
     degEl.innerHTML = degs
       ? degs.map((d, i) => `<span class="np-deg${i === 0 ? " root" : ""}">${i === 0 ? "R" : d}</span>`).join("")
       : "";
@@ -1066,12 +1258,18 @@ class EditorMode {
       o.value = pc; o.textContent = "/ " + NOTE_NAMES[pc];
       this.chordBassSel.appendChild(o);
     }
-    ED_CHORD_TYPES.forEach((k) => {
-      const t = CHORD_TYPES[k];
-      const o = document.createElement("option");
-      o.value = k;
-      o.textContent = t.symbol ? `${t.label}（${t.symbol}）` : t.label;
-      this.chordTypeSel.appendChild(o);
+    // 種類はグループ分けして出す（数が増えたので平らな一覧では探せない）
+    edChordTypeGroups().forEach(([name, keys]) => {
+      const g = document.createElement("optgroup");
+      g.label = name;
+      keys.forEach((k) => {
+        const t = CHORD_TYPES[k];
+        const o = document.createElement("option");
+        o.value = k;
+        o.textContent = t.symbol ? `${t.label}（${t.symbol}）` : t.label;
+        g.appendChild(o);
+      });
+      this.chordTypeSel.appendChild(g);
     });
     [2, 3, 4, 5].forEach((oc) => {
       const o = document.createElement("option");
@@ -1079,10 +1277,19 @@ class EditorMode {
       this.chordOctSel.appendChild(o);
     });
     this.chordOctSel.value = "4";
-    Object.entries(PROGRESSIONS).forEach(([k, p]) => {
-      const o = document.createElement("option");
-      o.value = k; o.textContent = p.label;
-      this.progSel.appendChild(o);
+    // 進行はカテゴリ（基本 / J-POP / ジャズ / ブルース / マイナー / モーダル / クラシック）で
+    // グループ分けする。数が増えたので、平らな一覧では目的の進行を見つけられないため。
+    PROGRESSION_CATS.forEach((cat) => {
+      const entries = Object.entries(PROGRESSIONS).filter(([, p]) => p.cat === cat);
+      if (!entries.length) return;
+      const g = document.createElement("optgroup");
+      g.label = cat;
+      entries.forEach(([k, p]) => {
+        const o = document.createElement("option");
+        o.value = k; o.textContent = p.label; o.title = p.desc || "";
+        g.appendChild(o);
+      });
+      this.progSel.appendChild(g);
     });
 
     this.chordOctSel.addEventListener("change", () => {
@@ -1308,7 +1515,7 @@ class EditorMode {
   // preferRootPc … 複数の読みがあるとき優先するルート（labelRootPc で今の名前から渡す）。
   chordNameFor(midis, tonic, preferRootPc) {
     const sorted = [...new Set(midis)].sort((a, b) => a - b);
-    if (sorted.length < 3) return null;
+    if (sorted.length < 2) return null;      // 2音（パワーコード）も名前が付く
     const bassPc = pitchClass(sorted[0]);
     const slash = (rootPc, typeKey) => {
       const name = makeChordName(this.pcNameInKey(rootPc, tonic), typeKey);
@@ -1342,25 +1549,38 @@ class EditorMode {
     this.relabel(note, tonic);
   }
 
-  // コード進行（各コード1小節ぶん）をまとめて挿入する。
+  // コード進行をまとめて挿入する。
+  // 進行データは「主音からの半音数＋和音の質＋長さ」を持つので、ダイアトニックの外にある
+  // 借用和音・セカンダリードミナント・裏コードもそのまま置ける（度数インデックスでは書けなかった）。
   // 転回は付けず基本形で並べる（進行は和音の動きを聴かせるものなので、全部同じ転回だと不自然）。
   insertProgression(progKey) {
     if (!this.song) return;
     const prog = PROGRESSIONS[progKey];
     if (!prog) return;
+    const tonic = this.song.tonicPc || 0;
+    const keyName = (typeof MAJOR_KEY !== "undefined" && MAJOR_KEY[tonic]) || NOTE_NAMES[tonic];
+    const built = buildProgression(keyName, progKey);
+    if (!built.length) return;
     this.lastInsert = null;
     this.pushUndo();
-    const chords = prog.degrees.map((d) => this.diatonicChord(d, prog.seventh ? "seventh" : "triad", "none", 0));
+    const oct = this.chordOct || 4;
+    const chords = built.map((c) => {
+      const rootMidi = 12 * (oct + 1) + c.rootPc;
+      return { midis: chordVoicing(rootMidi, c.typeKey, 0), label: c.chordName, beats: c.beats, rootPc: c.rootPc };
+    });
     if (this.track === "treble") {
       const arr = this.song.treble;
-      const at = (this.sel && this.sel.track === "treble") ? this.sel.idx + 1 : arr.length;
-      arr.splice(at, 0, ...chords.map((c) => ({ midis: c.midis, beats: 4, label: c.label })));
-      this.sel = { track: "treble", idx: at };
+      this.clampCaret();
+      const at = this.caret;
+      arr.splice(at, 0, ...chords.map((c) => ({ midis: c.midis, beats: c.beats, label: c.label })));
+      this.caret = at + chords.length;
     } else {
-      // 伴奏は和音とルートを2段に分けて、1コードずつ順に置く（各コード1小節＝4拍）
+      // 伴奏は和音とルートを2段に分けて、1コードずつ順に置く（長さは進行データ側の指定に従う）
       const keep = this.curBeats;
-      this.curBeats = 4;
-      chords.forEach((c) => this.insertAccompChord(c.midis, c.label, c.bassMidi));
+      chords.forEach((c) => {
+        this.curBeats = c.beats;
+        this.insertAccompChord(c.midis, c.label, this.bassRegister(12 * (oct + 1) + c.rootPc));
+      });
       this.curBeats = keep;
     }
     this.save(); this.render();
@@ -1402,6 +1622,9 @@ class EditorMode {
   renderSelBar() {
     if (!this.selBarEl) return;
     const n = this.selNote();
+    // インスペクタの「何も無い」状態は専用の一文に任せる（空の枠だけが残らないように）
+    const emptyEl = document.getElementById("insp-empty");
+    if (emptyEl) emptyEl.hidden = !!n;
     if (!n) { this.selBarEl.hidden = true; return; }
     this.selBarEl.hidden = false;
     const s = this.sel;
@@ -1470,6 +1693,12 @@ class EditorMode {
     this.selInvSel.title = info
       ? (ctx.bassMidi != null ? "転回形（ルート段のベース音も変わります）" : "選択和音の転回形")
       : "コードとして判定できる和音のときに転回できます";
+
+    // 記号（アーティキュレーション・強弱）の on/off を反映
+    (this.articBtns || []).forEach((b) => {
+      const on = b.dataset.artic ? n.artic === b.dataset.artic : n.dyn === b.dataset.dyn;
+      b.classList.toggle("active", !!on);
+    });
 
     // タイ: 次に同じ高さの音符があるときだけ有効。設定中は active 表示。
     if (this.tieBtn) {
@@ -1705,7 +1934,7 @@ class EditorMode {
     if (!this.song) return;
     await this.piano.ensureAudio();
     this.stopPlay();
-    const bpm = parseInt(this.bpmSlider.value, 10) || 110;
+    const bpm = (this.song && this.song.bpm) || 110;
     // 音符を選んでいれば、その拍位置から再生（任意の場所から再生）。未選択なら先頭から。
     const startBeat = (this.sel && this.song[this.sel.track])
       ? this.beatAt(this.song[this.sel.track], this.sel.idx) : 0;
@@ -1733,11 +1962,12 @@ class EditorMode {
     }
   }
 
+  // ドロワー（AI生成 / Tips）を開いている間だけ呼ばれる。楽譜はその裏にそのまま残っているので、
+  // 「編集をやめた」扱いにはしない。空の無題楽譜の片付けは、別の曲を開くとき（loadSong）と
+  // ページを閉じるときに行う。ここで消すと、ドロワーを開いただけで曲が作り直されてしまう。
   leave() {
     this.active = false;
     this.stopPlay();
     this.piano.setHints([]);
-    // 空のまま離れた「無題の楽譜」は片付ける（自由演奏の参考楽譜一覧も汚さない）
-    if (this.cleanupIfEmpty(this.song)) this.song = null;
   }
 }

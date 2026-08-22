@@ -20,27 +20,16 @@ class FreeMode {
     this.chordEl = document.getElementById("free-chord");
     this.degreesEl = document.getElementById("free-degrees");
     this.staffEl2 = document.getElementById("free-staff");     // 押している音のリアルタイム五線
-    this.emptyEl = document.getElementById("fs-empty");
+    this.liveEl = document.getElementById("insp-live");         // インスペクタの「いま鳴っている和音」
     this._lastChord = null;
-    const goto = document.getElementById("fs-goto-compose");
-    if (goto) goto.addEventListener("click", () => { const t = document.querySelector('.tab[data-mode="compose"]'); if (t) t.click(); });
-
-    // 参考楽譜（AI作曲・楽譜エディタで保存した曲を表示して、見ながら演奏する）
-    this.songSel = document.getElementById("fs-song");
-    this.staffEl = document.getElementById("fs-staff");
-    this.songData = null;
-    this.host = null;
-    this.ctl = null;           // 再生コントローラ（playSong の返り値）
-    if (this.songSel) {
-      this.songSel.addEventListener("change", () => this.showScore());
-      document.getElementById("fs-play").addEventListener("click", () => this.playScore());
-      document.getElementById("fs-stop").addEventListener("click", () => this.stopScore());
-      // 初期表示（freeモードは起動時に enter() が呼ばれないため、ここで一覧を反映）
-      setTimeout(() => this.refreshScoreList(), 0);
-    }
   }
   update(notes) {
-    this.notesEl.textContent = notes.length ? notes.map(midiToName).join("  ") : "—";
+    // 鍵盤を弾いている間だけインスペクタに出す。弾いていないときは「選択中の音符」に譲る
+    // ＝自由演奏が専用モードではなく、いつでも使える表示になる。
+    if (this.liveEl) this.liveEl.hidden = !notes.length;
+    document.body.classList.toggle("playing", notes.length > 0);
+    if (!notes.length) { this._lastChord = null; this.renderLiveStaff([]); return; }
+    this.notesEl.textContent = notes.map(midiToName).join("  ");
     const parts = detectChordParts(notes);
     const chord = parts ? makeChordName(NOTE_NAMES[parts.rootPc], parts.typeKey) : null;
     const text = chord || (notes.length >= 3 ? "該当するコードなし" : "—");
@@ -85,63 +74,8 @@ class FreeMode {
     this.staffEl2.appendChild(renderStaff([spec], {}));
   }
 
-  // ライブラリの一覧をセレクタに反映（選択は維持）。ScoreLibrary は editor.js 由来。
-  refreshScoreList() {
-    if (!this.songSel || typeof ScoreLibrary === "undefined") return;
-    const cur = this.songSel.value;
-    this.songSel.innerHTML = "";
-    const ph = document.createElement("option");
-    ph.value = ""; ph.textContent = "（楽譜を選ぶ）";
-    this.songSel.appendChild(ph);
-    ScoreLibrary.list().forEach((s) => {
-      const o = document.createElement("option");
-      o.value = s.id; o.textContent = s.title || "無題の楽譜";
-      this.songSel.appendChild(o);
-    });
-    this.songSel.value = cur && ScoreLibrary.get(cur) ? cur : "";
-    this.showScore();
-  }
-
-  showScore() {
-    this.stopScore();
-    const id = this.songSel ? this.songSel.value : "";
-    this.songData = id ? ScoreLibrary.get(id) : null;
-    if (!this.staffEl) return;
-    this.staffEl.innerHTML = "";
-    this.host = null;
-    if (!this.songData) {
-      this.staffEl.hidden = true;
-      if (this.emptyEl) this.emptyEl.hidden = false;      // 曲が無いときだけ空状態を出す
-      return;
-    }
-    this.staffEl.hidden = false;
-    if (this.emptyEl) this.emptyEl.hidden = true;
-    this.host = renderSongStaff(this.songData, this.staffEl.clientWidth || 700);
-    this.staffEl.appendChild(this.host);
-  }
-
-  async playScore() {
-    if (!this.songData) return;
-    await this.piano.ensureAudio();
-    this.stopScore();
-    this.ctl = playSong(this.piano, this.songData, this.host, {
-      bpm: this.songData.bpm,
-      onEnd: () => { this.ctl = null; },
-    });
-  }
-
-  stopScore() {
-    if (this.ctl) { this.ctl.stop(); this.ctl = null; }
-  }
-
-  // ウィンドウ幅の変化で参考楽譜の段組みを引き直す（再生中はハイライト参照が壊れるため見送る）
-  onResize() {
-    if (this.songData && !this.ctl) this.showScore();
-  }
-
-  enter() { this.refreshScoreList(); }
-  leave() { this.stopScore(); }
 }
+
 
 // =================================================================
 // コード学習モード（スライド式）

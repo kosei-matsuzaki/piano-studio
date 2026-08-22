@@ -74,7 +74,7 @@ function normalizeEntry(e) {
   if (typeof e === "string") return { names: [e], beats: 4 };
   if (Array.isArray(e)) return { names: e, beats: 4 };
   const beats = e.beats == null ? 4 : e.beats;
-  const expr = { dyn: e.dyn, mark: e.mark, slurNext: e.slurNext, userTie: e.userTie };
+  const expr = { dyn: e.dyn, mark: e.mark, slurNext: e.slurNext, userTie: e.userTie, artic: e.artic };
   if (e.rest) return { names: [], rest: true, beats, label: e.label, ...expr };
   if (e.chord) {
     if (Array.isArray(e.chord)) return { names: e.chord, label: e.label, beats, ...expr };
@@ -100,10 +100,20 @@ function makeStaveNote(e, opts, VF, clef) {
   // 付点は duration 文字列に含めないと tick（内部の長さ）に反映されず、
   // 上下段の小節線がずれる。Dot.buildAndAttach は見た目の点の描画のみ。
   const durStr = duration + "d".repeat(dots);
+  // アーティキュレーション（スタッカート・アクセント・テヌート・マルカート・フェルマータ）。
+  // 記号は音符の外側（符頭と反対側）に付ける。VexFlow の位置指定は 3=上, 4=下。
+  const addArtic = (sn) => {
+    if (!e.artic || !VF.Articulation) return sn;
+    try {
+      const up = sn.getStemDirection ? sn.getStemDirection() === 1 : true;
+      sn.addModifier(new VF.Articulation(e.artic).setPosition(up ? 3 : 4), 0);
+    } catch (err) { /* 未対応の記号は無視して描画を続ける */ }
+    return sn;
+  };
   if (e.rest) {
     const sn = new VF.StaveNote({ keys: [clef === "bass" ? "d/3" : "b/4"], duration: durStr + "r", clef });
     if (dots) VF.Dot.buildAndAttach([sn], { all: true });
-    return sn;
+    return addArtic(sn);
   }
   const parsed = e.names.map(parseNote);
   const sn = new VF.StaveNote({ keys: parsed.map((p) => p.key), duration: durStr, clef });
@@ -115,7 +125,7 @@ function makeStaveNote(e, opts, VF, clef) {
   // 調号がある場合は applyAccidentals に任せる（調号内の音に♯♭を重複表示しない）
   if (!opts.keySig) parsed.forEach((p, idx) => { if (p.acc) sn.addModifier(new VF.Accidental(p.acc), idx); });
   if (dots) VF.Dot.buildAndAttach([sn], { all: true });
-  return sn;
+  return addArtic(sn);
 }
 
 // エントリ列を小節（barBeats 拍ごと）に分割。barBeats 未指定なら全体で1小節。
@@ -135,7 +145,7 @@ function splitMeasures(entries, barBeats) {
       const piece = { ...e, beats: take };
       if (!first) {                                         // 2つ目以降＝前のピースから続く
         piece._tieFromPrev = true;
-        delete piece.label; delete piece.dyn; delete piece.mark; delete piece.slurNext;
+        delete piece.label; delete piece.dyn; delete piece.mark; delete piece.slurNext; delete piece.artic;
       }
       cur.push(piece);
       acc += take; remain -= take; first = false;
@@ -324,6 +334,10 @@ function renderStaff(noteSpecs, opts) {
       stave.addClef("treble");
       if (opts.keySig) stave.addKeySignature(opts.keySig);
       if (opts.timeSig && ri === 0) stave.addTimeSignature(opts.timeSig);   // 拍子は先頭段のみ
+      // テンポ表記（♩ = N）も先頭段だけ。楽譜の慣習どおり左上に置く。
+      if (opts.tempo && ri === 0 && stave.setTempo) {
+        try { stave.setTempo({ duration: "q", dots: 0, bpm: opts.tempo }, -12); } catch (err) {}
+      }
       stave.setContext(ctx);
 
       // 伴奏の段。直前の段の下線から、はみ出しぶん＋braceGap 空けて順に積む。
