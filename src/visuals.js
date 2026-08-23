@@ -45,17 +45,28 @@ function decomposeSlots(n) {
 // 1小節分のエントリを、表せる音価の並びに整える（合計が barBeats*4 スロットになるよう末尾で調整）。
 // 返り値: [{ base:元エントリ, beats, tieStart, tieEnd }]（tie=同じ音符の分割を後でつなぐ）。
 function tileMeasure(measure, barBeats) {
-  const items = measure.map((e) => ({ e, slots: Math.max(1, Math.round((e.beats == null ? 4 : e.beats) * 4)) }));
+  // 連符の音符は「書かれる音価」がそのまま表せる値なので、16分グリッドへの分解も
+  // 小節合計の帳尻合わせもしない（分解すると連符のまとまりが壊れる）。
+  const items = measure.map((e) => ({
+    e,
+    tup: !!e.tup,
+    slots: Math.max(1, Math.round((e.beats == null ? 4 : e.beats) * 4)),
+  }));
   if (barBeats) {                                            // 小節拍数が決まっているときだけ合計を合わせる
+    // 連符ぶんは「鳴る長さ」で数える（書かれる音価の合計は小節より長くなるため）
+    const soundingSlots = (it) => it.tup ? (it.e.beats * it.e.tup.den / it.e.tup.num) * 4 : it.slots;
     const total = Math.round(barBeats * 4);
-    let d = total - items.reduce((s, it) => s + it.slots, 0);
+    let d = total - items.reduce((sum, it) => sum + soundingSlots(it), 0);
+    d = Math.round(d);
     for (let i = items.length - 1; i >= 0 && d !== 0; i--) { // 差分を末尾から吸収（1未満にはしない）
+      if (items[i].tup) continue;                            // 連符の音価はいじらない
       const adj = d < 0 ? Math.max(d, -(items[i].slots - 1)) : d;
       items[i].slots += adj; d -= adj;
     }
   }
   const out = [];
-  items.forEach(({ e, slots }) => {
+  items.forEach(({ e, slots, tup }) => {
+    if (tup) { out.push({ base: e, beats: e.beats, tieStart: false, tieEnd: false }); return; }
     const pieces = decomposeSlots(slots);
     pieces.forEach((ps, idx) => out.push({ base: e, beats: ps * 0.25, tieStart: idx > 0, tieEnd: idx < pieces.length - 1 }));
   });
@@ -74,7 +85,7 @@ function normalizeEntry(e) {
   if (typeof e === "string") return { names: [e], beats: 4 };
   if (Array.isArray(e)) return { names: e, beats: 4 };
   const beats = e.beats == null ? 4 : e.beats;
-  const expr = { dyn: e.dyn, mark: e.mark, slurNext: e.slurNext, userTie: e.userTie, artic: e.artic };
+  const expr = { dyn: e.dyn, mark: e.mark, slurNext: e.slurNext, userTie: e.userTie, artic: e.artic, tup: e.tup };
   if (e.rest) return { names: [], rest: true, beats, label: e.label, ...expr };
   if (e.chord) {
     if (Array.isArray(e.chord)) return { names: e.chord, label: e.label, beats, ...expr };
@@ -89,6 +100,14 @@ function mkSvg(tag, attrs) {
   for (const k in attrs) el.setAttribute(k, attrs[k]);
   return el;
 }
+
+// 音部記号ごとの五線の上線/下線（全音階インデックス di）。段の高さと符尾の向きの基準になる。
+const CLEF_LINES = {
+  treble: { topDi: 38, botDi: 30, pivot: 34 },   // F5 / E4（中央線 B4）
+  alto:   { topDi: 32, botDi: 24, pivot: 28 },   // G4 / F3（中央線 C4）
+  tenor:  { topDi: 30, botDi: 22, pivot: 26 },   // E4 / D3（中央線 A3）
+  bass:   { topDi: 26, botDi: 18, pivot: 22 },   // A3 / G2（中央線 D3）
+};
 
 // 調号のシャープ/フラット数（横幅の見積り用）
 const KEYSIG_COUNT = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, "F#": 6, "C#": 7, F: 1, Bb: 2, Eb: 3, Ab: 4, Db: 5, Gb: 6, Cb: 7 };
@@ -117,8 +136,8 @@ function makeStaveNote(e, opts, VF, clef) {
   }
   const parsed = e.names.map(parseNote);
   const sn = new VF.StaveNote({ keys: parsed.map((p) => p.key), duration: durStr, clef });
-  // 符尾の向き：中央線より上の音は下向き、下の音は上向き（treble=B4=di34, bass=D3=di22）。
-  const pivot = clef === "bass" ? 22 : 34;
+  // 符尾の向き：中央線より上の音は下向き、下の音は上向き。中央線は音部記号ごとに違う。
+  const pivot = (CLEF_LINES[clef] || CLEF_LINES.treble).pivot;
   const dis = e.names.map(diOf);
   const hi = Math.max(...dis), lo = Math.min(...dis);
   sn.setStemDirection((hi - pivot) >= (pivot - lo) ? -1 : 1);
@@ -138,6 +157,15 @@ function splitMeasures(entries, barBeats) {
   const EPS = 1e-6;
   const measures = []; let cur = []; let acc = 0;
   entries.forEach((e) => {
+    // 連符は分割できない（3連の途中で小節線は引けない）。入り切らなければ丸ごと次の小節へ。
+    if (e.tup) {
+      const sounding = e.beats * e.tup.den / e.tup.num;
+      if (acc + sounding > barBeats + EPS && cur.length) { measures.push(cur); cur = []; acc = 0; }
+      cur.push(e);
+      acc += sounding;
+      if (acc >= barBeats - EPS) { measures.push(cur); cur = []; acc = 0; }
+      return;
+    }
     let remain = e.beats == null ? 4 : e.beats;
     let first = true;
     while (remain > EPS) {
@@ -226,37 +254,52 @@ function renderStaff(noteSpecs, opts) {
   const anyLabel = (arr) => Array.isArray(arr) && arr.some((e) => e && e.label !== undefined);
   const hasLabels = !!opts.solfege || entries.some((e) => e.label !== undefined) || anyLabel(opts.mid) || anyLabel(opts.bass);
 
-  // 伴奏の段（上段より下）。opts.mid=2段目（ト音記号・和音）、opts.bass=最下段（ヘ音記号・ルート）。
+  // 2段目以降。opts.lower = [{notes, clef}] で好きな数の段を積める
+  //（旧 opts.mid / opts.bass も受け付ける）。
   // topDi/botDi はその音部記号の五線 上線/下線の全音階インデックス。
   //   ト音記号: 上線 F5=38 / 下線 E4=30、ヘ音記号: 上線 A3=26 / 下線 G2=18
-  const LOWER_DEFS = [
-    { key: "mid", clef: "treble", marks: "_midMarks", topDi: 38, botDi: 30 },
-    { key: "bass", clef: "bass", marks: "_bassMarks", topDi: 26, botDi: 18 },
-  ];
-  const lowers = LOWER_DEFS.filter((d) => opts[d.key] && opts[d.key].length).map((d) => {
-    const es = opts[d.key].map(normalizeEntry);
+  //   アルト記号: 上線 G4=32 / 下線 F3=24、テノール記号: 上線 E4=30 / 下線 D3=22
+  const lowerDefs = [];
+  if (Array.isArray(opts.lower)) {
+    opts.lower.forEach((l) => { if (l && l.notes && l.notes.length) lowerDefs.push({ notes: l.notes, clef: l.clef || "treble" }); });
+  } else {
+    if (opts.mid && opts.mid.length) lowerDefs.push({ notes: opts.mid, clef: "treble" });
+    if (opts.bass && opts.bass.length) lowerDefs.push({ notes: opts.bass, clef: "bass" });
+  }
+  host._lowerMarks = [];
+  const lowers = lowerDefs.map((d, li) => {
+    const cd = CLEF_LINES[d.clef] || CLEF_LINES.treble;
+    const es = d.notes.map(normalizeEntry);
     es.forEach((e, i) => { e._gi = i; });
-    host[d.marks] = new Array(es.length).fill(null);
+    const marks = new Array(es.length).fill(null);
+    host._lowerMarks[li] = marks;
     const dis = es.flatMap((e) => e.names.map(diOf));
-    const hi = Math.max(d.topDi, ...dis), lo = Math.min(d.botDi, ...dis);
+    const hi = Math.max(cd.topDi, ...dis), lo = Math.min(cd.botDi, ...dis);
     return {
-      def: d,
+      def: { clef: d.clef, topDi: cd.topDi, botDi: cd.botDi, marksArr: marks },
       measures: splitMeasures(es, opts.barBeats),
-      abovePx: Math.ceil((hi - d.topDi) / 2) * 10,        // 上線より上へはみ出すぶん
-      belowPx: (d.botDi - lo) * 5,                        // 下線より下へはみ出すぶん
-      belowExtent: Math.max(1, Math.ceil((d.botDi - lo) / 2)),
+      abovePx: Math.ceil((hi - cd.topDi) / 2) * 10,       // 上線より上へはみ出すぶん
+      belowPx: (cd.botDi - lo) * 5,                       // 下線より下へはみ出すぶん
+      belowExtent: Math.max(1, Math.ceil((cd.botDi - lo) / 2)),
     };
   });
-  const hasBass = lowers.length > 0;                      // 大譜表（2段以上）かどうか
+  const hasBass = lowers.length > 0;                      // 2段以上か
+  // 旧名の別名（既存コードとの互換）。上段=_marks、2段目以降=_lowerMarks[i]。
+  host._midMarks = host._lowerMarks[0] || [];
+  host._bassMarks = host._lowerMarks[1] || [];
+  // パート番号 → その段の枠。0=上段、1以降=lower の順（エディタはこれで段を引く）。
+  host._partMarks = [host._marks, ...host._lowerMarks];
 
   // 音域から、五線の上下にはみ出す量を求めて余白・高さを決める（見切れ防止）
   // di = 全音階インデックス。F5(上線)=38、E4(下線)=30。1行=di 2つ分。
+  const topClef = opts.clef || "treble";
+  const topCd = CLEF_LINES[topClef] || CLEF_LINES.treble;
   const allDi = entries.flatMap((e) => e.names.map(diOf));
-  const diMax = Math.max(38, ...allDi);
-  const diMin = Math.min(30, ...allDi);
-  const aboveExtent = Math.ceil((diMax - 38) / 2);      // 上線より上の行数
-  const belowExtent = Math.max(1, Math.ceil((30 - diMin) / 2)); // 下線より下の行数
-  const belowPx = Math.max(0, 30 - diMin) * 5;          // 最低音が下線より下にはみ出すpx
+  const diMax = Math.max(topCd.topDi, ...allDi);
+  const diMin = Math.min(topCd.botDi, ...allDi);
+  const aboveExtent = Math.ceil((diMax - topCd.topDi) / 2);      // 上線より上の行数
+  const belowExtent = Math.max(1, Math.ceil((topCd.botDi - diMin) / 2)); // 下線より下の行数
+  const belowPx = Math.max(0, topCd.botDi - diMin) * 5;          // 最低音が下線より下にはみ出すpx
   // 大譜表のときはコード名ラベルを上段の上に離して出すため、上余白を広げる。
   const aboveLn = Math.max(hasBrackets ? 3 : 2, aboveExtent + 2) + (hasBass && hasLabels ? 4 : 0);
 
@@ -331,7 +374,7 @@ function renderStaff(noteSpecs, opts) {
       // 数個の音符が横幅いっぱいに間延びするのを防ぐ。
       const rowW = rowNatW[ri] >= width * 0.7 ? width : rowNatW[ri];
       const stave = new VF.Stave(0, staveY, rowW - 2, { space_above_staff_ln: aboveLn, space_below_staff_ln: hasBass ? 1 : belowExtent + 1 });
-      stave.addClef("treble");
+      stave.addClef(topClef);
       if (opts.keySig) stave.addKeySignature(opts.keySig);
       if (opts.timeSig && ri === 0) stave.addTimeSignature(opts.timeSig);   // 拍子は先頭段のみ
       // テンポ表記（♩ = N）も先頭段だけ。楽譜の慣習どおり左上に置く。
@@ -369,13 +412,28 @@ function renderStaff(noteSpecs, opts) {
       const beamGroups = [];       // 連桁対象（小節ごとの StaveNote 配列）
       const barNotes = [];         // 内部小節線の BarNote（連結線の位置決めに使う）
       const ties = [];             // [firstSN, lastSN] … 分割音符をつなぐタイ
+      const tuplets = [];          // 連符の括り（VF.Tuplet）。段ごとに集めて最後に描く。
       // tieState.prev … 直前に描いた「タイ元」になりうる音符（小節をまたいで持ち越す）。
       // 段（システム）をまたぐタイは描けないので、段ごとに新しい state を作って持ち越さない。
-      const buildMeasure = (measure, clef, tickList, rowList, groupList, tieList, top, tieState) => {
+      const buildMeasure = (measure, clef, tickList, rowList, groupList, tieList, top, tieState, tupList) => {
         const grp = [];
         let pos = 0;                                       // 小節内の拍位置（連桁のグループ分け用）
+        let tupRun = null;                                 // 連符のまとまり（同じ gid が続く間）
+        const flushTup = () => {
+          // 連符は「num 個を den 個ぶんの時間に詰める」括り。数がそろって初めて括弧を描く。
+          if (tupRun && tupRun.notes.length >= 2 && VF.Tuplet) {
+            try {
+              tupList.push(new VF.Tuplet(tupRun.notes, {
+                num_notes: tupRun.tup.num,
+                notes_occupied: tupRun.tup.den,
+                bracketed: true,
+              }));
+            } catch (err) { /* 端数などで括れない場合は括弧なしで描く */ }
+          }
+          tupRun = null;
+        };
         tileMeasure(measure, opts.barBeats).forEach((p) => {
-          const pe = { names: p.base.names, rest: p.base.rest, beats: p.beats };
+          const pe = { names: p.base.names, rest: p.base.rest, beats: p.beats, artic: p.base.artic };
           const sn = makeStaveNote(pe, opts, VF, clef);
           tickList.push(sn);
           grp.push({ sn, beats: p.beats, rest: !!p.base.rest, pos });
@@ -391,7 +449,14 @@ function renderStaff(noteSpecs, opts) {
           if (isHead && top) allStaveNotes.push({ sn, e: p.base });
           if ((isSplitCont || userTie) && tieState.prev && !p.base.rest) tieList.push([tieState.prev, sn]);
           tieState.prev = p.base.rest ? null : sn;         // 休符をまたぐタイはしない
+          // 連符のまとまりを集める（同じ gid が続く間を1つの括りにする）
+          const tup = p.base.tup;
+          if (tup) {
+            if (!tupRun || tupRun.gid !== tup.gid) { flushTup(); tupRun = { gid: tup.gid, tup, notes: [] }; }
+            tupRun.notes.push(sn);
+          } else flushTup();
         });
+        flushTup();
         groupList.push(grp);
         return grp;
       };
@@ -399,17 +464,17 @@ function renderStaff(noteSpecs, opts) {
       row.forEach((measure, mi) => {
         if (mi > 0) { const bn = new VF.BarNote(); tickables.push(bn); barNotes.push(bn); }
         const before = rowNotes.length;
-        buildMeasure(measure, "treble", tickables, rowNotes, beamGroups, ties, true, trebleTie);
+        buildMeasure(measure, topClef, tickables, rowNotes, beamGroups, ties, true, trebleTie, tuplets);
         for (let k = before; k < rowNotes.length; k++) rowNotes[k].measure = measIndex + mi;
       });
 
       // 伴奏の各段の音符＋連桁グループ。上段と同じ位置に BarNote を入れて揃える。
       lowers.forEach((L) => {
-        L.tickables = []; L.rowNotes = []; L.beamGroups = []; L.ties = [];
+        L.tickables = []; L.rowNotes = []; L.beamGroups = []; L.ties = []; L.tuplets = [];
         const lTie = { prev: null };
         row.forEach((measure, mi) => {
           if (mi > 0) L.tickables.push(new VF.BarNote());
-          buildMeasure(L.measures[measIndex + mi] || [], L.def.clef, L.tickables, L.rowNotes, L.beamGroups, L.ties, false, lTie);
+          buildMeasure(L.measures[measIndex + mi] || [], L.def.clef, L.tickables, L.rowNotes, L.beamGroups, L.ties, false, lTie, L.tuplets);
         });
       });
 
@@ -461,16 +526,23 @@ function renderStaff(noteSpecs, opts) {
         lowers.forEach((L) => L.stave.draw());
         const rightType = lastRow && VF.StaveConnector.type.BOLD_DOUBLE_RIGHT != null
           ? VF.StaveConnector.type.BOLD_DOUBLE_RIGHT : VF.StaveConnector.type.SINGLE_RIGHT;
-        // ブレース（波括弧）は「両手で弾くピアノ譜」の範囲に付ける。伴奏が2段（和音＋ルート）
-        // なら、メロディ段はブレースの外に置き、伴奏の2段だけを括る。
-        const braceTop = lowers.length >= 2 ? lowers[0].stave : stave;
-        new VF.StaveConnector(braceTop, lastStave).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();
+        // 段の左端の括り。1段=1楽器なので、複数段はブラケット（角括弧）で括る＝スコアの慣習。
+        // 波括弧（ブレース）は「1つの楽器を2段で書く」ときの記号なので、
+        // 別々の楽器を並べたスコアには使わない。opts.brace を渡したときだけ波括弧にする。
+        const groupType = opts.brace && VF.StaveConnector.type.BRACE != null
+          ? VF.StaveConnector.type.BRACE
+          : (VF.StaveConnector.type.BRACKET != null ? VF.StaveConnector.type.BRACKET : VF.StaveConnector.type.SINGLE_LEFT);
+        new VF.StaveConnector(stave, lastStave).setType(groupType).setContext(ctx).draw();
         new VF.StaveConnector(stave, lastStave).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
         new VF.StaveConnector(stave, lastStave).setType(rightType).setContext(ctx).draw();
       }
       voice.draw(ctx, stave);
       lowers.forEach((L) => L.voice.draw(ctx, L.stave));
       beams.forEach((bm) => bm.setContext(ctx).draw());
+      // 連符の括弧と数字（3 / 5 / 6 / 7）。連桁の後に描く（括弧が旗の外側に来るように）。
+      const drawTuplet = (t) => { try { t.setContext(ctx).draw(); } catch (e) {} };
+      tuplets.forEach(drawTuplet);
+      lowers.forEach((L) => (L.tuplets || []).forEach(drawTuplet));
       // タイ（分割した音符をつなぐ）
       const drawTie = (a, b) => { try { new VF.StaveTie({ first_note: a, last_note: b }).setContext(ctx).draw(); } catch (e) {} };
       ties.forEach(([a, b]) => drawTie(a, b));
@@ -675,7 +747,7 @@ function renderStaff(noteSpecs, opts) {
             rect = mkSvg("rect", { x: centerX(sn) - 11, y: yTop, width: 22, height: Math.max(14, yBot - yTop), rx: 6, class: "staff-note-hl" });
           }
           svg.appendChild(rect);
-          host[L.def.marks][e._gi] = rect;
+          L.def.marksArr[e._gi] = rect;
         });
       });
 

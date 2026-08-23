@@ -1717,7 +1717,57 @@ aside.hover-rail {
 .ed-artic-btn { min-width: 26px; justify-content: center; font-size: 0.95rem; }
 .ed-dyn-btn { font-family: var(--font-score); font-style: italic; font-weight: 700; min-width: 26px; justify-content: center; }
 
-/* ===== 楽譜ライブラリ（常設パネル）===== */
-.lib .ed-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-.lib .rail-title { display: none; }          /* パネル見出しは .pane-title が担う */
-.lib .ed-song-list { flex: 1 1 auto; min-height: 0; }
+/* ===== 左パネル：曲の一覧とパート一覧 ===== */
+.lib-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; padding: 0; }
+.lib-sec { display: flex; flex-direction: column; min-height: 0; padding: 10px 10px 12px; }
+.lib-sec + .lib-sec { border-top: 1px solid var(--border-soft); }
+.lib-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.lib-sec-title { font-size: 0.74rem; font-weight: 800; color: var(--muted-2); }
+.lib .ed-song-list { flex: 1 1 auto; min-height: 0; max-height: 30vh; }
+/* パート一覧は曲一覧より優先して伸ばす（作業中に触るのはこちらなので） */
+.lib-parts { flex: 1 1 auto; }
+.ed-part-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+
+/* パート1行 = 楽器1つぶんの段。行そのものが「入力先」の選択になっている。 */
+.ed-part {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 8px;
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ed-part:hover { border-color: var(--border); }
+.ed-part.active { border-left-color: var(--accent); background: var(--accent-soft); }
+.ed-part-name {
+  width: 100%;
+  height: 26px;
+  padding: 0 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font-size: 0.84rem; font-weight: 700;
+}
+.ed-part-name:hover { border-color: var(--border); }
+.ed-part-name:focus-visible { border-color: var(--accent); background: var(--surface-2); outline: none; }
+.ed-part-selects { display: flex; gap: 4px; }
+.ed-part-selects .ed-sel { flex: 1 1 0; min-width: 0; height: 26px; padding: 0 22px 0 7px; font-size: 0.74rem; }
+.ed-part-tools { display: flex; gap: 3px; justify-content: flex-end; }
+.ed-part-btn {
+  width: 22px; height: 22px;
+  display: grid; place-items: center;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: transparent; color: var(--muted-2);
+  font-size: 0.7rem; line-height: 1; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.ed-part-btn:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
+.ed-part-btn:disabled { opacity: 0.3; cursor: default; }
+.ed-part-btn svg { display: block; }
+
+/* 入力先セレクト（ツールバー側の素早い切り替え） */
+#ed-track { max-width: 160px; }

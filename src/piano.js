@@ -87,7 +87,117 @@ const INSTRUMENTS = {
       modulationEnvelope: { attack: 0.001, decay: 0.5, sustain: 0, release: 0.5 },
     }),
   },
+
+  // ---- 各パートに割り当てる楽器 ----
+  // clef  … 楽譜の音部記号の既定値。range … その楽器の実用音域（MIDI）。
+  // サンプル音源はピアノだけなので、他は合成音で音色の性格を作り分ける
+  // （擦弦＝立ち上がりが遅くサステインが長い／撥弦＝立ち上がりが速く減衰する、など）。
+  violin: {
+    label: "バイオリン", volume: -14, clef: "treble", range: [55, 100],
+    make: () => new Tone.PolySynth(Tone.AMSynth, {
+      harmonicity: 2.5,
+      oscillator: { type: "sawtooth" },
+      envelope: { attack: 0.12, decay: 0.2, sustain: 0.85, release: 0.5 },
+      modulation: { type: "sine" },
+      modulationEnvelope: { attack: 0.3, decay: 0.1, sustain: 1, release: 0.4 },
+    }),
+  },
+  viola: {
+    label: "ヴィオラ", volume: -13, clef: "alto", range: [48, 91],
+    make: () => new Tone.PolySynth(Tone.AMSynth, {
+      harmonicity: 1.8,
+      oscillator: { type: "sawtooth" },
+      envelope: { attack: 0.14, decay: 0.25, sustain: 0.82, release: 0.6 },
+      modulation: { type: "sine" },
+      modulationEnvelope: { attack: 0.35, decay: 0.1, sustain: 1, release: 0.5 },
+    }),
+  },
+  cello: {
+    label: "チェロ", volume: -11, clef: "bass", range: [36, 81],
+    make: () => new Tone.PolySynth(Tone.AMSynth, {
+      harmonicity: 1.2,
+      oscillator: { type: "sawtooth" },
+      envelope: { attack: 0.16, decay: 0.3, sustain: 0.8, release: 0.8 },
+      modulation: { type: "sine" },
+      modulationEnvelope: { attack: 0.4, decay: 0.15, sustain: 1, release: 0.6 },
+    }),
+  },
+  contrabass: {
+    label: "コントラバス", volume: -10, clef: "bass", range: [28, 67],
+    make: () => new Tone.PolySynth(Tone.AMSynth, {
+      harmonicity: 0.5,
+      oscillator: { type: "sawtooth" },
+      envelope: { attack: 0.1, decay: 0.4, sustain: 0.7, release: 0.9 },
+      modulation: { type: "sine" },
+      modulationEnvelope: { attack: 0.3, decay: 0.2, sustain: 1, release: 0.7 },
+    }),
+  },
+  bassguitar: {
+    label: "ベース（エレキ）", volume: -9, clef: "bass", range: [28, 67],
+    make: () => new Tone.PolySynth(Tone.MonoSynth, {
+      oscillator: { type: "fmsquare", modulationType: "triangle", modulationIndex: 2 },
+      envelope: { attack: 0.008, decay: 0.3, sustain: 0.4, release: 0.5 },
+      filter: { Q: 2, type: "lowpass" },
+      filterEnvelope: { attack: 0.01, decay: 0.2, sustain: 0.3, release: 0.4, baseFrequency: 120, octaves: 3 },
+    }),
+  },
+  glockenspiel: {
+    label: "鉄琴（グロッケン）", volume: -16, clef: "treble", range: [79, 108],
+    make: () => new Tone.PolySynth(Tone.FMSynth, {
+      harmonicity: 8, modulationIndex: 18,
+      oscillator: { type: "sine" },
+      envelope: { attack: 0.001, decay: 1.6, sustain: 0, release: 1.6 },
+      modulationEnvelope: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.2 },
+    }),
+  },
+  harp: {
+    label: "ハープ", volume: -10, clef: "treble", range: [24, 103],
+    make: () => new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "triangle8" },
+      envelope: { attack: 0.004, decay: 1.4, sustain: 0.02, release: 1.4 },
+    }),
+  },
+  flute: {
+    label: "フルート", volume: -14, clef: "treble", range: [60, 96],
+    make: () => new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "sine4" },
+      envelope: { attack: 0.08, decay: 0.15, sustain: 0.9, release: 0.35 },
+    }),
+  },
+  guitar: {
+    label: "ギター", volume: -10, clef: "treble", range: [40, 88],
+    make: () => new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "fmtriangle", modulationType: "square", modulationIndex: 1.5 },
+      envelope: { attack: 0.005, decay: 0.9, sustain: 0.06, release: 0.9 },
+    }),
+  },
+  choir: {
+    label: "コーラス", volume: -13, clef: "treble", range: [48, 84],
+    make: () => new Tone.PolySynth(Tone.AMSynth, {
+      harmonicity: 1,
+      oscillator: { type: "sine2" },
+      envelope: { attack: 0.25, decay: 0.3, sustain: 0.85, release: 0.9 },
+      modulation: { type: "triangle" },
+      modulationEnvelope: { attack: 0.5, decay: 0.2, sustain: 1, release: 0.6 },
+    }),
+  },
 };
+
+// パートに割り当てられる楽器（表示順）。上の INSTRUMENTS のキー。
+const PART_INSTRUMENTS = [
+  "piano", "epiano", "organ", "harp", "guitar",
+  "violin", "viola", "cello", "contrabass", "bassguitar",
+  "strings", "choir", "flute", "glockenspiel", "marimba", "bell", "synth",
+];
+// 楽器の既定の音部記号（未指定の楽器はト音記号）
+function instClef(key) {
+  const d = INSTRUMENTS[key];
+  return (d && d.clef) || "treble";
+}
+function instLabel(key) {
+  const d = INSTRUMENTS[key];
+  return (d && d.label) || key;
+}
 
 class Piano {
   constructor(rootEl) {
@@ -344,6 +454,62 @@ class Piano {
   // 省略時は従来どおり「今」発音（単発試聴・鍵盤入力用）。
   playTones(names, durationSec, velocity, time) {
     if (this.ready && names) this.node.triggerAttackRelease(names, durationSec, time, velocity);
+  }
+
+  // ---- パートごとの楽器 ----
+  // 曲は複数パートを同時に鳴らすので、楽器ごとに音源ノードを1つ持って使い回す。
+  // 鍵盤用の this.node とは別（鍵盤は「いま選んでいるパートの楽器」を鳴らす）。
+  // 生成は初回に必要になったときだけ＝使わない楽器のノードは作らない。
+  voice(instKey) {
+    const def = INSTRUMENTS[instKey];
+    if (!def) return null;
+    // ピアノはサンプル音源で重いので、鍵盤用のノードをそのまま共用する
+    if (instKey === this.instrument && this.node) return this.node;
+    this._voices = this._voices || new Map();
+    if (this._voices.has(instKey)) return this._voices.get(instKey);
+    if (!this.started) return null;                    // AudioContext 開始前は作らない
+    let node = null;
+    try {
+      node = def.make().toDestination();
+      if (node.volume) node.volume.value = def.volume == null ? -8 : def.volume;
+      // サンプル音源はバッファの読み込みが終わるまで鳴らせない（鳴らすとエラーになる）。
+      // 読み込み中の印を付けておき、終わったら外す。
+      if (def.sampled) {
+        node._loading = true;
+        Tone.loaded().then(() => { node._loading = false; }).catch(() => { node._loading = false; });
+      }
+    } catch (e) { node = null; }
+    this._voices.set(instKey, node);
+    return node;
+  }
+
+  // 再生前に、使う楽器の音源をまとめて用意する（サンプルの読み込みを先に始めさせる）。
+  // 返り値は「サンプルの読み込みを待つ Promise」。
+  prepareVoices(instKeys) {
+    const keys = [...new Set(instKeys || [])];
+    let needWait = false;
+    keys.forEach((k) => {
+      const before = this._voices && this._voices.has(k);
+      const node = this.voice(k);
+      if (node && node._loading && !before) needWait = true;
+    });
+    return needWait && window.Tone ? Tone.loaded().catch(() => {}) : Promise.resolve();
+  }
+
+  // 指定した楽器で鳴らす（パート再生用）。楽器が用意できなければ既定の音源にフォールバックする。
+  playTonesOn(instKey, names, durationSec, velocity, time) {
+    if (!names || !names.length) return;
+    const node = this.voice(instKey);
+    if (!node) { this.playTones(names, durationSec, velocity, time); return; }
+    if (node._loading) return;                         // 読み込み中は鳴らさない（例外で再生が止まらないように）
+    try { node.triggerAttackRelease(names, durationSec, time, velocity); } catch (e) {}
+  }
+
+  // 鳴っている音を全部止める（停止時。パート用ノードも含めて解放する）。
+  releaseAllVoices() {
+    const stop = (n) => { try { n && n.releaseAll && n.releaseAll(); } catch (e) {} };
+    stop(this.node);
+    if (this._voices) this._voices.forEach(stop);
   }
 
   // 再生開始の基準となるオーディオクロック時刻（現在＋わずかな安全マージン）。

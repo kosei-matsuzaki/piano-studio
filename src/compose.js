@@ -302,8 +302,8 @@ class ComposeMode {
     if (toEd) toEd.addEventListener("click", () => this.sendToEditor());
   }
 
-  // 現在の生成曲を楽譜エディタへ送る（ライブラリに保存してエディタで開く）。
-  // メロディ＝上段（コード名ラベル付き）、伴奏＝下段（楽譜表示と同じ音符化）でエクスポート。
+  // 現在の生成曲を楽譜として開く（ライブラリに保存してエディタで開く）。
+  // メロディ＝1パート目（コード名ラベル付き）、伴奏＝2パート目としてエクスポートする。
   sendToEditor() {
     if (!this.bars || typeof ScoreLibrary === "undefined") return;
     const treble = [];
@@ -330,11 +330,16 @@ class ComposeMode {
       ? `${NOTE_NAMES[(this.tonicPc + 9) % 12]}マイナー`
       : `${MAJOR_KEY[this.tonicPc]}メジャー`;
     const t = new Date();
+    // パート形式で書き出す。メロディと伴奏をそれぞれ1パート（どちらもピアノ）にする。
+    const parts = [{ ...edNewPart("piano", "メロディ"), clef: "treble", notes: treble }];
+    if (bass.length) parts.push({ ...edNewPart("piano", "伴奏"), clef: "bass", notes: bass });
     const song = ScoreLibrary.save({
-      title: `AI作曲 ${keyName} ${this.bars.length}小節 (${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")})`,
+      title: `AI生成 ${keyName} ${this.bars.length}小節 (${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")})`,
       tonicPc: this.tonicPc,
+      mode: this.minorMode ? "minor" : "major",
+      timeSig: "4/4",
       bpm: this.currentBpm(),
-      treble, bass,
+      parts,
     });
     this.stop();
     if (window.appOpenInEditor) window.appOpenInEditor(song.id);

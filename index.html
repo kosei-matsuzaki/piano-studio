@@ -79,26 +79,37 @@
   <div class="workspace">
     <aside class="lib" id="lib">
       <div class="pane-head">
-        <span class="pane-title">楽譜</span>
+        <span class="pane-title">曲とパート</span>
         <button class="pane-collapse" id="lib-toggle" type="button" title="ライブラリを閉じる" aria-label="ライブラリを閉じる">‹</button>
       </div>
       <div class="lib-body">
-                <div class="lib-inner">
-                  <div class="rail-head ed-rail-head">
-                    <span class="rail-title">楽譜ライブラリ</span>
-                    <div class="ed-rail-actions">
-                      <button class="btn ghost ed-new-btn icon-btn" id="ed-new"><span data-icon="plus" data-icon-size="14"></span>新規</button>
-                      <button class="btn ghost ed-io-btn" id="ed-import" title="JSONファイルから楽譜を読み込み"><span data-icon="upload" data-icon-size="15"></span></button>
-                      <input type="file" id="ed-import-file" accept="application/json,.json" hidden>
-                    </div>
-                  </div>
-                  <div class="ed-song-list" id="ed-song-list"></div>
-                  <div class="ed-restore" id="ed-restore" hidden>
-                    <span id="ed-restore-label">削除しました</span>
-                    <button class="btn ghost" id="ed-restore-btn">元に戻す</button>
-                  </div>
-                </div>
-              </div>
+        <!-- 曲の一覧 -->
+        <section class="lib-sec">
+          <div class="lib-sec-head">
+            <span class="lib-sec-title">楽譜</span>
+            <div class="ed-rail-actions">
+              <button class="btn ghost ed-new-btn icon-btn" id="ed-new"><span data-icon="plus" data-icon-size="14"></span>新規</button>
+              <button class="btn ghost ed-io-btn" id="ed-import" title="JSONファイルから楽譜を読み込み"><span data-icon="upload" data-icon-size="15"></span></button>
+              <input type="file" id="ed-import-file" accept="application/json,.json" hidden>
+            </div>
+          </div>
+          <div class="ed-song-list" id="ed-song-list"></div>
+          <div class="ed-restore" id="ed-restore" hidden>
+            <span id="ed-restore-label">削除しました</span>
+            <button class="btn ghost" id="ed-restore-btn">元に戻す</button>
+          </div>
+        </section>
+
+        <!-- この曲のパート。楽器ごとに1段で、好きな数だけ足せる。
+             今と同じ構成にしたければ「ピアノ」を2つ足して、片方にメロディ、片方に伴奏を入れる。 -->
+        <section class="lib-sec lib-parts">
+          <div class="lib-sec-head">
+            <span class="lib-sec-title">パート</span>
+            <button class="btn ghost ed-new-btn icon-btn" id="ed-part-add" title="パート（楽器の段）を追加"><span data-icon="plus" data-icon-size="14"></span>追加</button>
+          </div>
+          <div class="ed-part-list" id="ed-part-list"></div>
+        </section>
+      </div>
     </aside>
 
     <main class="score-area">
@@ -108,15 +119,15 @@
                 <div class="ed-toolbar ed-edit-row">
                   <div class="ed-group">
                     <span class="ed-label">入力先</span>
-                    <div class="seg" id="ed-track">
-                      <button class="seg-btn active" data-track="treble" title="1段目・ト音記号（メロディ）。Tab で切り替え">メロディ</button>
-                      <button class="seg-btn" data-track="chord" title="2段目・ト音記号（伴奏の和音）。Tab で切り替え">和音</button>
-                      <button class="seg-btn" data-track="bass" title="3段目・ヘ音記号（伴奏のルート）。Tab で切り替え">ルート</button>
-                    </div>
+                    <select id="ed-track" class="ed-sel" title="音符やコードを入れるパート（Tab で切り替え）"></select>
                   </div>
                   <div class="ed-group">
                     <span class="ed-label">音価</span>
                     <div class="seg" id="ed-durs"></div>
+                  </div>
+                  <div class="ed-group">
+                    <span class="ed-label">連符</span>
+                    <div class="seg" id="ed-tuplet"></div>
                   </div>
                   <div class="ed-group">
                     <span class="ed-label">置く</span>
