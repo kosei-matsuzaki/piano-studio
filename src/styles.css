@@ -308,7 +308,9 @@ button, select, input { font-family: inherit; }
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
-  padding: 0 clamp(18px, 3vw, 32px);
+  /* 曲情報が折り返して2行になっても上下が詰まらないよう、バー自体に縦の余白を持たせる
+     （以前は .brand の padding だけが高さを作っていたので、折り返すと端に貼り付いていた）。 */
+  padding: 10px clamp(18px, 3vw, 32px);
   background: var(--bar);
   border-bottom: 1px solid var(--border-soft);
   backdrop-filter: blur(16px) saturate(1.2);
@@ -317,7 +319,7 @@ button, select, input { font-family: inherit; }
   z-index: 5;
 }
 /* ヘッダはロゴマーク＋製品名＋タブ＋テーマ切替だけ。サブタイトルは自由演奏の空状態へ移した（G-1）。 */
-.brand { display: flex; align-items: center; gap: 11px; padding: 12px 0; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; align-self: center; }
 .brand-logo {
   width: 34px; height: 34px;
   display: grid; place-items: center;
@@ -508,7 +510,7 @@ body.insp-hidden #insp-toggle::before { content: "‹"; font-size: 0.9rem; }
 .insp-live[hidden] { display: none; }
 .insp-live .np-chord { font-size: clamp(2rem, 5vw, 2.6rem); }
 .insp-live .np-staff { min-height: 104px; margin: 12px auto 0; max-width: 100%; }
-.insp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.insp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .insp-row > .ed-label { flex: 0 0 42px; }
 .insp-row .ed-sel { flex: 1 1 auto; min-width: 0; }
 
@@ -1261,6 +1263,7 @@ option { background: var(--surface-3); color: var(--text); }
 .ed-sel-hero {
   display: flex; flex-direction: column; gap: 2px;
   padding-bottom: 14px;
+  margin-bottom: 4px;                   /* 区切り線と次の行がくっつかないように */
   border-bottom: 1px solid var(--border-soft);
 }
 .ed-hero-name {
@@ -1272,8 +1275,8 @@ option { background: var(--surface-3); color: var(--text); }
 .ed-hero-notes { font-size: 0.78rem; color: var(--muted); font-feature-settings: var(--num); }
 .ed-hero-degrees { display: flex; gap: 4px; margin-top: 4px; min-height: 20px; }
 .ed-hero-degrees .np-deg { width: 20px; height: 20px; font-size: 0.6rem; }
-.ed-sel-ops { display: flex; flex-direction: column; gap: 0; min-width: 0; }
-.ed-sel-tail { margin-bottom: 0; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.ed-sel-ops { display: flex; flex-direction: column; gap: 0; min-width: 0; padding-top: 2px; }
+.ed-sel-tail { margin-bottom: 0; padding-top: 12px; border-top: 1px solid var(--border-soft); }
 .ed-sel-note { display: block; }
 .ed-sel-note[hidden] { display: none; }
 .ed-tone-add .ed-sel { border-style: dashed; color: var(--accent-2); }

@@ -1367,6 +1367,43 @@ class EditorMode {
   // 各段の左に「どの楽器の段か」の札を重ねる。
   // 楽器や音部記号のセレクトは常設しない（普段は触らないので）。札をクリックすると
   // 入力先がその段に変わり、もう一度クリック（または⋯）で設定のポップオーバーが開く。
+  // ---- SVG のユーザー座標 ⇄ 画面座標 ----
+  // 楽譜の SVG は viewBox を持ち、コンテナ幅に合わせて拡大縮小・平行移動される。
+  // _staveBoxes の値はユーザー座標なので、そのまま px として使うと下の段ほど大きくずれる。
+  // 変換は getScreenCTM に任せる（viewBox・preserveAspectRatio の効果まで含まれる）。
+  _svgCtm() {
+    const host = this.host;
+    const svg = host && host.querySelector("svg");
+    if (!svg || !svg.getScreenCTM) return null;
+    const m = svg.getScreenCTM();
+    if (!m) return null;
+    return { svg, m, hostTop: host.getBoundingClientRect().top };
+  }
+
+  // ユーザー座標 y → host 内の CSS ピクセル
+  svgYToHost(y) {
+    const c = this._svgCtm();
+    if (!c) return y;
+    const pt = c.svg.createSVGPoint();
+    pt.x = 0; pt.y = y;
+    return pt.matrixTransform(c.m).y - c.hostTop;
+  }
+
+  // ユーザー座標での長さ → CSS ピクセルでの長さ（縦の倍率だけ掛ける）
+  svgLenToHost(h) {
+    const c = this._svgCtm();
+    return c ? h * c.m.d : h;
+  }
+
+  // 画面座標 (clientY) → SVG のユーザー座標 y
+  clientYToSvg(clientY) {
+    const c = this._svgCtm();
+    if (!c) return clientY;
+    const pt = c.svg.createSVGPoint();
+    pt.x = 0; pt.y = clientY;
+    return pt.matrixTransform(c.m.inverse()).y;
+  }
+
   // 各段の左に「どの楽器の段か」の札を出す。
   //
   // 札は楽譜(host)の中に入れて、譜面と同じ座標系に置く。以前は楽譜の外側に浮かせて
@@ -1393,8 +1430,8 @@ class EditorMode {
         (bx.row === 0 ? `<span class="ed-part-tag-inst">${instLabel(pt.inst)}</span>` : "");
       tag.title = `${pt.name}（${instLabel(pt.inst)}・${ED_CLEFS[pt.clef]}）
 クリックで入力先に／もう一度クリックで設定`;
-      tag.style.top = bx.top + "px";
-      tag.style.height = Math.max(20, bx.bot - bx.top) + "px";
+      tag.style.top = this.svgYToHost(bx.top) + "px";
+      tag.style.height = Math.max(20, this.svgLenToHost(bx.bot - bx.top)) + "px";
       tag.addEventListener("click", (e) => {
         e.stopPropagation();
         if (this.track !== bx.part) { this.closePartPop(); this.setTrack(bx.part); return; }
@@ -1536,12 +1573,14 @@ class EditorMode {
     const host = this.host;
     if (!host || !this.song || !host._staveBoxes) return;
     const hr = host.getBoundingClientRect();
-    const x = clientX - hr.left, y = clientY - hr.top;
+    const x = clientX - hr.left;
+    const y = clientY - hr.top;              // 段の横位置の比較用（CSS px）
+    const sy = this.clientYToSvg(clientY);   // 段と音高の判定用（SVG ユーザー座標）
 
     // 1) どの段か：縦位置がいちばん近い段（システムをまたいでも正しく選べる）
     let box = null, bestD = Infinity;
     host._staveBoxes.forEach((b) => {
-      const d = y < b.top ? b.top - y : y > b.bot ? y - b.bot : 0;
+      const d = sy < b.top ? b.top - sy : sy > b.bot ? sy - b.bot : 0;
       if (d < bestD) { bestD = d; box = b; }
     });
     if (!box) return;
@@ -1554,7 +1593,7 @@ class EditorMode {
     marks.forEach((m, i) => {
       if (!m) return;
       const r = m.getBoundingClientRect();
-      const my = r.top - hr.top + r.height / 2;
+      const my = this.clientYToSvg(r.top + r.height / 2);
       if (my < box.top - 30 || my > box.bot + 30) return;    // 別のシステムの枠は見ない
       const mx = r.left - hr.left + r.width / 2;
       const d = Math.abs(mx - x);
@@ -1562,7 +1601,7 @@ class EditorMode {
     });
 
     // 3) 高さ：五線の上線を基準に、y から全音階インデックスを逆算する（1行=10px、半行=5px）
-    const di = Math.round(box.topDi - (y - box.top) / 5);
+    const di = Math.round(box.topDi - (sy - box.top) / 5);
     const midi = edDiToMidi(di);
 
     this.pushUndo();
