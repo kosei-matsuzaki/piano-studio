@@ -146,21 +146,24 @@ window.appOpenInEditor = (songId) => {
 // 12音のチップで選ぶ。セレクトより「今どれか」が一目で分かり、隣の音へも1クリックで動ける。
 // 音色は選ばせない（鍵盤は楽譜で選んでいるパートの楽器で鳴る）。
 const TONIC_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+// 選べるのは幹音（CDEFGAB）だけ。左端が黒鍵になる調は鍵盤の見た目が崩れるうえ、
+// 幹音を左端にすれば黒鍵は白鍵の間に収まるので、実用上これで足りる。
+const TONIC_CHOICES = [0, 2, 4, 5, 7, 9, 11];
 const tonicChipsEl = document.getElementById("tonic-chips");
-const tonicChips = TONIC_NAMES.map((n, pc) => {
+const tonicChips = TONIC_CHOICES.map((pc) => {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "tonic-chip" + (n.includes("#") ? " sharp" : "");
-  b.textContent = n;
+  b.className = "tonic-chip";
+  b.textContent = TONIC_NAMES[pc];
   b.dataset.pc = pc;
-  b.title = `キー: ${n}（PCキーの A がこの音になります）`;
+  b.title = `キー: ${TONIC_NAMES[pc]}（PCキーの A がこの音になります）`;
   b.addEventListener("click", () => setTonic(pc));
   tonicChipsEl.appendChild(b);
   return b;
 });
 function syncTonicChips() {
-  tonicChips.forEach((b, pc) => {
-    const on = pc === piano.tonic;
+  tonicChips.forEach((b) => {
+    const on = parseInt(b.dataset.pc, 10) === piano.tonic;
     b.classList.toggle("active", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
   });

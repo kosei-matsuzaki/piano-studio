@@ -641,7 +641,7 @@ class EditorMode {
       b.dataset.beats = beats;
       b.dataset.rest = "1";
       b.innerHTML = edRestIcon(beats);
-      b.title = `休符: ${label}休符（${beats}拍） — 楽譜へドラッグ、またはクリックで入力位置へ`;
+      b.title = `休符: ${label}休符（${beats}拍） — 楽譜へドラッグ、またはクリックで入力位置へ（X キーでも置けます）`;
       // 休符はその音価で「置く」操作。ペンは合わせるが、直前の音符の長さは変えない。
       b.addEventListener("click", () => { this.setDur(beats, false); this.addRest(); });
       restsEl.appendChild(b);
@@ -2124,7 +2124,7 @@ class EditorMode {
     this.selWhatEl.textContent = `${where} ${s.idx + 1}番目`;
     if (this.restToggleBtn) {
       this.restToggleBtn.textContent = isNote ? "休符にする" : "音符にする";
-      this.restToggleBtn.title = isNote ? "この音符を休符に変える (T)" : "この休符を音符に変える (T)";
+      this.restToggleBtn.title = isNote ? "この音符を休符に変える (C)" : "この休符を音符に変える (C)";
     }
     if (!isNote) return;
     const tonic = this.song.tonicPc || 0;
@@ -2339,11 +2339,15 @@ class EditorMode {
     else if (e.key === "Delete") { e.preventDefault(); this.deleteForward(); }
     // 1〜8 = 音価を選ぶ（ペン）、R = 休符を置く、T = 音符⇄休符の切り替え
     else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); this.setDur(ED_DURS[parseInt(e.key, 10) - 1][0]); }
-    // , / . = 音価を1段短く / 長く（↑↓ が音高なのに対して、音価はこの2キー）
-    else if (e.key === ",") { e.preventDefault(); this.stepDur(1); }
-    else if (e.key === ".") { e.preventDefault(); this.stepDur(-1); }
-    else if (e.key === "r" || e.key === "R") { e.preventDefault(); this.addRest(); }
-    else if (e.key === "t" || e.key === "T") { e.preventDefault(); this.toggleRest(); }
+    // , / . = 音価を1段長く / 短く。音価パレットは左ほど長い並びなので、
+    // 「左のキーで左へ（長く）、右のキーで右へ（短く）」と位置で覚えられるようにする。
+    else if (e.key === ",") { e.preventDefault(); this.stepDur(-1); }
+    else if (e.key === ".") { e.preventDefault(); this.stepDur(1); }
+    // X = 休符を置く / C = 音符⇄休符の切り替え。
+    // 以前は R・T だったが、どちらも鍵盤のPCキー（黒鍵の段）と重なっていて、
+    // 押しても音が鳴らなかった。鍵盤に使っていない Z 段へ移した。
+    else if (e.key === "x" || e.key === "X") { e.preventDefault(); this.addRest(); }
+    else if (e.key === "c" || e.key === "C") { e.preventDefault(); this.toggleRest(); }
     // Tab = 入力先の段を送る（メロディ → 和音 → ルート）
     else if (e.key === "Tab") {
       e.preventDefault();
