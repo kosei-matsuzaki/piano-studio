@@ -18,6 +18,8 @@
 // 和音を弾き終えるときの「指を離す」猶予(ms)。これより短い間隔で次々に離鍵されたら
 // 「和音から外す操作」ではなく「弾き終わり」とみなす（鍵盤は同時には離せないため）。
 const ED_LIFT_MS = 140;
+// 各段の左に置くパート名の札の幅(px)。楽譜(host)の左パディングで場所を空ける。
+const ED_PART_GUTTER = 92;
 const ED_MAX_PARTS = 8;                      // 段が増えすぎると1画面に収まらないので上限を置く
 const ED_CLEFS = { treble: "ト音記号", alto: "アルト記号", tenor: "テノール記号", bass: "ヘ音記号" };
 
@@ -306,13 +308,15 @@ function renderSongStaff(song, fitWidth) {
   const specs = songToStaffSpecs(song);
   const bb = edBarBeats(song);
   const staves = specs.staves.length ? specs.staves : [{ notes: [{ rest: true, beats: bb }], clef: "treble" }];
+  // パート名の札のぶんだけ描画幅を減らす（札は host の左パディングに入る）
+  const w = Math.max(240, (fitWidth || 600) - ED_PART_GUTTER);
   return renderStaff(staves[0].notes, {
     keySig: edKeySig(song),
     timeSig: song.timeSig || "4/4",
     tempo: song.bpm || 110,               // ♩ = N を楽譜の先頭に出す
     barBeats: bb,
     measuresPerRow: bb <= 3 ? 5 : 4,      // 拍数の少ない拍子は1段に多く入れる
-    fitWidth: fitWidth || 600,
+    fitWidth: w,
     clef: staves[0].clef,
     staveNames: staves.map((s) => s.name),
     lower: staves.slice(1),               // 2段目以降（{notes, clef}）
@@ -481,13 +485,31 @@ function edDurIcon(beats) {
 
 // 休符マーク（4分休符のかたち）を SVG で描く。休符記号もフォント依存で豆腐になるため自前描画。
 // 上のジグザグ（右下→左下→右下）＋下端のフックで4分休符に見せる。
-function edRestIcon() {
-  return `<svg class="ed-dur-icon" viewBox="0 0 18 22" width="18" height="22" aria-hidden="true">
-    <path d="M6 3.5 L10.6 8 L7.2 10.6 L10.8 14.2" fill="none" stroke="currentColor"
-      stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="M10.8 14.2 q-4.2 -1.1 -2.9 2.7 q2.2 -2.7 3.7 0.6 l-0.8 0.8 q-1.6 -2.4 -3.4 -1 z"
-      fill="currentColor"/>
-  </svg>`;
+// 休符のアイコン。音価ごとに形が違う（全休符＝線から下がる四角、2分＝線に乗る四角、
+// 4分＝ジグザグ、8分以降＝斜めの棒に旗の数だけ玉）。付点は右に点を添える。
+function edRestIcon(beats) {
+  const b = beats == null ? 1 : beats;
+  const sh = ED_DUR_SHAPES[b];
+  const dotted = !!(sh && sh.dot);
+  const base = dotted ? (b * 2) / 3 : b;             // 付点を外した基準の音価
+  const dot = dotted ? '<circle cx="15.2" cy="11" r="1.15" fill="currentColor"/>' : "";
+  let body;
+  if (base >= 4) body = '<rect x="3.5" y="8" width="9.5" height="4.4" fill="currentColor"/><path d="M2.5 8h11.5" stroke="currentColor" stroke-width="1"/>';
+  else if (base >= 2) body = '<rect x="3.5" y="8.4" width="9.5" height="4.4" fill="currentColor"/><path d="M2.5 12.8h11.5" stroke="currentColor" stroke-width="1"/>';
+  else if (base >= 1) body = '<path d="M6 3.5 L10.6 8 L7.2 10.6 L10.8 14.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<path d="M10.8 14.2 q-4.2 -1.1 -2.9 2.7 q2.2 -2.7 3.7 0.6 l-0.8 0.8 q-1.6 -2.4 -3.4 -1 z" fill="currentColor"/>';
+  else {
+    // 8分・16分：斜めの棒に、旗の数だけ玉を付ける
+    const flags = base >= 0.5 ? 1 : 2;
+    let f = '<path d="M11.4 5.4 L6.4 17.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>';
+    for (let i = 0; i < flags; i++) {
+      const cy = 6.6 + i * 4.6;
+      f += `<circle cx="7.9" cy="${cy}" r="1.7" fill="currentColor"/>` +
+           `<path d="M7.9 ${cy} q2.6 -1.4 3.2 -1.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>`;
+    }
+    body = f;
+  }
+  return `<svg class="ed-dur-icon" viewBox="0 0 18 22" width="18" height="22" aria-hidden="true">${body}${dot}</svg>`;
 }
 
 // コードパレットの種類一覧。用途ごとのグループに分けて表示する。
@@ -606,17 +628,24 @@ class EditorMode {
     // 音価パレットは楽譜へドラッグして置ける（ボタンで「置く」より、
     // どこへ何を置くかが一度の操作で決まるので分かりやすい）。
     this.durBtns.forEach((b) => this.makeDurDraggable(b, false));
-    // 休符も同じ扱いで音価パレットの末尾に並べる
-    const restBtn = document.createElement("button");
-    restBtn.className = "seg-btn seg-icon ed-rest-btn";
-    restBtn.innerHTML = edRestIcon();
-    restBtn.title = "休符（楽譜へドラッグ、または R キー）";
-    restBtn.dataset.rest = "1";
-    restBtn.addEventListener("click", () => this.addRest());
-    dursEl.appendChild(restBtn);
-    this.makeDurDraggable(restBtn, true);
 
-    this.partTagsEl = document.getElementById("ed-part-tags");
+    // 休符も音価ごとに用意して、同じようにドラッグで置けるようにする。
+    // 「今の音価の休符」1つだけだと、音価を切り替えてから置く二度手間になる。
+    const restsEl = document.getElementById("ed-rests");
+    this.restBtns = restsEl ? ED_DURS.map(([beats, label]) => {
+      const b = document.createElement("button");
+      b.className = "seg-btn seg-icon ed-rest-btn";
+      b.dataset.beats = beats;
+      b.dataset.rest = "1";
+      b.innerHTML = edRestIcon(beats);
+      b.title = `休符: ${label}休符（${beats}拍） — 楽譜へドラッグ、またはクリックで入力位置へ`;
+      // 休符はその音価で「置く」操作。ペンは合わせるが、直前の音符の長さは変えない。
+      b.addEventListener("click", () => { this.setDur(beats, false); this.addRest(); });
+      restsEl.appendChild(b);
+      this.makeDurDraggable(b, true);
+      return b;
+    }) : [];
+
     const partAdd = document.getElementById("ed-part-add");
     if (partAdd) partAdd.addEventListener("click", () => this.addPart());
 
@@ -1094,7 +1123,9 @@ class EditorMode {
   applySel() {
     if (this.host) (this.song ? this.song.parts : []).forEach((pt, track) => (trackMarks(this.host, track) || []).forEach((m, i) =>
       m && m.classList.toggle("sel", !!(this.sel && this.sel.track === track && this.sel.idx === i))));
-    this.durBtns.forEach((b) => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.beats) - this.curBeats) < 0.001));
+    const isCur = (b) => Math.abs(parseFloat(b.dataset.beats) - this.curBeats) < 0.001;
+    this.durBtns.forEach((b) => b.classList.toggle("active", isCur(b)));
+    (this.restBtns || []).forEach((b) => b.classList.toggle("active", isCur(b)));
     (this.tupBtns || []).forEach((b) => b.classList.toggle("active", b.dataset.tup === (this.curTup ? String(this.curTup.num) : "")));
     this.renderPartTags();
     this.renderSelBar();
@@ -1336,49 +1367,42 @@ class EditorMode {
   // 各段の左に「どの楽器の段か」の札を重ねる。
   // 楽器や音部記号のセレクトは常設しない（普段は触らないので）。札をクリックすると
   // 入力先がその段に変わり、もう一度クリック（または⋯）で設定のポップオーバーが開く。
-  // 楽譜は内部スクロールするので、札の層も同じぶんだけずらして段と合わせ続ける。
-  syncPartTagScroll() {
-    if (!this.partTagsEl || !this.staffEl) return;
-    this._tagShift = -this.staffEl.scrollTop;
-    this.partTagsEl.style.transform = `translateY(${this._tagShift}px)`;
-  }
-
+  // 各段の左に「どの楽器の段か」の札を出す。
+  //
+  // 札は楽譜(host)の中に入れて、譜面と同じ座標系に置く。以前は楽譜の外側に浮かせて
+  // スクロール量を手で足していたため、スクロールすると札だけツールバーの上まで
+  // はみ出していた。中に入れれば譜面と一緒にスクロールするので、ずれようがない。
+  // 場所は host の左パディング（ED_PART_GUTTER）で確保する＝譜面には重ならない。
   renderPartTags() {
-    if (!this.partTagsEl) return;
-    this.partTagsEl.innerHTML = "";
     this.closePartPop();
     const host = this.host;
     const parts = (this.song && this.song.parts) || [];
     if (!host || !host._staveBoxes || !parts.length) return;
-    const hostTop = host.getBoundingClientRect().top;
-    const wrapTop = this.partTagsEl.getBoundingClientRect().top;
-    const off = hostTop - wrapTop;                   // 楽譜(host)と札の層のズレ
+    host.style.position = "relative";
+    host.querySelectorAll(".ed-part-tag").forEach((e) => e.remove());
     host._staveBoxes.forEach((bx) => {
       const pt = parts[bx.part];
       if (!pt) return;
       const tag = document.createElement("button");
       tag.type = "button";
       tag.className = "ed-part-tag" + (bx.part === this.track ? " active" : "");
-      // 2段目以降のシステムでは名前を短く（楽譜の慣習。横幅も食わない）
-      tag.textContent = bx.row === 0 ? pt.name : pt.name.slice(0, 2);
+      tag.dataset.part = String(bx.part);
+      // 2段目以降のシステムでは略称にする（楽譜の慣習。横幅も食わない）
+      const abbr = pt.name.length > 4 ? pt.name.slice(0, 3) + "…" : pt.name;
+      tag.innerHTML = `<span class="ed-part-tag-name">${bx.row === 0 ? pt.name : abbr}</span>` +
+        (bx.row === 0 ? `<span class="ed-part-tag-inst">${instLabel(pt.inst)}</span>` : "");
       tag.title = `${pt.name}（${instLabel(pt.inst)}・${ED_CLEFS[pt.clef]}）
-クリックで入力先に、もう一度クリックで設定`;
-      tag.style.top = (bx.top + off) + "px";
-      tag.style.height = Math.max(18, bx.bot - bx.top) + "px";
+クリックで入力先に／もう一度クリックで設定`;
+      tag.style.top = bx.top + "px";
+      tag.style.height = Math.max(20, bx.bot - bx.top) + "px";
       tag.addEventListener("click", (e) => {
         e.stopPropagation();
-        // 別の段 → 入力先を移す。すでに入力先の段 → 設定を開閉する。
         if (this.track !== bx.part) { this.closePartPop(); this.setTrack(bx.part); return; }
         if (this._partPopFor === bx.part) this.closePartPop();
         else this.openPartPop(bx.part, tag);
       });
-      this.partTagsEl.appendChild(tag);
+      host.appendChild(tag);
     });
-    this.syncPartTagScroll();
-    if (!this.staffEl._tagScrollWired) {
-      this.staffEl._tagScrollWired = true;
-      this.staffEl.addEventListener("scroll", () => this.syncPartTagScroll());
-    }
   }
 
   closePartPop() {
@@ -1444,12 +1468,11 @@ class EditorMode {
     mk(ICONS.svg("trash", 13) + "削除", "このパートを削除", () => this.removePart(i), n <= 1);
     pop.appendChild(tools);
 
-    (this.partTagsEl.parentNode || this.partTagsEl).appendChild(pop);
-    // 札の縦位置に合わせる（札の層はスクロールに合わせてずらしているぶんを足す）
-    pop.style.top = ((parseFloat(anchor.style.top) || 0) + (this._tagShift || 0)) + "px";
-    // はみ出す場合は上へ寄せる
-    const wrapH = this.partTagsEl.clientHeight;
-    if (pop.offsetTop + pop.offsetHeight > wrapH) pop.style.top = Math.max(0, wrapH - pop.offsetHeight) + "px";
+    this.host.appendChild(pop);
+    pop.style.top = (parseFloat(anchor.style.top) || 0) + "px";
+    // 楽譜の下端からはみ出す場合は上へ寄せる
+    const hostH = this.host.scrollHeight || this.host.clientHeight;
+    if (pop.offsetTop + pop.offsetHeight > hostH) pop.style.top = Math.max(0, hostH - pop.offsetHeight) + "px";
     this._partPop = pop;
     this._partPopFor = i;
     setTimeout(() => name.focus(), 0);
@@ -1469,7 +1492,7 @@ class EditorMode {
     btn.draggable = true;
     btn.classList.add("ed-durs-draggable");
     btn.addEventListener("dragstart", (e) => {
-      const beats = isRest ? this.curBeats : parseFloat(btn.dataset.beats);
+      const beats = parseFloat(btn.dataset.beats) || this.curBeats;
       this._drag = { beats, rest: !!isRest };
       try {
         e.dataTransfer.effectAllowed = "copy";
@@ -1612,10 +1635,12 @@ class EditorMode {
   // 音価（ペン）を設定。選択中の音符があればその音符にも適用する。
   // 「選ぶ→ペンが変わる」という逆方向の暗黙変更は select() から外してあるので、
   // ここでの適用はユーザーが今まさにクリックした結果として予測できる。
-  setDur(beats) {
+  // applyToSel=false のときはペンの設定だけを変える（選択中の音符には触らない）。
+  // 休符パレットのように「その音価で新しく置く」操作から呼ぶときに使う。
+  setDur(beats, applyToSel) {
     this.curBeats = beats;
     const s = this.sel;
-    const n = this.selNote();
+    const n = applyToSel === false ? null : this.selNote();
     if (!n) { this.applySel(); return; }
     this.pushUndo();
     n.beats = beats;

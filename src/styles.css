@@ -372,7 +372,10 @@ button, select, input { font-family: inherit; }
 .app-bar-end { justify-self: end; display: flex; align-items: center; gap: 10px; }
 
 /* アプリバーの曲情報（曲名・キー・拍子・テンポ）。制作ソフトなので常に見えている。 */
-.song-bar { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
+/* 曲情報の並び。ラベルと入力の間(8px)より、項目どうしの間(22px)をはっきり広くとる。
+   同じくらいの間隔だと「拍子」が直前の select に付いて見えて、どのラベルがどの入力の
+   ものか読み取れなくなる。 */
+.song-bar { display: flex; align-items: center; gap: 22px; row-gap: 8px; min-width: 0; flex-wrap: wrap; }
 .song-title {
   height: 32px;
   width: clamp(120px, 18vw, 240px);
@@ -386,13 +389,13 @@ button, select, input { font-family: inherit; }
 }
 .song-title:hover { border-color: var(--border); }
 .song-title:focus-visible { border-color: var(--accent); outline: none; background: var(--surface-2); }
-.song-field { display: flex; align-items: center; gap: 7px; font-size: 0.7rem; font-weight: 700; color: var(--muted-2); white-space: nowrap; }
+.song-field { display: flex; align-items: center; gap: 8px; font-size: 0.7rem; font-weight: 700; color: var(--muted-2); white-space: nowrap; }
 .song-field select { height: 32px; padding: 0 26px 0 9px; font-size: 0.82rem; }
-.song-key { display: flex; gap: 4px; }
+.song-key { display: flex; gap: 5px; }
 .song-key #ed-key { max-width: 118px; }
 .song-key #ed-mode { max-width: 84px; }
 #ed-timesig { max-width: 160px; }
-.song-sep { width: 1px; align-self: stretch; min-height: 24px; background: var(--border-soft); }
+.song-sep { width: 1px; align-self: center; height: 22px; background: var(--border-soft); margin: 0 -6px; }
 .stepper-sm { height: 30px; }
 .stepper-sm .step-btn { width: 24px; height: 24px; font-size: 0.95rem; }
 .stepper-sm #ed-bpm-label { min-width: 34px; text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--accent); }
@@ -1303,7 +1306,7 @@ option { background: var(--surface-3); color: var(--text); }
 .btn.ghost.danger:hover { border-color: var(--danger); background: var(--danger-soft); }
 /* 楽譜は残りの高さを全部使い、内部スクロール。上のツールバーは固定されたまま。 */
 /* 楽譜は残りの高さを全部使い、内部スクロール。パート名の札のぶんだけ左を空ける。 */
-#ed-staff { flex: 1 1 auto; min-width: 0; min-height: 120px; margin: 0; overflow-y: auto; scroll-behavior: smooth; }
+#ed-staff { flex: 1 1 auto; min-width: 0; min-height: 120px; margin: 6px 0 0; overflow-y: auto; scroll-behavior: smooth; }
 /* ステータス：一文の羅列をやめ、ラベル付きの要素に分ける */
 #ed-status { flex: 0 0 auto; margin: 8px 0 0; }
 .ed-status { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
@@ -1729,55 +1732,48 @@ aside.hover-rail {
 .lib-parts { flex: 1 1 auto; }
 .ed-part-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
 
-/* ===== 楽譜の左に重ねるパート名の札 ==============================
-   どの段がどの楽器かを常に見せる。楽器や音部記号のセレクトは常設しない
-   （普段は触らないので、札をクリックしたときだけポップオーバーで出す）。 */
-.ed-staff-wrap {
-  position: relative;
-  flex: 1 1 auto; min-height: 0;
-  display: flex;
-  margin-top: 6px;
-  padding-left: 92px;                   /* 札の幅ぶんだけ楽譜を右へ寄せる */
-}
-.ed-part-tags {
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 92px;
-  pointer-events: none;                 /* 札そのものだけがクリックを受ける */
-  overflow: hidden;                     /* 楽譜をスクロールしたとき、札が枠外へはみ出さないように */
-}
+/* ===== 各段の左に置くパート名の札 ================================
+   札は楽譜(host)の中に入れて譜面と同じ座標系に置く＝一緒にスクロールするので
+   段とずれない。場所は host の左パディングで確保し、譜面には重ならない。
+   楽器や音部記号のセレクトは常設しない（普段は触らないので、札をクリックしたときだけ）。 */
+#ed-staff .staff-host { padding-left: 92px; }
 .ed-part-tag {
   position: absolute;
-  left: 0;
-  width: 84px;
-  display: flex; align-items: center;
-  padding: 0 8px;
-  pointer-events: auto;
-  background: var(--surface-1);
-  border: 1px solid var(--border-soft);
-  border-left: 3px solid var(--border);
-  border-radius: var(--radius-xs);
-  color: var(--muted);
-  font-size: 0.74rem; font-weight: 700;
+  left: 2px;
+  width: 82px;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 3px 8px;
+  background: transparent;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  color: #5a6472;
   text-align: left;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  overflow: hidden;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
-.ed-part-tag:hover { color: var(--text); border-color: var(--border-strong); }
+.ed-part-tag-name {
+  font-size: 0.76rem; font-weight: 700; line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ed-part-tag-inst {
+  font-size: 0.62rem; line-height: 1.15; opacity: 0.72;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ed-part-tag:hover { color: #1b2430; background: rgba(20, 40, 60, 0.05); }
 .ed-part-tag.active {
-  border-left-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
+  border-left-color: var(--accent-deep);
+  color: #10221f;
+  background: rgba(20, 184, 166, 0.09);
 }
 
 /* 札から開くパートの設定 */
 .ed-part-pop {
   position: absolute;
-  left: 88px;                           /* 札の右へ出す（札自体を覆わない） */
+  left: 88px;
   z-index: 20;
   width: 210px;
-  pointer-events: auto;
   display: flex; flex-direction: column; gap: 8px;
   padding: 10px;
   background: var(--bar-2);

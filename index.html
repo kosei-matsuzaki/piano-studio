@@ -114,6 +114,10 @@
                     <div class="seg" id="ed-durs"></div>
                   </div>
                   <div class="ed-group">
+                    <span class="ed-label">休符</span>
+                    <div class="seg" id="ed-rests"></div>
+                  </div>
+                  <div class="ed-group">
                     <span class="ed-label">連符</span>
                     <div class="seg" id="ed-tuplet"></div>
                   </div>
@@ -164,10 +168,7 @@
                 </div>
                 <!-- 楽譜。左端に各段のパート名を重ね、どの段がどの楽器か常に分かるようにする。
                      楽器や音部記号のセレクトは常設せず、札をクリックしたときだけ出す。 -->
-                <div class="ed-staff-wrap">
-                  <div class="visual-wrap" id="ed-staff"></div>
-                  <div class="ed-part-tags" id="ed-part-tags"></div>
-                </div>
+                <div class="visual-wrap" id="ed-staff"></div>
                 <div class="ed-staff-foot">
                   <button class="btn ghost icon-btn ed-part-add-btn" id="ed-part-add" type="button" title="パート（楽器の段）を追加"><span data-icon="plus" data-icon-size="14"></span>パートを追加</button>
                   <span class="ed-hint-keys">音価をドラッグして楽譜に置けます ／ 音符をクリックで編集</span>
