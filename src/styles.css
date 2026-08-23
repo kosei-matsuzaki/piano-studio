@@ -1188,13 +1188,17 @@ option { background: var(--surface-3); color: var(--text); }
 /* コード入力：常設・1階層。ダイアトニックのチップは常に見えていて、任意のコードは
    同じ行の「ルート×種類」から直接置ける。タブと二重の折りたたみは廃止した。 */
 .ed-chord-row { align-items: center; row-gap: 10px; }
+/* 2行目（ほかのコード・進行・詳細）は主役ではないので、区切りを弱く・間を広めに */
+.ed-chord-row2 { gap: 20px; padding-bottom: 8px; margin-bottom: 8px; }
+.ed-chord-row2 > .ed-group + .ed-group { padding-left: 20px; }
+#ed-chord-section { padding-bottom: 8px; margin-bottom: 8px; }
 .ed-chord-row .ed-sel { height: 30px; padding: 0 26px 0 10px; font-size: 0.82rem; }
 #ed-chord-root, #ed-chord-oct { min-width: 56px; }
 #ed-chord-type, #ed-prog { max-width: 190px; }
 /* ダイアトニックの7つは折り返してよいが、3和音/7th/9th の切り替えは1行に保つ
    （2行に割れると「どれが選ばれているか」が読み取りにくくなるため）。 */
-.ed-chord-dia { flex: 1 1 460px; min-width: 0; }
-.ed-chord-chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.ed-chord-dia { flex: 1 1 100%; min-width: 0; }
+.ed-chord-chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; }
 #ed-dia-ext { flex: none; flex-wrap: nowrap; }
 .ed-chord-chip {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
@@ -1330,7 +1334,8 @@ option { background: var(--surface-3); color: var(--text); }
 /* ===== 下部ドック（操作バー＋鍵盤） ===== */
 .piano-wrap {
   flex: 0 0 auto;
-  padding: 16px 20px 14px;
+  /* 楽譜の領域を稼ぐため、ドックは必要最小限の高さに保つ */
+  padding: 8px 20px 10px;
   background: var(--dock-bg);
   border-top: 1px solid var(--dock-border);
   box-shadow: var(--dock-shadow);
@@ -1342,10 +1347,9 @@ option { background: var(--surface-3); color: var(--text); }
 .toolbar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
+  gap: 18px;
   flex-wrap: wrap;
-  margin: 0 auto 12px;
+  margin: 0 auto 6px;
 }
 /* コントロールの形は 4 種類あったが、高さ 34px・角丸 --radius-sm に統一する（G-2）。
    グループの区切りは隙間ではなく縦罫線で示す。 */
@@ -1445,14 +1449,14 @@ option { background: var(--surface-3); color: var(--text); }
 .metro-bpm #metro-label small { font-size: 0.62rem; color: var(--muted); font-weight: 600; }
 
 /* 鍵盤の表示 / 非表示 */
-body.kbd-hidden .piano,
-body.kbd-hidden .piano-status { display: none; }
+body.kbd-hidden .piano { display: none; }
 /* 鍵盤を隠したときはドックの上フェルト帯ぶんの余白も詰める */
-body.kbd-hidden .piano-wrap { padding-bottom: 10px; }
+body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 
 .piano {
   position: relative;
-  height: 176px;
+  /* 画面の高さに応じて縮む。低い画面で鍵盤が楽譜を圧迫しないようにする。 */
+  height: clamp(92px, 15vh, 150px);
   margin: 10px auto 0;
   padding-top: 8px;
   border-radius: 3px;
@@ -1467,11 +1471,13 @@ body.kbd-hidden .piano-wrap { padding-bottom: 10px; }
   background: var(--felt);
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45), 0 0 14px rgba(124, 139, 255, 0.35);
 }
+/* 音源の読み込み状況。専用の行を作らず、操作バーの右端に小さく出す。 */
 .piano-status {
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.76rem;
-  margin-top: 10px;
+  color: var(--muted-2);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+  max-width: 220px;
 }
 
 /* 鍵盤（白鍵は白・黒鍵は黒＝実物どおり、両テーマ共通） */
@@ -1666,7 +1672,7 @@ aside.hover-rail {
   .lesson-item:hover { transform: none; }
   #ed-staff { flex: none; max-height: 60vh; }
   .ed-song-del, .ed-song-export { opacity: 1; }
-  .piano { height: 136px; }
+  .piano { height: clamp(84px, 13vh, 120px); }
   .quiz-chord { font-size: 2.2rem; }
   .toolbar { justify-content: center; }
   /* 折り返すと縦罫線が行頭に残って読みづらいので、狭い画面では隙間だけで仕切る */
@@ -1826,3 +1832,37 @@ body.lib-hidden .lib .pane-stub, body.insp-hidden .inspector .pane-stub {
   letter-spacing: 0.1em;
   user-select: none;
 }
+
+
+/* ===== 鍵盤の操作バー ==============================================
+   置くのは「オクターブ」と「キー」だけ。音色は選んでいるパートの楽器に従い、
+   メトロノームは曲のテンポで鳴るので上のトランスポートに移した。 */
+.kbd-ctl { display: flex; align-items: center; gap: 9px; }
+.kbd-ctl-end { margin-left: auto; gap: 12px; }
+#oct-label { min-width: 52px; }
+
+/* キー（左端の音）。12音を並べて、押した音がそのまま選択になる。
+   セレクトと違って「今どれか」「隣は何か」が一目で分かる。 */
+.tonic-chips {
+  display: flex; gap: 2px;
+  padding: 2px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.tonic-chip {
+  min-width: 26px; height: 24px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem; font-weight: 700;
+  font-feature-settings: var(--num);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+/* 黒鍵にあたる音は少し沈めて、白鍵と見分けられるようにする */
+.tonic-chip.sharp { color: var(--muted-2); background: rgba(0, 0, 0, 0.14); }
+.tonic-chip:hover { color: var(--text); background: var(--surface-hover); }
+.tonic-chip.active { background: var(--accent); color: var(--accent-ink); }

@@ -94,7 +94,7 @@ class LearnMode {
     this.dotsEl = document.getElementById("slide-dots");
     this.prevBtn = document.getElementById("slide-prev");
     this.nextBtn = document.getElementById("slide-next");
-    this.tonicSel = document.getElementById("tonic");
+
 
     this.topicIndex = 0;
     this.slideIndex = 0;
@@ -133,10 +133,10 @@ class LearnMode {
   dispName(root, type) { return makeChordName(this.transposeRoot(root), type); }
   chordMidi(root, type) { return chordNotes(this.piano.baseMidi() + NOTE_NAMES.indexOf(root), type); }
 
-  // 下部ピアノの窓（オクターブ＋左端音）を設定し、セレクトも同期
+  // 下部ピアノの窓（オクターブ＋左端音）を設定し、キーのチップ表示も合わせる
   setWindowUI(octave, tonic) {
     this.piano.setWindow(octave, ((tonic % 12) + 12) % 12);
-    if (this.tonicSel) this.tonicSel.value = String(this.piano.tonic);
+    if (window.appSyncTonic) window.appSyncTonic();
   }
 
   // このPartの全音符（練習以外のstaff/keys）が鍵盤に収まる窓を計算

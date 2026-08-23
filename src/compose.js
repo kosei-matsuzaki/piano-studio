@@ -374,7 +374,7 @@ class ComposeMode {
 
     // 下部ピアノを同じキーへ（ハイライト位置をそろえる）
     this.piano.setTonic(tonicPc);
-    const tsel = document.getElementById("tonic"); if (tsel) tsel.value = String(tonicPc);
+    if (window.appSyncTonic) window.appSyncTonic();   // 鍵盤のキー表示を合わせる
 
     this.render();
     const base2 = this.net ? "学習モデルで生成（メロディ）" : "ルールで生成";

@@ -142,30 +142,38 @@ window.appOpenInEditor = (songId) => {
   if (songId) modes.editor.loadSong(songId);
 };
 
-// ---- 音色(楽器)選択 ----
-const instSel = document.getElementById("instrument");
-for (const [key, def] of Object.entries(INSTRUMENTS)) {
-  const o = document.createElement("option");
-  o.value = key; o.textContent = def.label;
-  instSel.appendChild(o);
-}
-instSel.value = piano.instrument;
-instSel.addEventListener("change", () => piano.setInstrument(instSel.value));
-
-// ---- キー(調) = Aキー(ド)の音の選択 ----
-const tonicSel = document.getElementById("tonic");
+// ---- キー（左端の音）----
+// 12音のチップで選ぶ。セレクトより「今どれか」が一目で分かり、隣の音へも1クリックで動ける。
+// 音色は選ばせない（鍵盤は楽譜で選んでいるパートの楽器で鳴る）。
 const TONIC_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-TONIC_NAMES.forEach((n, pc) => {
-  const o = document.createElement("option");
-  o.value = pc; o.textContent = n;
-  tonicSel.appendChild(o);
+const tonicChipsEl = document.getElementById("tonic-chips");
+const tonicChips = TONIC_NAMES.map((n, pc) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "tonic-chip" + (n.includes("#") ? " sharp" : "");
+  b.textContent = n;
+  b.dataset.pc = pc;
+  b.title = `キー: ${n}（PCキーの A がこの音になります）`;
+  b.addEventListener("click", () => setTonic(pc));
+  tonicChipsEl.appendChild(b);
+  return b;
 });
-tonicSel.value = piano.tonic;
-tonicSel.addEventListener("change", () => {
-  piano.setTonic(parseInt(tonicSel.value, 10));
+function syncTonicChips() {
+  tonicChips.forEach((b, pc) => {
+    const on = pc === piano.tonic;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function setTonic(pc) {
+  piano.setTonic(pc);
+  syncTonicChips();
   const m = modes[currentMode];
   if (m && typeof m.onTranspose === "function") m.onTranspose();
-});
+}
+syncTonicChips();
+// 他所（AI生成など）が調を変えたときにもチップの選択を合わせる
+window.appSyncTonic = syncTonicChips;
 
 // ---- オクターブ操作 ----
 document.getElementById("oct-down").addEventListener("click", () => piano.shiftOctave(-1));
@@ -291,23 +299,21 @@ class Metronome {
 
 const metro = new Metronome(piano);
 piano.metronome = metro;   // 各モードの再生から参照できるようにする（曲に同期してクリック）
+// メトロノームはトランスポート（再生・停止の隣）に置く。テンポは曲の設定に従うので、
+// 専用の BPM 操作は持たない（同じ値を2か所で設定できると必ず食い違う）。
 const metroToggle = document.getElementById("metro-toggle");
-const metroLabel = document.getElementById("metro-label");
-const setMetroLabel = () => { metroLabel.innerHTML = `${metro.bpm}<small> BPM</small>`; };
-try { const b = parseInt(localStorage.getItem("piano-metro-bpm"), 10); if (b) metro.setBpm(b); } catch (e) {}
-setMetroLabel();
+const songBpm = () => {
+  const song = modes.editor && modes.editor.song;
+  return (song && song.bpm) || 110;
+};
 metroToggle.addEventListener("click", async () => {
+  metro.setBpm(songBpm());
   const on = await metro.toggle();
   metroToggle.classList.toggle("on", on);
   metroToggle.setAttribute("aria-pressed", on ? "true" : "false");
 });
-const stepMetro = (d) => {
-  metro.setBpm(metro.bpm + d);
-  setMetroLabel();
-  try { localStorage.setItem("piano-metro-bpm", String(metro.bpm)); } catch (e) {}
-};
-document.getElementById("metro-down").addEventListener("click", () => stepMetro(-5));
-document.getElementById("metro-up").addEventListener("click", () => stepMetro(5));
+// 曲のテンポが変わったら、鳴っているメトロノームも次の拍から追従させる
+window.appSyncMetroBpm = () => { if (metro.on) metro.setBpm(songBpm()); };
 
 // ---- 鍵盤の表示 / 非表示 ----
 // 画面下の鍵盤を隠して楽譜の作業領域を広げられる（PCキー入力は隠しても有効）。

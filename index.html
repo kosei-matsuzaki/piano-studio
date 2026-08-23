@@ -60,6 +60,9 @@
       <div class="transport">
         <button class="btn icon-btn" id="ed-play" title="再生 (Space)。音符を選ぶとその位置から再生します"><span data-icon="play" data-icon-size="16"></span>再生</button>
         <button class="btn ghost icon-btn" id="ed-stop" title="停止 (Space / Esc)"><span data-icon="stop" data-icon-size="16"></span>停止</button>
+        <button class="ctl metro-toggle icon-btn" id="metro-toggle" type="button" aria-pressed="false" title="メトロノーム オン/オフ（曲のテンポで鳴ります）">
+          <span class="metro-ico" data-icon="metro" data-icon-size="16" aria-hidden="true"></span>
+        </button>
       </div>
       <span class="song-sep"></span>
       <button class="ctl icon-btn" id="open-ai" type="button" aria-expanded="false" aria-controls="drawer-ai" title="AIに曲を生成させて、この楽譜に取り込む">
@@ -128,11 +131,12 @@
                     </div>
                   </div>
                 </div>
-                <!-- コード入力：常設・1階層。ダイアトニックは常に見えていて、任意のコードは
-                     同じ行の「ルート×種類」から直接置ける（タブと二重の折りたたみを廃止）。 -->
+                <!-- コード入力。3つの入れ方（キーのコード / 任意のコード / 進行）が
+                     1行に横並びだと、どこからどこまでが1つの操作なのか読み取れなかったので、
+                     主役の「キーのコード」と、それ以外の2つを行で分ける。 -->
                 <div class="ed-toolbar ed-chord-row" id="ed-chord-section">
                   <div class="ed-group ed-chord-dia">
-                    <span class="ed-label">コード</span>
+                    <span class="ed-label">キーのコード</span>
                     <div class="ed-chord-chips" id="ed-chord-chips"></div>
                     <div class="seg" id="ed-dia-ext">
                       <button class="seg-btn active" data-ext="triad" title="3和音（トライアド）">3和音</button>
@@ -140,19 +144,21 @@
                       <button class="seg-btn" data-ext="ninth" title="ナインスコード（キー外の音が出る iii・vii は7thのまま）">9th</button>
                     </div>
                   </div>
+                </div>
+                <div class="ed-toolbar ed-chord-row ed-chord-row2">
                   <div class="ed-group">
-                    <span class="ed-label">任意</span>
+                    <span class="ed-label">ほかのコード</span>
                     <select id="ed-chord-root" class="ed-sel" title="ルート音"></select>
                     <select id="ed-chord-type" class="ed-sel" title="コードの種類"></select>
-                    <button class="seg-btn ed-chord-add-btn" id="ed-chord-add" title="このコードをキャレット位置に置く">＋</button>
+                    <button class="seg-btn ed-chord-add-btn" id="ed-chord-add" title="このコードをキャレット位置に置く">＋ 置く</button>
                   </div>
                   <div class="ed-group">
-                    <span class="ed-label">進行</span>
+                    <span class="ed-label">コード進行</span>
                     <select id="ed-prog" class="ed-sel"></select>
-                    <button class="seg-btn ed-chord-add-btn" id="ed-prog-add" title="コード進行をまとめて追加（各1小節）">＋</button>
+                    <button class="seg-btn ed-chord-add-btn" id="ed-prog-add" title="コード進行をまとめて置く">＋ 置く</button>
                   </div>
                   <div class="ed-group ed-group-end">
-                    <button class="seg-btn ed-build-adv-btn" id="ed-build-adv-btn" aria-expanded="false" aria-controls="ed-build-adv" title="オクターブ・転回形・分数コード">⋯ 詳細</button>
+                    <button class="seg-btn ed-build-adv-btn" id="ed-build-adv-btn" aria-expanded="false" aria-controls="ed-build-adv" title="5度の変化・転回形・オクターブ・分数コード">⋯ 詳細</button>
                     <span class="ed-build-adv" id="ed-build-adv" hidden>
                       <select id="ed-dia-alt" class="ed-sel" title="5度の変化（コードとして成立しない度数は元のまま）">
                         <option value="none">変化なし</option>
@@ -243,42 +249,32 @@
 
   <!-- ===== 下部ドック：演奏コントロール＋鍵盤 ===== -->
   <div class="piano-wrap">
-      <!-- 演奏に直接関わるものだけをバーに残し、音色・キーは設定ポップオーバーへ畳む。
-           コントロールはすべて高さ 34px・角丸 --radius-sm で統一する。 -->
-      <div class="toolbar">
-        <div class="toolbar-group">
-          <button class="ctl icon-btn" id="settings-btn" type="button" aria-expanded="false" aria-controls="settings-pop" title="音色・キーの設定">
-            <span data-icon="sliders" data-icon-size="16" aria-hidden="true"></span>設定
-          </button>
-          <div class="settings-pop" id="settings-pop" hidden>
-            <label class="field"><span>音色</span><select id="instrument"></select></label>
-            <label class="field"><span>キー（左端の音）</span><select id="tonic"></select></label>
-          </div>
-        </div>
-        <div class="toolbar-group metro-group">
-          <button class="ctl metro-toggle icon-btn" id="metro-toggle" type="button" aria-pressed="false" title="メトロノーム オン/オフ">
-            <span class="metro-ico" data-icon="metro" data-icon-size="16" aria-hidden="true"></span><span class="metro-txt">メトロノーム</span>
-          </button>
-          <div class="stepper metro-bpm">
-            <button class="step-btn" id="metro-down" type="button" aria-label="テンポを下げる">−</button>
-            <span id="metro-label">110<small> BPM</small></span>
-            <button class="step-btn" id="metro-up" type="button" aria-label="テンポを上げる">＋</button>
-          </div>
-        </div>
-        <div class="toolbar-group">
-          <div class="stepper" title="オクターブを変える（↑ ↓ キーでも変更できます）">
-            <button class="step-btn" id="oct-down" type="button" aria-label="オクターブ下げ">−</button>
-            <span id="oct-label">オクターブ 4</span>
-            <button class="step-btn" id="oct-up" type="button" aria-label="オクターブ上げ">＋</button>
-          </div>
-          <button class="ctl kbd-toggle icon-btn" id="kbd-toggle" type="button" aria-pressed="false" title="鍵盤の表示 / 非表示">
-            <span data-icon="keyboard" data-icon-size="16" aria-hidden="true"></span><span class="kbd-toggle-txt">鍵盤を隠す</span>
-          </button>
+      <!-- 鍵盤の操作は「オクターブ」と「キー」だけ。
+         音色は選んでいるパートの楽器に従うので選ばせない。
+         メトロノームは曲のテンポで鳴るものなので、上のトランスポートへ移した。 -->
+    <div class="toolbar">
+      <div class="kbd-ctl">
+        <span class="ed-label">オクターブ</span>
+        <div class="stepper stepper-sm" title="鍵盤の音域を上下に動かす（↑ ↓ キーでも変更できます）">
+          <button class="step-btn" id="oct-down" type="button" aria-label="オクターブ下げ">−</button>
+          <span id="oct-label">C4〜</span>
+          <button class="step-btn" id="oct-up" type="button" aria-label="オクターブ上げ">＋</button>
         </div>
       </div>
-      <div class="piano" id="piano"></div>
-      <div class="piano-status"><span id="audio-status">クリックまたはキー入力で音声を有効化します</span></div>
+      <div class="kbd-ctl">
+        <span class="ed-label">キー</span>
+        <!-- 左端(A キー)がどの音になるか。12音を並べて、押した音がそのまま選択になる。 -->
+        <div class="tonic-chips" id="tonic-chips" role="group" aria-label="キー（左端の音）"></div>
+      </div>
+      <div class="kbd-ctl kbd-ctl-end">
+        <span class="piano-status" id="audio-status"></span>
+        <button class="ctl kbd-toggle icon-btn" id="kbd-toggle" type="button" aria-pressed="false" title="鍵盤の表示 / 非表示">
+          <span data-icon="keyboard" data-icon-size="16" aria-hidden="true"></span><span class="kbd-toggle-txt">鍵盤を隠す</span>
+        </button>
+      </div>
     </div>
+    <div class="piano" id="piano"></div>
+  </div>
 
   <!-- ===== AI生成ドロワー ============================================
        作曲は「制作の中の機能」なので、モードではなくドロワーで開く。

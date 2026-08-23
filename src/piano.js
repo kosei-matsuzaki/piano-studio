@@ -337,7 +337,8 @@ class Piano {
 
   _updateOctaveLabel() {
     const label = document.getElementById("oct-label");
-    if (label) label.textContent = `オクターブ ${this.octave}（${midiToName(this.baseMidi())}〜）`;
+    // ラベルは「オクターブ」の見出しが左に付くので、値は音域だけを短く出す
+    if (label) label.textContent = `${midiToName(this.baseMidi())}〜`;
   }
 
   // オクターブを設定（範囲内にクランプ）

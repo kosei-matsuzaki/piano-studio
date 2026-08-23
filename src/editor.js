@@ -725,6 +725,7 @@ class EditorMode {
       this.song.bpm = Math.max(30, Math.min(300, (this.song.bpm || 110) + d));
       this.bpmLabel.textContent = String(this.song.bpm);
       this.save();
+      if (window.appSyncMetroBpm) window.appSyncMetroBpm();
     };
     const bd = document.getElementById("ed-bpm-down");
     const bu = document.getElementById("ed-bpm-up");
@@ -1294,8 +1295,6 @@ class EditorMode {
     if (!pt || !this.active) return;
     if (this.piano.instrument === pt.inst) return;
     this.piano.setInstrument(pt.inst);
-    const sel = document.getElementById("instrument");
-    if (sel) sel.value = pt.inst;
   }
 
   // ---- トラック（段）の拍位置ヘルパ ----
