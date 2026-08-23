@@ -552,6 +552,9 @@ class EditorMode {
     this.curBeats = 1;           // 入力する音価（拍）。選択で勝手に書き換えない「ペン」の設定。
     this.curTup = null;          // 入力中の連符（null=連符にしない）。{num, den}
     this.editing = false;        // true = 選択中の音符を弾き直すモード（音符クリック / Enter）
+    // 鍵盤で弾いた音を楽譜に入れるか。オフなら音が鳴るだけ＝試し弾き。
+    // 「入れずに音だけ確かめたい」場面が多いので、モードではなく1つのトグルで切り替える。
+    this.kbdInput = true;
     this._live = null;           // 押鍵中に作っている音符 { mode:"insert"|"edit", track, idx }
     this.track = 0;              // 入力先パートの番号
     this._shift = false;         // Shift 押下中か（Shift＋鍵盤＝選択中の音符に重ねる）
@@ -648,6 +651,14 @@ class EditorMode {
 
     const partAdd = document.getElementById("ed-part-add");
     if (partAdd) partAdd.addEventListener("click", () => this.addPart());
+
+    // 楽譜に入力するか / 試し弾きか
+    this.kbdInputBtn = document.getElementById("kbd-input");
+    if (this.kbdInputBtn) {
+      try { this.kbdInput = localStorage.getItem("piano-kbd-input") !== "0"; } catch (e) {}
+      this.kbdInputBtn.addEventListener("click", () => this.setKbdInput(!this.kbdInput));
+      this.applyKbdInput();
+    }
 
     // 連符（3・5・6・7）。選ぶと、以降に入れる音符がその連符になる。
     const tupEl = document.getElementById("ed-tuplet");
@@ -1833,12 +1844,15 @@ class EditorMode {
     this.buildAdvBtn = document.getElementById("ed-build-adv-btn");
     this.buildAdvEl = document.getElementById("ed-build-adv");
     if (this.buildAdvBtn && this.buildAdvEl) {
-      this.buildAdvBtn.addEventListener("click", () => {
-        const open = this.buildAdvEl.hidden;
+      const setAdv = (open) => {
         this.buildAdvEl.hidden = !open;
         this.buildAdvBtn.classList.toggle("active", open);
         this.buildAdvBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      });
+      };
+      this.buildAdvBtn.addEventListener("click", (e) => { e.stopPropagation(); setAdv(this.buildAdvEl.hidden); });
+      this.buildAdvEl.addEventListener("click", (e) => e.stopPropagation());
+      document.addEventListener("click", () => setAdv(false));
+      window.addEventListener("keydown", (e) => { if (e.key === "Escape") setAdv(false); });
     }
   }
 
@@ -2359,7 +2373,9 @@ class EditorMode {
   // 見えない時間の窓があり、離しても音が抜けなかった。今は常に「今押している音」に一致する。
   update(notes) {
     this.prevActive = new Set(notes);
-    if (!this.song || this.playCtl) {          // 再生中は入力しない（弾いても曲を壊さない）
+    // 再生中は入力しない（弾いても曲を壊さない）。試し弾きのときも入れない。
+    // どちらの場合も音は piano 側で鳴っていて、インスペクタにも和音が出る。
+    if (!this.song || this.playCtl || !this.kbdInput) {
       this._live = null; return;
     }
     const held = [...new Set(notes)].sort((a, b) => a - b);
@@ -2426,6 +2442,23 @@ class EditorMode {
     if (this._live.mode === "insert") this.caret = this._live.idx + 1;
     this.save();
     this.render();
+  }
+
+  // 楽譜に入力するか（オフ＝試し弾き）。
+  setKbdInput(on) {
+    this.kbdInput = !!on;
+    this._live = null;                       // 途中まで作りかけの音符は切り離す
+    try { localStorage.setItem("piano-kbd-input", this.kbdInput ? "1" : "0"); } catch (e) {}
+    this.applyKbdInput();
+  }
+  applyKbdInput() {
+    const b = this.kbdInputBtn;
+    if (!b) return;
+    b.classList.toggle("on", this.kbdInput);
+    b.setAttribute("aria-pressed", this.kbdInput ? "true" : "false");
+    const t = b.querySelector(".kbd-input-txt");
+    if (t) t.textContent = this.kbdInput ? "楽譜に入力" : "試し弾き";
+    document.body.classList.toggle("kbd-audition", !this.kbdInput);
   }
 
   // 編集モードの出入り。編集モードでは鍵盤が「選択中の音符の弾き直し」になる。

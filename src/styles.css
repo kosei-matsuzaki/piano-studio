@@ -1229,8 +1229,25 @@ option { background: var(--surface-3); color: var(--text); }
 .ed-build-adv-btn.active {
   background: var(--accent-soft); border-color: var(--border-strong); color: var(--text);
 }
-.ed-build-adv { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 詳細のポップオーバー。行の中に展開するとボタン自身が押し出されて動くので、
+   ボタンの下に浮かせて出す（開閉してもレイアウトが動かない）。 */
+.ed-adv-anchor { position: relative; }
+.ed-build-adv {
+  position: absolute;
+  right: 0; top: calc(100% + 6px);
+  z-index: 30;
+  width: 236px;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px;
+  background: var(--bar-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+}
 .ed-build-adv[hidden] { display: none; }
+.ed-adv-row { display: flex; flex-direction: column; gap: 3px; font-size: 0.68rem; font-weight: 700; color: var(--muted-2); }
+.ed-adv-row .ed-sel { width: 100%; height: 28px; }
+.ed-adv-sep { height: 1px; background: var(--border-soft); margin: 2px 0; }
 
 /* 入力位置キャレット（楽譜に重ねる縦線＋上下キャップ） */
 .ed-caret {
@@ -1866,3 +1883,20 @@ body.lib-hidden .lib .pane-stub, body.insp-hidden .inspector .pane-stub {
 .tonic-chip.sharp { color: var(--muted-2); background: rgba(0, 0, 0, 0.14); }
 .tonic-chip:hover { color: var(--text); background: var(--surface-hover); }
 .tonic-chip.active { background: var(--accent); color: var(--accent-ink); }
+
+
+/* 楽譜に入力するか / 試し弾きか。モードなので状態がはっきり見えるようにする。 */
+.kbd-input-toggle { gap: 8px; }
+.kbd-input-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted-2);
+  box-shadow: none;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.kbd-input-toggle.on { border-color: var(--border-strong); }
+.kbd-input-toggle.on .kbd-input-dot {
+  background: var(--accent);
+  box-shadow: 0 0 7px rgba(63, 224, 203, 0.8);
+}
+/* 試し弾き中は鍵盤のフェルト帯の色を落として、入力が止まっていることを地の色でも示す */
+body.kbd-audition .piano::before { filter: grayscale(0.85) brightness(0.8); }

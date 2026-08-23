@@ -253,12 +253,22 @@ class Piano {
 
   // 鍵盤DOMを生成。左端＝選択キー(tonic)。白鍵/黒鍵は実際のピアノ配置に従う。
   // 白鍵にA段、黒鍵にQ段のPCキーを左から順に割り当てる。
+  // 実際に描く最後のオフセット。末尾が黒鍵だとその黒鍵が鍵盤の右端からはみ出すため、
+  // 白鍵で終わるところまで戻す（黒鍵は左隣の白鍵の右肩に乗るので、右に白鍵が無いと
+  // 置き場所が無い）。C♯・D♯・G♯・A♯ のキーで起きていた。
+  _lastOffset() {
+    let last = DISPLAY_MAX;
+    while (last > 0 && this._isBlack(last)) last--;
+    return last;
+  }
+
   _build() {
     this.keyMap = {};
+    const lastOff = this._lastOffset();
 
     // 白鍵の位置を先に決める
     const whiteOffsets = [];
-    for (let o = 0; o <= DISPLAY_MAX; o++) {
+    for (let o = 0; o <= lastOff; o++) {
       if (!this._isBlack(o)) whiteOffsets.push(o);
     }
     const whiteWidth = 100 / whiteOffsets.length;
@@ -267,7 +277,7 @@ class Piano {
 
     // 左から順にPCキーを割り当てる（白鍵=A段, 黒鍵=Q段）
     let wi = 0;
-    for (let o = 0; o <= DISPLAY_MAX; o++) {
+    for (let o = 0; o <= lastOff; o++) {
       if (this._isBlack(o)) {
         const pcKey = BLACK_ROW[wi]; // 白鍵#(wi-1)の直後 → BLACK_ROW[wi]
         if (pcKey) this.keyMap[pcKey] = o;
@@ -285,7 +295,7 @@ class Piano {
       this.rootEl.appendChild(this._makeKey(o, false, whitePos[o], whiteWidth, offToKey[o]));
     }
     // 黒鍵を描画（左隣の白鍵の右肩。左端が黒鍵のときは左端へ）
-    for (let o = 0; o <= DISPLAY_MAX; o++) {
+    for (let o = 0; o <= lastOff; o++) {
       if (!this._isBlack(o)) continue;
       let lw = o - 1;
       while (lw >= 0 && whitePos[lw] === undefined) lw--;
@@ -336,6 +346,9 @@ class Piano {
   }
 
   _updateOctaveLabel() {
+    // キーのチップ表示も一緒に合わせる。どこから調を変えても表示がずれないよう、
+    // 呼び出し側ではなく piano 側で面倒を見る。
+    if (window.appSyncTonic) window.appSyncTonic();
     const label = document.getElementById("oct-label");
     // ラベルは「オクターブ」の見出しが左に付くので、値は音域だけを短く出す
     if (label) label.textContent = `${midiToName(this.baseMidi())}〜`;

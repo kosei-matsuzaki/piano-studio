@@ -157,19 +157,32 @@
                     <select id="ed-prog" class="ed-sel"></select>
                     <button class="seg-btn ed-chord-add-btn" id="ed-prog-add" title="コード進行をまとめて置く">＋ 置く</button>
                   </div>
-                  <div class="ed-group ed-group-end">
+                  <div class="ed-group ed-group-end ed-adv-anchor">
                     <button class="seg-btn ed-build-adv-btn" id="ed-build-adv-btn" aria-expanded="false" aria-controls="ed-build-adv" title="5度の変化・転回形・オクターブ・分数コード">⋯ 詳細</button>
-                    <span class="ed-build-adv" id="ed-build-adv" hidden>
-                      <select id="ed-dia-alt" class="ed-sel" title="5度の変化（コードとして成立しない度数は元のまま）">
-                        <option value="none">変化なし</option>
-                        <option value="b5">♭5（-5）</option>
-                        <option value="s5">♯5（+5）</option>
-                      </select>
-                      <select id="ed-dia-inv" class="ed-sel" title="ダイアトニックの転回形"></select>
-                      <select id="ed-chord-oct" class="ed-sel" title="オクターブ"></select>
-                      <select id="ed-chord-inv" class="ed-sel" title="転回形"></select>
-                      <select id="ed-chord-bass" class="ed-sel" title="ベース音（分数コード）"></select>
-                    </span>
+                    <!-- 詳細は行の中に展開せず、ボタンの下にポップオーバーで出す。
+                         インラインに開くと、開いた瞬間にボタン自身が押し出されて動いてしまう。 -->
+                    <div class="ed-build-adv" id="ed-build-adv" hidden>
+                      <label class="ed-adv-row"><span>5度の変化</span>
+                        <select id="ed-dia-alt" class="ed-sel" title="コードとして成立しない度数は元のまま">
+                          <option value="none">変化なし</option>
+                          <option value="b5">♭5（-5）</option>
+                          <option value="s5">♯5（+5）</option>
+                        </select>
+                      </label>
+                      <label class="ed-adv-row"><span>転回（キーのコード）</span>
+                        <select id="ed-dia-inv" class="ed-sel"></select>
+                      </label>
+                      <div class="ed-adv-sep"></div>
+                      <label class="ed-adv-row"><span>オクターブ</span>
+                        <select id="ed-chord-oct" class="ed-sel"></select>
+                      </label>
+                      <label class="ed-adv-row"><span>転回（ほかのコード）</span>
+                        <select id="ed-chord-inv" class="ed-sel"></select>
+                      </label>
+                      <label class="ed-adv-row"><span>ベース音（分数）</span>
+                        <select id="ed-chord-bass" class="ed-sel"></select>
+                      </label>
+                    </div>
                   </div>
                 </div>
                 <!-- 楽譜。左端に各段のパート名を重ね、どの段がどの楽器か常に分かるようにする。
@@ -268,6 +281,11 @@
       </div>
       <div class="kbd-ctl kbd-ctl-end">
         <span class="piano-status" id="audio-status"></span>
+        <!-- 弾いた音を楽譜に入れるかどうか。オフなら音だけ鳴る＝試し弾き。 -->
+        <button class="ctl kbd-input-toggle icon-btn on" id="kbd-input" type="button" aria-pressed="true"
+                title="鍵盤で弾いた音を楽譜に入れるか（オフにすると音だけ鳴る試し弾きになります）">
+          <span class="kbd-input-dot" aria-hidden="true"></span><span class="kbd-input-txt">楽譜に入力</span>
+        </button>
         <button class="ctl kbd-toggle icon-btn" id="kbd-toggle" type="button" aria-pressed="false" title="鍵盤の表示 / 非表示">
           <span data-icon="keyboard" data-icon-size="16" aria-hidden="true"></span><span class="kbd-toggle-txt">鍵盤を隠す</span>
         </button>
