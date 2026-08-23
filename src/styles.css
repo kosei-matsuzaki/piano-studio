@@ -1302,7 +1302,8 @@ option { background: var(--surface-3); color: var(--text); }
 .btn.ghost.danger { border-color: var(--danger-soft); color: var(--danger); }
 .btn.ghost.danger:hover { border-color: var(--danger); background: var(--danger-soft); }
 /* 楽譜は残りの高さを全部使い、内部スクロール。上のツールバーは固定されたまま。 */
-#ed-staff { flex: 1 1 auto; min-height: 120px; margin: 6px 0 0; overflow-y: auto; scroll-behavior: smooth; }
+/* 楽譜は残りの高さを全部使い、内部スクロール。パート名の札のぶんだけ左を空ける。 */
+#ed-staff { flex: 1 1 auto; min-width: 0; min-height: 120px; margin: 0; overflow-y: auto; scroll-behavior: smooth; }
 /* ステータス：一文の羅列をやめ、ラベル付きの要素に分ける */
 #ed-status { flex: 0 0 auto; margin: 8px 0 0; }
 .ed-status { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
@@ -1728,46 +1729,101 @@ aside.hover-rail {
 .lib-parts { flex: 1 1 auto; }
 .ed-part-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
 
-/* パート1行 = 楽器1つぶんの段。行そのものが「入力先」の選択になっている。 */
-.ed-part {
-  display: flex; flex-direction: column; gap: 5px;
-  padding: 8px;
-  border: 1px solid var(--border-soft);
-  border-left: 3px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+/* ===== 楽譜の左に重ねるパート名の札 ==============================
+   どの段がどの楽器かを常に見せる。楽器や音部記号のセレクトは常設しない
+   （普段は触らないので、札をクリックしたときだけポップオーバーで出す）。 */
+.ed-staff-wrap {
+  position: relative;
+  flex: 1 1 auto; min-height: 0;
+  display: flex;
+  margin-top: 6px;
+  padding-left: 92px;                   /* 札の幅ぶんだけ楽譜を右へ寄せる */
 }
-.ed-part:hover { border-color: var(--border); }
-.ed-part.active { border-left-color: var(--accent); background: var(--accent-soft); }
-.ed-part-name {
-  width: 100%;
-  height: 26px;
-  padding: 0 7px;
-  background: transparent;
-  border: 1px solid transparent;
+.ed-part-tags {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 92px;
+  pointer-events: none;                 /* 札そのものだけがクリックを受ける */
+  overflow: hidden;                     /* 楽譜をスクロールしたとき、札が枠外へはみ出さないように */
+}
+.ed-part-tag {
+  position: absolute;
+  left: 0;
+  width: 84px;
+  display: flex; align-items: center;
+  padding: 0 8px;
+  pointer-events: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  font-size: 0.74rem; font-weight: 700;
+  text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.ed-part-tag:hover { color: var(--text); border-color: var(--border-strong); }
+.ed-part-tag.active {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* 札から開くパートの設定 */
+.ed-part-pop {
+  position: absolute;
+  left: 88px;                           /* 札の右へ出す（札自体を覆わない） */
+  z-index: 20;
+  width: 210px;
+  pointer-events: auto;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px;
+  background: var(--bar-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+}
+.ed-part-pop-row { display: flex; flex-direction: column; gap: 3px; font-size: 0.68rem; font-weight: 700; color: var(--muted-2); }
+.ed-part-pop-row input, .ed-part-pop-row select {
+  height: 28px; width: 100%;
+  padding: 0 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-xs);
   color: var(--text);
-  font-size: 0.84rem; font-weight: 700;
+  font-size: 0.8rem;
 }
-.ed-part-name:hover { border-color: var(--border); }
-.ed-part-name:focus-visible { border-color: var(--accent); background: var(--surface-2); outline: none; }
-.ed-part-selects { display: flex; gap: 4px; }
-.ed-part-selects .ed-sel { flex: 1 1 0; min-width: 0; height: 26px; padding: 0 22px 0 7px; font-size: 0.74rem; }
-.ed-part-tools { display: flex; gap: 3px; justify-content: flex-end; }
-.ed-part-btn {
-  width: 22px; height: 22px;
-  display: grid; place-items: center;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-xs);
-  background: transparent; color: var(--muted-2);
-  font-size: 0.7rem; line-height: 1; cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
-}
-.ed-part-btn:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
-.ed-part-btn:disabled { opacity: 0.3; cursor: default; }
-.ed-part-btn svg { display: block; }
+.ed-part-pop-row select { padding-right: 22px; }
+.ed-part-pop-tools { display: flex; gap: 4px; }
+.ed-part-pop-tools .seg-btn { border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 4px; }
 
-/* 入力先セレクト（ツールバー側の素早い切り替え） */
-#ed-track { max-width: 160px; }
+/* 楽譜の下：パート追加とヒント */
+.ed-staff-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.ed-part-add-btn { padding: 5px 11px; font-size: 0.78rem; }
+.ed-hint-keys { font-size: 0.72rem; color: var(--muted-2); }
+
+/* 音価パレットのドラッグと、楽譜のドロップ受け口 */
+.ed-durs-draggable { cursor: grab; }
+body.ed-dragging { cursor: copy; }
+#ed-staff.drop-target { outline: 2px dashed var(--accent); outline-offset: -3px; }
+
+/* 編集モード（選択中の音符を弾き直す）は、選択枠を強調して区別する */
+body.ed-editing .staff-note-hl.sel {
+  fill: rgba(63, 224, 203, 0.5);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+/* 畳んだパネルの縦ラベル。空の帯だけが残らないようにする。 */
+.pane-stub { display: none; }
+body.lib-hidden .lib .pane-stub, body.insp-hidden .inspector .pane-stub {
+  display: block;
+  writing-mode: vertical-rl;
+  margin: 10px auto;
+  color: var(--muted-2);
+  font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0.1em;
+  user-select: none;
+}

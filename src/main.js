@@ -193,9 +193,13 @@ window.addEventListener("keydown", async (e) => {
   const off = piano.offsetForKey(key);
   if (off === undefined) return;
   e.preventDefault();
-  await piano.ensureAudio();
   if (heldKeys.has(key)) return;
+  // 「押している」の記録は await の前に行う。初回は音源の読み込みで ensureAudio が
+  // 数百ms かかることがあり、その間に keyup が先に処理されると、あとから noteOn だけが
+  // 走って音が鳴りっぱなしになる（＝音符も入りっぱなしになる）。
   heldKeys.add(key);
+  await piano.ensureAudio();
+  if (!heldKeys.has(key)) return;      // 待っている間に離されていたら鳴らさない
   piano.noteOn(off);
 });
 

@@ -221,6 +221,7 @@ function renderStaff(noteSpecs, opts) {
   host._rowCount = 1;
   host._measureX = [];         // 小節index → { x1, x2, anchors:[{t,x}] }（カーソル位置の補間用）
   host._rowY = [];             // 段index → { top, bot }（カーソルの縦の範囲）
+  host._staveBoxes = [];       // { part, row, top, bot, topDi, clef } … 各段の縦位置（パート名の札・ドロップ判定用）
   host._cursor = null;
   host.setPlayCursor = (mi, frac) => {
     const c = host._cursor;
@@ -396,6 +397,17 @@ function renderStaff(noteSpecs, opts) {
         prevStave = st; prevBelow = L.belowPx;
       });
       const rowStaves = [stave, ...lowers.map((L) => L.stave)];
+      // パート×システムごとの縦位置を記録する。エディタはこれを使って各段の左に
+      // パート名の札を重ね、また「音価パレットからのドロップ位置 → 段と音高」を逆算する。
+      rowStaves.forEach((st, pi) => {
+        const cd = CLEF_LINES[pi === 0 ? topClef : lowers[pi - 1].def.clef] || CLEF_LINES.treble;
+        host._staveBoxes.push({
+          part: pi, row: ri,
+          top: st.getYForLine(0), bot: st.getYForLine(4),
+          topDi: cd.topDi,                                 // 上線の全音階インデックス（y→音高の逆算に使う）
+          clef: pi === 0 ? topClef : lowers[pi - 1].def.clef,
+        });
+      });
       const lastStave = rowStaves[rowStaves.length - 1];
       if (hasBass) {
         // 各段の音符開始位置を揃える（ト音記号とヘ音記号で幅が違うため）。

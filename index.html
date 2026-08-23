@@ -79,14 +79,14 @@
   <div class="workspace">
     <aside class="lib" id="lib">
       <div class="pane-head">
-        <span class="pane-title">曲とパート</span>
+        <span class="pane-title">楽譜</span>
         <button class="pane-collapse" id="lib-toggle" type="button" title="ライブラリを閉じる" aria-label="ライブラリを閉じる">‹</button>
       </div>
       <div class="lib-body">
         <!-- 曲の一覧 -->
         <section class="lib-sec">
           <div class="lib-sec-head">
-            <span class="lib-sec-title">楽譜</span>
+            <span class="lib-sec-title">ライブラリ</span>
             <div class="ed-rail-actions">
               <button class="btn ghost ed-new-btn icon-btn" id="ed-new"><span data-icon="plus" data-icon-size="14"></span>新規</button>
               <button class="btn ghost ed-io-btn" id="ed-import" title="JSONファイルから楽譜を読み込み"><span data-icon="upload" data-icon-size="15"></span></button>
@@ -100,16 +100,8 @@
           </div>
         </section>
 
-        <!-- この曲のパート。楽器ごとに1段で、好きな数だけ足せる。
-             今と同じ構成にしたければ「ピアノ」を2つ足して、片方にメロディ、片方に伴奏を入れる。 -->
-        <section class="lib-sec lib-parts">
-          <div class="lib-sec-head">
-            <span class="lib-sec-title">パート</span>
-            <button class="btn ghost ed-new-btn icon-btn" id="ed-part-add" title="パート（楽器の段）を追加"><span data-icon="plus" data-icon-size="14"></span>追加</button>
-          </div>
-          <div class="ed-part-list" id="ed-part-list"></div>
-        </section>
       </div>
+      <span class="pane-stub">楽譜ライブラリ</span>
     </aside>
 
     <main class="score-area">
@@ -118,23 +110,12 @@
                      鍵盤モードのセレクトは廃止（常にキャレット位置へ挿入。Shift＋鍵盤で和音に重ねる）。 -->
                 <div class="ed-toolbar ed-edit-row">
                   <div class="ed-group">
-                    <span class="ed-label">入力先</span>
-                    <select id="ed-track" class="ed-sel" title="音符やコードを入れるパート（Tab で切り替え）"></select>
-                  </div>
-                  <div class="ed-group">
                     <span class="ed-label">音価</span>
                     <div class="seg" id="ed-durs"></div>
                   </div>
                   <div class="ed-group">
                     <span class="ed-label">連符</span>
                     <div class="seg" id="ed-tuplet"></div>
-                  </div>
-                  <div class="ed-group">
-                    <span class="ed-label">置く</span>
-                    <div class="seg">
-                      <button class="seg-btn" id="ed-add-note" title="この音価の音符をキャレット位置に置く（高さは直前の音）">音符</button>
-                      <button class="seg-btn" id="ed-add-rest" title="この音価の休符をキャレット位置に置く (R)">休符</button>
-                    </div>
                   </div>
                   <div class="ed-group ed-group-end">
                     <div class="seg">
@@ -181,7 +162,16 @@
                     </span>
                   </div>
                 </div>
-                <div class="visual-wrap" id="ed-staff"></div>
+                <!-- 楽譜。左端に各段のパート名を重ね、どの段がどの楽器か常に分かるようにする。
+                     楽器や音部記号のセレクトは常設せず、札をクリックしたときだけ出す。 -->
+                <div class="ed-staff-wrap">
+                  <div class="visual-wrap" id="ed-staff"></div>
+                  <div class="ed-part-tags" id="ed-part-tags"></div>
+                </div>
+                <div class="ed-staff-foot">
+                  <button class="btn ghost icon-btn ed-part-add-btn" id="ed-part-add" type="button" title="パート（楽器の段）を追加"><span data-icon="plus" data-icon-size="14"></span>パートを追加</button>
+                  <span class="ed-hint-keys">音価をドラッグして楽譜に置けます ／ 音符をクリックで編集</span>
+                </div>
                 <p class="hint ed-status" id="ed-status"></p>
               </div>
     </main>
@@ -246,6 +236,7 @@
 
         <p class="insp-empty" id="insp-empty">音符を選ぶか、下の鍵盤を弾いてください。</p>
       </div>
+      <span class="pane-stub">選択中の音符</span>
     </aside>
   </div>
 
