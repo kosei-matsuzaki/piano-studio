@@ -34,15 +34,58 @@ const SALAMANDER = {
   baseUrl: "https://tonejs.github.io/audio/salamander/",
 };
 
+// ---- GM サウンドフォント（FluidR3_GM / CC-BY 3.0）----
+// 弦・管・撥弦は合成音では実物と離れるので、実録のサンプルを当てる。
+// 音名 → base64 mp3 の対応表が入った .js を読み、そのまま Tone.Sampler へ渡す
+// （data URI も URL なので、ライブラリを足さずに済む）。
+// 1 音色 1.6〜2.9MB あるので、選ばれた音色だけを読む。
+// 取れなかったとき（オフライン・配信元が落ちている）は、各楽器の make() の合成音で鳴らす。
+const GM_BASE = "https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/";
+const _gmMaps = new Map();        // gm 名 → 対応表（読めなかったら null）
+const _gmPending = new Map();     // gm 名 → 読み込み中の Promise
+
+function gmMap(gm) {
+  if (_gmMaps.has(gm)) return Promise.resolve(_gmMaps.get(gm));
+  if (_gmPending.has(gm)) return _gmPending.get(gm);
+  const p = fetch(GM_BASE + gm + "-mp3.js")
+    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .then((text) => {
+      const from = text.indexOf("{", text.indexOf("MIDI.Soundfont." + gm));
+      // 対応表の末尾に , が残る書き方なので、落としてからでないと JSON として読めない
+      const body = text.slice(from, text.lastIndexOf("}") + 1).replace(/,\s*}$/, "}");
+      return JSON.parse(body);
+    })
+    .catch(() => null)
+    .then((map) => { _gmMaps.set(gm, map); _gmPending.delete(gm); return map; });
+  _gmPending.set(gm, p);
+  return p;
+}
+
+// 対応表が読めていれば Tone.Sampler を、まだ／読めなければ合成音を作る。
+// 対応表は 88 音ぜんぶ入っているが、全部を取り込むと復号だけで待たされる。
+// 3 半音ごとに間引き、あいだは Tone のピッチシフトに任せる
+// （上の Salamander ピアノと同じ密度。1オクターブに 4 音）。
+function makeVoiceNode(def) {
+  const map = def.gm ? _gmMaps.get(def.gm) : null;
+  if (!map) return def.make();
+  const sampler = new Tone.Sampler({ release: 1 });
+  Object.keys(map).forEach((note) => {
+    if (Tone.Frequency(note).toMidi() % 3 === 0) sampler.add(note, map[note]);
+  });
+  sampler._sampled = true;
+  return sampler;
+}
+
 // 選べる楽器。make() は Tone の発音ノードを生成する。
-// sampled:true のものは音源ファイルのロード待ちが必要。
+// sampled:true と gm 付きのものは音源ファイルのロード待ちが必要。
+// gm はサンプルを当てる音色の名前で、make() はその音源が無いときのフォールバック。
 const INSTRUMENTS = {
   piano: {
     label: "グランドピアノ", sampled: true, volume: -6,
     make: () => new Tone.Sampler(SALAMANDER),
   },
   epiano: {
-    label: "エレクトリックピアノ", volume: -10,
+    label: "エレクトリックピアノ", gm: "electric_piano_1", volume: -10,
     make: () => new Tone.PolySynth(Tone.FMSynth, {
       harmonicity: 3, modulationIndex: 10,
       envelope: { attack: 0.01, decay: 0.6, sustain: 0.2, release: 1.2 },
@@ -51,14 +94,14 @@ const INSTRUMENTS = {
     }),
   },
   organ: {
-    label: "オルガン", volume: -16,
+    label: "オルガン", gm: "drawbar_organ", volume: -16,
     make: () => new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: "fatsquare", count: 3, spread: 20 },
       envelope: { attack: 0.02, decay: 0.1, sustain: 0.9, release: 0.3 },
     }),
   },
   strings: {
-    label: "ストリングス", volume: -12,
+    label: "ストリングス", gm: "string_ensemble_1", volume: -12,
     make: () => new Tone.PolySynth(Tone.AMSynth, {
       harmonicity: 2,
       oscillator: { type: "sawtooth" },
@@ -73,14 +116,14 @@ const INSTRUMENTS = {
     }),
   },
   marimba: {
-    label: "マリンバ", volume: -6,
+    label: "マリンバ", gm: "marimba", volume: -6,
     make: () => new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: "sine" },
       envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.4 },
     }),
   },
   bell: {
-    label: "ベル", volume: -12,
+    label: "ベル", gm: "tubular_bells", volume: -12,
     make: () => new Tone.PolySynth(Tone.FMSynth, {
       harmonicity: 5, modulationIndex: 12,
       envelope: { attack: 0.001, decay: 1.2, sustain: 0, release: 1.2 },
@@ -90,10 +133,10 @@ const INSTRUMENTS = {
 
   // ---- 各パートに割り当てる楽器 ----
   // clef  … 楽譜の音部記号の既定値。range … その楽器の実用音域（MIDI）。
-  // サンプル音源はピアノだけなので、他は合成音で音色の性格を作り分ける
+  // make() はサンプル音源が取れないときのフォールバック。音色の性格だけ合成音で作り分ける
   // （擦弦＝立ち上がりが遅くサステインが長い／撥弦＝立ち上がりが速く減衰する、など）。
   violin: {
-    label: "バイオリン", volume: -14, clef: "treble", range: [55, 100],
+    label: "バイオリン", gm: "violin", volume: -14, clef: "treble", range: [55, 100],
     make: () => new Tone.PolySynth(Tone.AMSynth, {
       harmonicity: 2.5,
       oscillator: { type: "sawtooth" },
@@ -103,7 +146,7 @@ const INSTRUMENTS = {
     }),
   },
   viola: {
-    label: "ヴィオラ", volume: -13, clef: "alto", range: [48, 91],
+    label: "ヴィオラ", gm: "viola", volume: -13, clef: "alto", range: [48, 91],
     make: () => new Tone.PolySynth(Tone.AMSynth, {
       harmonicity: 1.8,
       oscillator: { type: "sawtooth" },
@@ -113,7 +156,7 @@ const INSTRUMENTS = {
     }),
   },
   cello: {
-    label: "チェロ", volume: -11, clef: "bass", range: [36, 81],
+    label: "チェロ", gm: "cello", volume: -11, clef: "bass", range: [36, 81],
     make: () => new Tone.PolySynth(Tone.AMSynth, {
       harmonicity: 1.2,
       oscillator: { type: "sawtooth" },
@@ -123,7 +166,7 @@ const INSTRUMENTS = {
     }),
   },
   contrabass: {
-    label: "コントラバス", volume: -10, clef: "bass", range: [28, 67],
+    label: "コントラバス", gm: "contrabass", volume: -10, clef: "bass", range: [28, 67],
     make: () => new Tone.PolySynth(Tone.AMSynth, {
       harmonicity: 0.5,
       oscillator: { type: "sawtooth" },
@@ -133,7 +176,7 @@ const INSTRUMENTS = {
     }),
   },
   bassguitar: {
-    label: "ベース（エレキ）", volume: -9, clef: "bass", range: [28, 67],
+    label: "ベース（エレキ）", gm: "electric_bass_finger", volume: -9, clef: "bass", range: [28, 67],
     make: () => new Tone.PolySynth(Tone.MonoSynth, {
       oscillator: { type: "fmsquare", modulationType: "triangle", modulationIndex: 2 },
       envelope: { attack: 0.008, decay: 0.3, sustain: 0.4, release: 0.5 },
@@ -142,7 +185,7 @@ const INSTRUMENTS = {
     }),
   },
   glockenspiel: {
-    label: "鉄琴（グロッケン）", volume: -16, clef: "treble", range: [79, 108],
+    label: "鉄琴（グロッケン）", gm: "glockenspiel", volume: -16, clef: "treble", range: [79, 108],
     make: () => new Tone.PolySynth(Tone.FMSynth, {
       harmonicity: 8, modulationIndex: 18,
       oscillator: { type: "sine" },
@@ -151,28 +194,28 @@ const INSTRUMENTS = {
     }),
   },
   harp: {
-    label: "ハープ", volume: -10, clef: "treble", range: [24, 103],
+    label: "ハープ", gm: "orchestral_harp", volume: -10, clef: "treble", range: [24, 103],
     make: () => new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: "triangle8" },
       envelope: { attack: 0.004, decay: 1.4, sustain: 0.02, release: 1.4 },
     }),
   },
   flute: {
-    label: "フルート", volume: -14, clef: "treble", range: [60, 96],
+    label: "フルート", gm: "flute", volume: -14, clef: "treble", range: [60, 96],
     make: () => new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: "sine4" },
       envelope: { attack: 0.08, decay: 0.15, sustain: 0.9, release: 0.35 },
     }),
   },
   guitar: {
-    label: "ギター", volume: -10, clef: "treble", range: [40, 88],
+    label: "ギター", gm: "acoustic_guitar_nylon", volume: -10, clef: "treble", range: [40, 88],
     make: () => new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: "fmtriangle", modulationType: "square", modulationIndex: 1.5 },
       envelope: { attack: 0.005, decay: 0.9, sustain: 0.06, release: 0.9 },
     }),
   },
   choir: {
-    label: "コーラス", volume: -13, clef: "treble", range: [48, 84],
+    label: "コーラス", gm: "choir_aahs", volume: -13, clef: "treble", range: [48, 84],
     make: () => new Tone.PolySynth(Tone.AMSynth, {
       harmonicity: 1,
       oscillator: { type: "sine2" },
@@ -416,12 +459,14 @@ class Piano {
     }
     this.ready = false;
     this._setStatus(`${def.label} を読み込み中…`);
-    const node = def.make().toDestination();
+    if (def.gm) await gmMap(def.gm);      // 取れなければ null が返り、合成音のまま進む
+    const node = makeVoiceNode(def).toDestination();
     if (node.volume) node.volume.value = def.volume ?? -8;
     this.node = node;
-    if (def.sampled) await Tone.loaded(); // 全バッファのロードを待つ
+    if (def.sampled || node._sampled) await Tone.loaded(); // 全バッファのロードを待つ
     this.ready = true;
-    this._setStatus(def.label);
+    // 音源が取れず合成音で鳴らしているときは、そう見せる（音が違う理由が分からないため）
+    this._setStatus(def.label + (def.gm && !_gmMaps.get(def.gm) ? "（合成音）" : ""));
   }
 
   // 楽器を切り替え（必要ならAudioContextも開始）
@@ -480,15 +525,19 @@ class Piano {
     // ピアノはサンプル音源で重いので、鍵盤用のノードをそのまま共用する
     if (instKey === this.instrument && this.node) return this.node;
     this._voices = this._voices || new Map();
-    if (this._voices.has(instKey)) return this._voices.get(instKey);
+    const cached = this._voices.get(instKey);
+    // 合成音で作ってあっても、そのあと音源が読めていれば作り直す。
+    // 試聴は prepareVoices を通らないので、ここで拾わないと合成音のまま固まる。
+    if (cached && !(def.gm && !cached._sampled && _gmMaps.get(def.gm))) return cached;
+    if (cached) { try { cached.dispose(); } catch (e) {} }
     if (!this.started) return null;                    // AudioContext 開始前は作らない
     let node = null;
     try {
-      node = def.make().toDestination();
+      node = makeVoiceNode(def).toDestination();
       if (node.volume) node.volume.value = def.volume == null ? -8 : def.volume;
       // サンプル音源はバッファの読み込みが終わるまで鳴らせない（鳴らすとエラーになる）。
       // 読み込み中の印を付けておき、終わったら外す。
-      if (def.sampled) {
+      if (def.sampled || node._sampled) {
         node._loading = true;
         Tone.loaded().then(() => { node._loading = false; }).catch(() => { node._loading = false; });
       }
@@ -499,8 +548,19 @@ class Piano {
 
   // 再生前に、使う楽器の音源をまとめて用意する（サンプルの読み込みを先に始めさせる）。
   // 返り値は「サンプルの読み込みを待つ Promise」。
-  prepareVoices(instKeys) {
+  async prepareVoices(instKeys) {
     const keys = [...new Set(instKeys || [])];
+    // サンプルを当てる楽器は、対応表を先にそろえる。
+    // ノードを作ってしまうと合成音で固まり、使い回されるあいだ合成音のままになる。
+    await Promise.all(keys.map((k) => {
+      const def = INSTRUMENTS[k];
+      return def && def.gm ? gmMap(def.gm) : null;
+    }));
+    // 鍵盤側のノードも、合成音で作ってあれば読めた音源で作り直す
+    const cur = INSTRUMENTS[this.instrument];
+    if (cur && cur.gm && this.node && !this.node._sampled && _gmMaps.get(cur.gm)) {
+      await this.loadInstrument(this.instrument);
+    }
     let needWait = false;
     keys.forEach((k) => {
       const before = this._voices && this._voices.has(k);
