@@ -114,7 +114,7 @@
                   </div>
                   <label class="selbox sm" title="音を入れるパート"><span class="selcap">入力先</span><span class="selv"><select id="ed-part-sel"></select></span></label>
                   <p class="ed-status" id="ed-status"></p>
-                  <span class="ed-hint-keys">音価をドラッグして楽譜に置けます ／ 音符をクリックで編集</span>
+                  <span class="ed-hint-keys">空きを押して音を置く ／ つかんで動かす ／ 右端で長さ ／ Shift＋ドラッグで範囲</span>
                   <!-- 再生・停止・メトロノームは楽譜のすぐ上。文字を外して丸いアイコンだけにし、
                        文言は aria-label と title が持つ。 -->
                   <div class="transport">
@@ -131,55 +131,6 @@
 
   </div>
 
-  <!-- 選択中の音符。常設の枠を持たず、音符を選んだときだけ、その音符に付いて出る。
-       中身は #ed-selbar のまま（editor.js が hidden を切り替える）。位置は selectmenu と同じ考えで
-       body 直下の fixed に置く（楽譜は横スクロールするので、中に入れると切れる）。 -->
-  <div class="notepop" id="ed-selbar" hidden>
-    <div class="notepop-row ed-sel-hero" id="ed-sel-hero">
-      <span class="ed-label" id="ed-sel-what">選択中</span>
-      <div class="ed-hero-name">—</div>
-      <div class="ed-hero-notes"></div>
-      <div class="ed-hero-degrees" aria-hidden="true"></div>
-    </div>
-    <div class="ed-sel-ops">
-      <div class="ed-sel-note" id="ed-sel-note">
-        <div class="notepop-row">
-          <span class="ed-label">構成音</span>
-          <div class="ed-tone-chips" id="ed-tone-chips"></div>
-        </div>
-        <div class="notepop-row">
-          <span class="ed-label">音高</span>
-          <div class="seg">
-            <button class="seg-btn" id="ed-down" title="半音下げる (↓)">♭</button>
-            <button class="seg-btn" id="ed-up" title="半音上げる (↑)">♯</button>
-            <button class="seg-btn" id="ed-octdown" title="1オクターブ下げる (Shift+↓)">−8va</button>
-            <button class="seg-btn" id="ed-octup" title="1オクターブ上げる (Shift+↑)">＋8va</button>
-          </div>
-          <span class="ed-label">転回</span>
-          <span class="selbox sm"><span class="selv"><select id="ed-sel-inv" title="選択和音の転回形（オンコード）"></select></span></span>
-        </div>
-      </div>
-      <!-- 複数を選んでいるとき。1 つのときの操作（音高・転回・記号）は範囲に効かないので出さない -->
-      <div class="notepop-row ed-sel-range" id="ed-sel-range" hidden>
-        <span class="ed-label">範囲</span>
-        <span class="ed-range-hint">ドラッグ、または Shift＋クリックで伸ばせます</span>
-        <div class="ed-sel-acts">
-          <button class="seg-btn" id="ed-copy" title="選んだ範囲をコピー (Ctrl+C)">コピー</button>
-          <button class="seg-btn" id="ed-cut" title="選んだ範囲を切り取り (Ctrl+X)">切り取り</button>
-          <button class="seg-btn ed-del-btn icon-btn" id="ed-range-del" title="選んだ範囲を削除 (Backspace)"><span data-icon="trash" data-icon-size="15"></span>削除</button>
-        </div>
-      </div>
-      <div class="notepop-row ed-sel-tail" id="ed-sel-tail">
-        <span class="ed-label">記号</span>
-        <div class="seg" id="ed-artic"></div>
-        <div class="ed-sel-acts">
-          <button class="seg-btn ed-tie-btn" id="ed-tie" title="次の同じ高さの音符とタイでつなぐ（持続音にする）">タイ</button>
-          <button class="seg-btn" id="ed-rest-toggle" title="音符と休符を切り替える (C)">休符にする</button>
-          <button class="seg-btn ed-del-btn icon-btn" id="ed-del" title="この音符を削除 (Backspace)"><span data-icon="trash" data-icon-size="15"></span>削除</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- ===== 下部ドック：演奏コントロール＋鍵盤 ===== -->
   <div class="piano-wrap">
@@ -310,7 +261,6 @@
   <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
   <script src="src/icons.js"></script>
   <script src="src/selectmenu.js"></script>
-  <script src="src/notepop.js"></script>
   <script src="src/music.js"></script>
   <script src="src/roll.js"></script>
   <script src="src/piano.js"></script>

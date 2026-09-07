@@ -580,16 +580,6 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   overflow: hidden;
 }
 
-/* 記譜に書き切れないロールのパートは、楽譜側から編集できない。
-   触れることが分かってしまうと直ったように見えるので、操作を止めて薄くする。 */
-.notepop.readonly .ed-sel-ops { opacity: 0.4; pointer-events: none; }
-.notepop.readonly .ed-sel-hero::after {
-  content: "この段はロールでのみ編集できます";
-  margin-left: auto;
-  color: var(--muted-2);
-  font-size: var(--fs-xs); font-weight: 700;
-}
-
 /* ===== ピアノロール（編集の入口）=====
    縦＝音高（1 半音 1 行）、横＝時間（拍）。楽譜はここから組み立てた見るだけの表示なので、
    置く・動かす・伸ばすはすべてこちらで行う。 */
@@ -645,6 +635,13 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 /* 選んである音は主役色で塗る（鍵盤の押鍵と同じ「面の塗り」の読み方） */
 .roll-note.sel { background: var(--accent); border-color: var(--accent); }
 .roll-note.other { background: var(--surface-2); border-color: var(--border); opacity: 0.5; pointer-events: none; }
+/* 入力位置。鍵盤・コード・進行はここへ置かれて、長さぶん右へ進む */
+.roll-caret {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
 /* 範囲で選ぶときの枠（Shift＋空きのドラッグ）。そのままのドラッグは「置く」なので分けている */
 .roll-band {
   position: absolute;
@@ -657,6 +654,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .roll-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
 .roll-head[hidden] { display: none; }
 .ed-view-seg { flex: none; }
+#ed-part-sel { min-width: 96px; }
 
 /* ===== 浮かせるパネル（選択中の音符 / いま鳴っている和音）=====
    常設の枠を持たない。出す理由があるときだけ出て、説明している相手の隣に付く。
@@ -672,24 +670,8 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  opacity: 0;
-  transform: translateY(4px);
   transition: opacity var(--dur-base), transform var(--dur-base);
 }
-.notepop.in { opacity: 1; transform: none; }
-/* しっぽ。どの音符のものかを形で示す（--tail は notepop.js が入れる） */
-.notepop::after {
-  content: "";
-  position: absolute;
-  top: -7px; left: var(--tail, 24px);
-  width: 12px; height: 12px;
-  margin-left: -6px;
-  background: var(--surface-3);
-  border-left: 1px solid var(--border);
-  border-top: 1px solid var(--border);
-  transform: rotate(45deg);
-}
-.notepop.above::after { top: auto; bottom: -7px; transform: rotate(225deg); }
 .notepop-row { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-h-sm); flex-wrap: wrap; }
 .notepop-row + .notepop-row { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
 .notepop-row > .ed-label { flex: none; }
@@ -707,7 +689,6 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .notepop.docked .np-label, .notepop.docked .np-chord, .notepop.docked .np-notes { white-space: nowrap; }
 /* 位置を計算しないので .in を待たない（出入りは hidden の切り替えだけ） */
 .notepop.docked { opacity: 1; transform: translate(-50%, 0); animation: notepopIn var(--dur-base) ease; padding: 8px 14px; }
-.notepop.docked::after { display: none; }
 body.note-selected .notepop.docked { display: none; }
 /* [hidden] は display を書く規則より後ろに置く。詳細度が同じ（クラス＋属性）なので、
    前に置くと .notepop.docked の display:flex に負けて、弾いていない間も帯が出たままになる。 */
@@ -1538,7 +1519,6 @@ body[data-mode="editor"] .stage {
    ライトでは --accent(#0d9488) が薄い面に対して 3.1:1 しか出ず下限 4.5:1 を割る。 */
 .seg-btn.active,
 .ctl.on,
-.ed-tie-btn.active,
 .metro-toggle.on,
 .kbd-input-toggle.on {
   background: var(--surface-inset);
@@ -1548,7 +1528,6 @@ body[data-mode="editor"] .stage {
 }
 .seg-btn.active:hover,
 .ctl.on:hover,
-.ed-tie-btn.active:hover,
 .metro-toggle.on:hover,
 .kbd-input-toggle.on:hover { background: var(--surface-inset); color: var(--accent-deep); }
 .seg-btn:disabled { opacity: 0.35; cursor: default; }
@@ -1606,8 +1585,6 @@ body[data-mode="editor"] .stage {
 /* 「詳細」（5度の変化・転回形・オクターブ・分数）の開閉 */
 /* トラックの中ではなく単独で置く seg-btn。枠と面はここで 1 回だけ決める */
 /* トラックの中ではなく単独で置く seg-btn。枠と面はここで 1 回だけ決める */
-.ed-del-btn, .ed-tie-btn {
-  border: 1px solid var(--border);
   background: var(--surface-1);
 }
 /* 「コードを置く」「進行を置く」「詳細」は .btn の体系に載せたので、
@@ -1634,39 +1611,9 @@ body[data-mode="editor"] .stage {
 .ed-caret::after { bottom: 0; }
 @keyframes edCaretBlink { 0%, 62% { opacity: 1; } 62.01%, 100% { opacity: 0.32; } }
 
-/* 選択中の音符を編集するパネル（#ed-selbar）。
-   1 行目に「何を編集しているか」を主役サイズで出し、下に操作を並べる。
    箱の作りは .notepop が持つ。ここは中身の並びだけ。 */
-.ed-sel-hero { gap: 12px; }
-.ed-hero-name {
-  /* --fs-display は「いま鳴っている和音」(.np-chord) だけのもの。選択中の名前は 1 段下げる。
-     折り返しが要るのは、分数コード（m7b5 に転回のベース音が付く形）が
-     ポップアップの幅を超えるため。切ると和音名の後半が読めない */
-  font-size: var(--fs-xl); font-weight: 800; line-height: 1.15;
-  word-break: break-word;
-  color: var(--accent);
-  font-feature-settings: var(--num);
-}
-.ed-hero-name.muted { font-size: var(--fs-lg); font-weight: 600; color: var(--muted-2); }
-.ed-hero-notes { font-size: var(--fs-sm); color: var(--muted); font-feature-settings: var(--num); }
-.ed-hero-degrees { display: flex; gap: 4px; margin-left: auto; min-height: 20px; }
-.ed-hero-degrees .np-deg { width: 20px; height: 20px; font-size: var(--fs-micro); }
-.ed-sel-ops { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 /* 記号は 11 個あるので、削除などの操作は右端へ寄せて群を分ける */
-.ed-sel-acts { display: flex; gap: 4px; margin-left: auto; }
-.ed-sel-range[hidden], .ed-sel-tail[hidden] { display: none; }
-.ed-range-hint { font-size: var(--fs-xs); color: var(--muted-2); }
-.ed-sel-note { display: block; }
-.ed-sel-note[hidden] { display: none; }
-.ed-tone-add .selbox { border-style: dashed; }
-.ed-tone-add .selbox select { color: var(--accent-deep); font-weight: 700; }
-.ed-del-btn:hover { color: var(--danger); background: var(--danger-soft); }
 /* タイ切り替えボタン */
-.ed-tie-btn { font-size: var(--fs-md); }
-.ed-tie-btn:disabled { opacity: 0.4; cursor: default; }
-.ed-tie-btn:disabled:hover { color: var(--muted); background: transparent; }
-.ed-tone-chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.ed-tone-chip {
   display: inline-flex; align-items: center; gap: 5px;
   border: 1px solid var(--border);
   background: var(--surface-inset);
@@ -1676,17 +1623,10 @@ body[data-mode="editor"] .stage {
   font-size: var(--fs-sm); font-weight: 700;
 }
 /* 次へタイを張れる音。張ってあるものは共通の「オンである」＝下端 2px の線で示す */
-.ed-tone-chip.tiable > span:first-child { cursor: pointer; }
-.ed-tone-chip.tiable:hover { border-color: var(--border-strong); }
-.ed-tone-chip.tied { color: var(--accent-deep); box-shadow: inset 0 -2px 0 var(--accent); }
-.ed-tone-x {
   border: none; background: transparent; color: var(--muted);
   font-size: var(--fs-md); line-height: 1; cursor: pointer; padding: 0 2px;
   border-radius: var(--radius-xs); transition: color var(--dur-base), background var(--dur-base);
 }
-.ed-tone-x:hover { color: var(--danger); background: var(--danger-soft); }
-.ed-tone-x:disabled { opacity: 0.3; cursor: default; }
-.ed-tone-x:disabled:hover { color: var(--muted); background: transparent; }
 .btn.ghost.danger { border-color: var(--danger-soft); color: var(--danger); }
 .btn.ghost.danger:hover { border-color: var(--danger); background: var(--danger-soft); }
 /* 楽譜は残りの高さを全部使い、内部スクロール。上のツールバーは固定されたまま。 */
