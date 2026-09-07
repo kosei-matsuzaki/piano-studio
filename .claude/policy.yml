@@ -183,7 +183,7 @@ code:
   # 下位から上位への参照は実測 0 件 (music / piano / visuals / neural)。
   layers:
     - name: base
-      path: ["src/icons.js", "src/music.js"]
+      path: ["src/icons.js", "src/music.js", "src/roll.js"]
       role: 音名・コード理論・アイコン。DOM も他の層も知らない
       allow: []
     - name: ui
@@ -203,7 +203,7 @@ code:
       role: 音楽 Tips の実データ。docs/curriculum.md の写し。ロジックを持たない
       allow: []
     - name: features
-      path: ["src/modes.js", "src/compose.js", "src/editor.js", "src/playback.js"]
+      path: ["src/modes.js", "src/compose.js", "src/editor.js", "src/playback.js", "src/rolledit.js"]
       role: 機能ひとまとまり。楽譜エディタ・AI 生成・和音表示と Tips
       # isolate を付けない。compose.js → editor.js の ScoreLibrary 参照は
       # 「生成した曲を楽譜として開く」筋の通った依存で、切ると機能が成立しない
@@ -228,10 +228,12 @@ code:
       "src/curriculum.js": 1200
       # class EditorMode が約 1900 行。楽譜の状態機械 1 つで割る切れ目が無く、
       # ライブラリ・再生・譜面変換を出しても約 2040 行残るので 1100 には構造上届かない。
-      # いま 2460 行。実測のすぐ上に置いて「これ以上増やさない」ラチェットにする
+      # いま 2679 行。編集をロールへ移す途中で、楽譜側の編集がまだ残っているぶん膨らんでいる。
+      # 楽譜を見るだけにする工程で落とす（そのとき 2500 へ戻す）。
+      # 実測のすぐ上に置いて「これ以上増やさない」ラチェットにする
       # （2300 のような届かない値にすると恒久的に赤で、赤信号を無視する癖がつく）。
       # 判断の経緯は .claude/judgments.yml の file_lines:src/editor.js
-      "src/editor.js": 2500
+      "src/editor.js": 2700
     function_lines: 40
     nesting: 4
     params: 4

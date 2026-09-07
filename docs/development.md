@@ -29,6 +29,7 @@ python -m http.server 8000
 | `src/selectmenu.js` | セレクトを開いたときの一覧（ネイティブの `<select>` は残し、一覧だけ差し替える） |
 | `src/notepop.js` | 「選択中の音符」を、選んだ音符に付けて浮かせる（位置決めだけ） |
 | `src/music.js` | 音名・コード理論・コード判定・コード進行データ |
+| `src/roll.js` | ピアノロール（絶対時刻）と記譜のあいだの変換。和音のまとめ・声部の振り分け・休符埋め |
 | `src/piano.js` | 鍵盤の描画・キーマッピング・楽器（音色）と発音（Tone.js）。サンプル音源は GM サウンドフォント（FluidR3_GM / CC-BY 3.0）を選んだ音色だけ読む |
 | `src/modes.js` | 「いま鳴っている和音」の表示と、音楽Tipsのスライド進行 |
 | `src/visuals.js` | 五線譜（VexFlow）・リズムグリッドなどの描画 |
@@ -38,5 +39,6 @@ python -m http.server 8000
 | `src/model.js` | 学習済みの重み（`tools/` で学習して生成） |
 | `src/editor.js` | 楽譜エディタ本体（パート・音符編集・localStorage保存） |
 | `src/playback.js` | 曲データの再生（楽譜ハイライト・鍵盤ヒント・メトロノーム・再生カーソル） |
+| `src/rolledit.js` | ピアノロールの編集画面（置く・動かす・伸ばす・消す） |
 | `tools/` | AI作曲モデルのデータ前処理・学習スクリプト（Python / PyTorch） |
 | `docs/` | 見た目の規定（design.md）・カリキュラム正本・データパイプライン・作品紹介資料。過去の記録は archive/ |
