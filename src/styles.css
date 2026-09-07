@@ -580,6 +580,84 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   overflow: hidden;
 }
 
+/* 記譜に書き切れないロールのパートは、楽譜側から編集できない。
+   触れることが分かってしまうと直ったように見えるので、操作を止めて薄くする。 */
+.notepop.readonly .ed-sel-ops { opacity: 0.4; pointer-events: none; }
+.notepop.readonly .ed-sel-hero::after {
+  content: "この段はロールでのみ編集できます";
+  margin-left: auto;
+  color: var(--muted-2);
+  font-size: var(--fs-xs); font-weight: 700;
+}
+
+/* ===== ピアノロール（編集の入口）=====
+   縦＝音高（1 半音 1 行）、横＝時間（拍）。楽譜はここから組み立てた見るだけの表示なので、
+   置く・動かす・伸ばすはすべてこちらで行う。 */
+.roll-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+.roll-wrap[hidden] { display: none; }
+/* --roll-row / --roll-key-w は rolledit.js の ROLL_ROW と目盛り幅に合わせる（同じ事実） */
+.roll { display: flex; width: max-content; min-width: 100%; --roll-row: 13px; --roll-key-w: 46px; }
+/* 左の鍵盤。音高の目盛りで、横に流れても残る */
+.roll-keys {
+  position: sticky; left: 0; z-index: 2;
+  flex: none; width: var(--roll-key-w);
+  background: var(--bar-2);
+  border-right: 1px solid var(--border);
+}
+.roll-key {
+  height: var(--roll-row);
+  display: flex; align-items: center; justify-content: flex-end;
+  padding-right: 5px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--muted-2);
+  font-size: var(--fs-micro); font-weight: 700;
+  font-feature-settings: var(--num);
+}
+.roll-key.black { background: var(--surface-inset); color: var(--muted-2); }
+.roll-grid {
+  position: relative;
+  width: var(--roll-w); min-width: calc(100% - var(--roll-key-w)); height: var(--roll-h);
+  flex: none;
+  background: var(--surface-2);
+}
+/* 黒鍵の段に地色を敷く。鍵盤と同じ並びが横にも続くので、音高を数えずに読める */
+.roll-row { position: absolute; left: 0; right: 0; height: var(--roll-row); background: var(--surface-inset); }
+.roll-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-soft); }
+.roll-line.bar { background: var(--border-strong); width: 2px; }
+/* 音。いま編集しているパートだけ主役の色にし、ほかのパートは後ろへ引く */
+.roll-note {
+  position: absolute;
+  height: 12px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-deep);
+  border: 1px solid var(--accent-deep);
+  cursor: grab;
+  box-shadow: var(--lit);
+}
+.roll-note:hover { border-color: var(--accent); }
+/* 選んである音は主役色で塗る（鍵盤の押鍵と同じ「面の塗り」の読み方） */
+.roll-note.sel { background: var(--accent); border-color: var(--accent); }
+.roll-note.other { background: var(--surface-2); border-color: var(--border); opacity: 0.5; pointer-events: none; }
+/* 範囲で選ぶときの枠（Shift＋空きのドラッグ）。そのままのドラッグは「置く」なので分けている */
+.roll-band {
+  position: absolute;
+  border: 1px solid var(--accent-deep);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+.roll-band[hidden] { display: none; }
+/* 再生ヘッド。楽譜側のプレイヘッドと同じ色で、同じものだと分かるようにする */
+.roll-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
+.roll-head[hidden] { display: none; }
+.ed-view-seg { flex: none; }
+
 /* ===== 浮かせるパネル（選択中の音符 / いま鳴っている和音）=====
    常設の枠を持たない。出す理由があるときだけ出て、説明している相手の隣に付く。
    面は一覧（.selmenu）と同じ作りで、透けさせない。 */

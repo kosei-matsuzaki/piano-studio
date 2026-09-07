@@ -107,6 +107,12 @@
                 <!-- 楽譜の状態とパート追加は楽譜の「上」。下に置くと楽譜と鍵盤の間に
                      帯ができて、楽譜が鍵盤まで届かなくなる。 -->
                 <div class="ed-staff-bar">
+                  <!-- 編集はロール（DTM）で行い、楽譜はそこから組み立てた見るだけの表示 -->
+                  <div class="seg ed-view-seg" role="group" aria-label="表示">
+                    <button class="seg-btn active" id="ed-view-roll" type="button" title="ピアノロールで編集する">ロール</button>
+                    <button class="seg-btn" id="ed-view-score" type="button" title="組み上がった楽譜を見る">楽譜</button>
+                  </div>
+                  <label class="selbox sm" title="音を入れるパート"><span class="selcap">入力先</span><span class="selv"><select id="ed-part-sel"></select></span></label>
                   <p class="ed-status" id="ed-status"></p>
                   <span class="ed-hint-keys">音価をドラッグして楽譜に置けます ／ 音符をクリックで編集</span>
                   <!-- 再生・停止・メトロノームは楽譜のすぐ上。文字を外して丸いアイコンだけにし、
@@ -118,7 +124,8 @@
                   </div>
                   <button class="btn quiet icon-btn ed-part-add-btn" id="ed-part-add" type="button" title="パート（楽器の段）を追加"><span data-icon="plus" data-icon-size="14"></span>パートを追加</button>
                 </div>
-                <div class="visual-wrap" id="ed-staff"></div>
+                <div class="roll-wrap" id="ed-roll"></div>
+                <div class="visual-wrap" id="ed-staff" hidden></div>
               </div>
     </main>
 
@@ -305,6 +312,7 @@
   <script src="src/selectmenu.js"></script>
   <script src="src/notepop.js"></script>
   <script src="src/music.js"></script>
+  <script src="src/roll.js"></script>
   <script src="src/piano.js"></script>
   <script src="src/visuals.js"></script>
   <script src="src/curriculum.js"></script>
@@ -312,6 +320,7 @@
   <script src="src/neural.js"></script>
   <script src="src/model.js"></script>
   <script src="src/compose.js"></script>
+  <script src="src/rolledit.js"></script>
   <script src="src/playback.js"></script>
   <script src="src/editor.js"></script>
   <script src="src/main.js"></script>

@@ -1,0 +1,282 @@
+// rolledit.js — ピアノロールの編集画面。
+//
+// 正本は part.roll（絶対時刻の 1 音 1 件）。ここが唯一の編集の入口で、
+// 楽譜は roll.js が組み立てる見るだけの表示になる。
+//
+// 音は div で置く（canvas ではない）。数百個までなら十分速く、
+// 当たり判定も見た目もアプリのトークンにそのまま乗るため。
+// 縦＝音高（1 半音 1 行）、横＝時間（拍）。
+
+// 鍵盤の全域。これより外を描かないと、鳴るのに掴めない音ができる
+const ROLL_LOW = 21;              // A0
+const ROLL_HIGH = 108;            // C8
+const ROLL_ROW = 13;              // 1 半音ぶんの高さ(px)
+const ROLL_BEAT = 56;             // 1 拍ぶんの幅(px)
+const ROLL_EDGE = 7;              // 右端をつかんで長さを変えられる幅(px)
+const ROLL_BLACK = [1, 3, 6, 8, 10];
+
+class RollEditor {
+  constructor(el, ed) {
+    this.el = el;
+    this.ed = ed;
+    this.grid = 0.25;             // スナップ（16分）
+    this.sel = new Set();         // 選んでいる音（roll の要素そのもの）
+    this.clip = [];               // 控えた音（相対位置で持つ）
+    this.at = 0;                  // 最後に触った拍。貼り付け先になる
+    this.drag = null;
+    el.addEventListener("pointerdown", (e) => this.onDown(e));
+    window.addEventListener("pointermove", (e) => this.onMove(e));
+    window.addEventListener("pointerup", () => this.onUp());
+  }
+
+  // ---- 座標 ----
+  beats() {
+    const bb = edBarBeats(this.ed.song);
+    const end = (this.ed.song.parts || []).reduce((m, p) =>
+      Math.max(m, (p.roll || []).reduce((x, n) => Math.max(x, n.at + n.dur), 0)), 0);
+    return Math.max(bb * 2, Math.ceil((end + bb) / bb) * bb);
+  }
+  xOf(beat) { return beat * ROLL_BEAT; }
+  yOf(midi) { return (ROLL_HIGH - midi) * ROLL_ROW; }
+  snap(beat) { return Math.max(0, Math.round(beat / this.grid) * this.grid); }
+  beatAt(x) { return this.snap(x / ROLL_BEAT); }
+  midiAt(y) { return Math.max(ROLL_LOW, Math.min(ROLL_HIGH, ROLL_HIGH - Math.floor(y / ROLL_ROW))); }
+
+  // 押した場所を盤面の座標に直す
+  spot(e) {
+    const g = this.gridEl.getBoundingClientRect();
+    return { x: e.clientX - g.left, y: e.clientY - g.top };
+  }
+
+  rollOf(i) {
+    const pt = this.ed.song && this.ed.song.parts[i];
+    if (!pt) return [];
+    if (!Array.isArray(pt.roll)) pt.roll = [];
+    return pt.roll;
+  }
+
+  // ---- 描画 ----
+  render() {
+    const song = this.ed.song;
+    this.el.innerHTML = "";
+    if (!song) return;
+    const bb = edBarBeats(song);
+    const total = this.beats();
+    const rows = ROLL_HIGH - ROLL_LOW + 1;
+
+    const wrap = document.createElement("div");
+    wrap.className = "roll";
+    wrap.style.setProperty("--roll-w", this.xOf(total) + "px");
+    wrap.style.setProperty("--roll-h", rows * ROLL_ROW + "px");
+
+    // 左の鍵盤（音高の目盛り）。横に流れても残る
+    const keys = document.createElement("div");
+    keys.className = "roll-keys";
+    for (let m = ROLL_HIGH; m >= ROLL_LOW; m--) {
+      const k = document.createElement("div");
+      k.className = "roll-key" + (ROLL_BLACK.includes(((m % 12) + 12) % 12) ? " black" : "");
+      if (m % 12 === 0) k.textContent = midiToName(m);
+      keys.appendChild(k);
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "roll-grid";
+    for (let m = ROLL_HIGH; m >= ROLL_LOW; m--) {
+      if (!ROLL_BLACK.includes(((m % 12) + 12) % 12)) continue;
+      const r = document.createElement("div");
+      r.className = "roll-row";
+      r.style.top = this.yOf(m) + "px";
+      grid.appendChild(r);
+    }
+    // 拍の線は整数拍、小節線は拍子ぶん（9/8 や 7/8 は 4.5 / 3.5 拍で割り切れない）
+    const line = (b, bar) => {
+      const el = document.createElement("div");
+      el.className = "roll-line" + (bar ? " bar" : "");
+      el.style.left = this.xOf(b) + "px";
+      grid.appendChild(el);
+    };
+    for (let b = 0; b <= total; b++) line(b, false);
+    for (let b = 0; b <= total + 1e-6; b += bb) line(b, true);
+    // 音。いま編集しているパートを主役に、ほかのパートは後ろへ引く
+    (song.parts || []).forEach((pt, pi) => {
+      (pt.roll || []).forEach((n) => grid.appendChild(this.noteEl(n, pi)));
+    });
+
+    const band = document.createElement("div");
+    band.className = "roll-band";
+    band.hidden = true;
+    grid.appendChild(band);
+    const head = document.createElement("div");
+    head.className = "roll-head";
+    head.hidden = true;
+    grid.appendChild(head);
+
+    wrap.appendChild(keys);
+    wrap.appendChild(grid);
+    this.el.appendChild(wrap);
+    this.gridEl = grid;
+    this.bandEl = band;
+    this.headEl = head;
+  }
+
+  noteEl(n, pi) {
+    const el = document.createElement("div");
+    el.className = "roll-note" + (pi === this.ed.track ? "" : " other") + (this.sel.has(n) ? " sel" : "");
+    el.style.left = this.xOf(n.at) + "px";
+    el.style.top = this.yOf(n.midi) + "px";
+    el.style.width = Math.max(6, this.xOf(n.dur) - 2) + "px";
+    el.title = midiToName(n.midi) + " ・ " + n.dur + " 拍";
+    el._note = n;
+    el._part = pi;
+    return el;
+  }
+
+  // ---- 操作 ----
+  onDown(e) {
+    if (e.button !== 0 || !this.ed.song) return;
+    // 盤面の中だけを受ける。左の鍵盤目盛りや下の余白で受けると、
+    // 座標が盤面の外になって 0 拍目・最低音に音が置かれてしまう。
+    if (!this.gridEl || !this.gridEl.contains(e.target)) return;
+    const hit = e.target.closest && e.target.closest(".roll-note");
+    const at = this.spot(e);
+    this.at = this.beatAt(at.x);
+    if (hit && hit._part === this.ed.track) {
+      const n = hit._note;
+      if (e.shiftKey) { this.sel.has(n) ? this.sel.delete(n) : this.sel.add(n); this.paint(); return; }
+      if (!this.sel.has(n)) this.sel = new Set([n]);
+      this.ed.pushUndo();
+      const mode = e.clientX > hit.getBoundingClientRect().right - ROLL_EDGE ? "size" : "move";
+      this.drag = { mode, x: at.x, y: at.y, base: this.snapshot() };
+    } else if (hit) {
+      return;                                   // ほかのパートの音は触らない
+    } else if (e.shiftKey) {
+      // Shift＋空きのドラッグ＝範囲で選ぶ（そのままのドラッグは「置く」なので分ける）
+      this.drag = { mode: "band", x: at.x, y: at.y };
+      this.sel = new Set();
+      this.paint();
+    } else {
+      this.ed.pushUndo();
+      const n = { midi: this.midiAt(at.y), at: this.beatAt(at.x), dur: this.ed.curBeats || 1 };
+      this.rollOf(this.ed.track).push(n);
+      this.sel = new Set([n]);
+      this.drag = { mode: "size", x: at.x, y: at.y, base: this.snapshot() };
+      this.ed.audition({ midis: [n.midi] });
+      this.commit();
+    }
+  }
+
+  // 動かす前の位置を控える（相対で動かすため）
+  snapshot() {
+    return [...this.sel].map((n) => ({ n, at: n.at, dur: n.dur, midi: n.midi }));
+  }
+
+  onMove(e) {
+    if (!this.drag) return;
+    const at = this.spot(e);
+    const d = this.drag;
+    if (d.mode === "band") { this.band(d, at); return; }
+    const dStep = Math.round((at.x - d.x) / ROLL_BEAT / this.grid) * this.grid;
+    const dRow = Math.round((at.y - d.y) / ROLL_ROW);
+    let moved = false;
+    d.base.forEach((b) => {
+      if (d.mode === "size") {
+        const dur = Math.max(this.grid, b.dur + dStep);
+        if (dur !== b.n.dur) { b.n.dur = dur; moved = true; }
+      } else {
+        const nat = Math.max(0, b.at + dStep);
+        const midi = Math.max(ROLL_LOW, Math.min(ROLL_HIGH, b.midi - dRow));
+        if (nat !== b.n.at || midi !== b.n.midi) {
+          if (midi !== b.n.midi) this.ed.audition({ midis: [midi] });
+          b.n.at = nat; b.n.midi = midi; moved = true;
+        }
+      }
+    });
+    if (moved) this.commit();
+  }
+
+  // 範囲の枠を引き、そこに掛かる音を選ぶ
+  band(d, at) {
+    const x1 = Math.min(d.x, at.x), x2 = Math.max(d.x, at.x);
+    const y1 = Math.min(d.y, at.y), y2 = Math.max(d.y, at.y);
+    if (this.bandEl) {
+      this.bandEl.hidden = false;
+      this.bandEl.style.left = x1 + "px"; this.bandEl.style.top = y1 + "px";
+      this.bandEl.style.width = (x2 - x1) + "px"; this.bandEl.style.height = (y2 - y1) + "px";
+    }
+    const b1 = x1 / ROLL_BEAT, b2 = x2 / ROLL_BEAT;
+    const hi = this.midiAt(y1), lo = this.midiAt(y2);
+    this.sel = new Set(this.rollOf(this.ed.track).filter((n) =>
+      n.at < b2 && n.at + n.dur > b1 && n.midi >= lo && n.midi <= hi));
+    this.paint();
+  }
+
+  onUp() {
+    if (!this.drag) return;
+    const wasBand = this.drag.mode === "band";
+    this.drag = null;
+    if (this.bandEl) this.bandEl.hidden = true;
+    if (wasBand) { this.paint(); return; }
+    this.ed.save();
+    this.ed.render();
+  }
+
+  // 置いた／動かした結果をロールに反映して描き直す（保存は指を離したときだけ）
+  commit() {
+    this.rollOf(this.ed.track).sort((a, b) => a.at - b.at || a.midi - b.midi);
+    this.ed.markRollDirty();
+    this.draw();
+  }
+
+  draw() { this.render(); }
+
+  // 選び直しだけのときは、光り方だけ塗り替える（描き直すと枠が消える）
+  paint() {
+    if (!this.gridEl) return;
+    this.gridEl.querySelectorAll(".roll-note").forEach((el) => {
+      el.classList.toggle("sel", this.sel.has(el._note));
+    });
+  }
+
+  // ---- 消す・控える・貼る ----
+  removeSel() {
+    if (!this.sel.size) return;
+    const arr = this.rollOf(this.ed.track);
+    this.ed.pushUndo();
+    [...this.sel].forEach((n) => { const i = arr.indexOf(n); if (i >= 0) arr.splice(i, 1); });
+    this.sel = new Set();
+    this.ed.markRollDirty();
+    this.ed.save();
+    this.ed.render();
+  }
+
+  // 控えるのは相対位置。貼るときは「最後に触った拍」を起点にする。
+  copySel(cut) {
+    if (!this.sel.size) return;
+    const base = Math.min(...[...this.sel].map((n) => n.at));
+    this.clip = [...this.sel].map((n) => ({ ...n, at: n.at - base }));
+    if (cut) this.removeSel();
+  }
+
+  paste() {
+    if (!this.clip.length || !this.ed.song) return;
+    const arr = this.rollOf(this.ed.track);
+    this.ed.pushUndo();
+    const put = this.clip.map((n) => ({ ...n, at: this.snap(this.at + n.at) }));
+    arr.push(...put);
+    this.sel = new Set(put);
+    this.ed.markRollDirty();
+    this.ed.save();
+    this.ed.render();
+  }
+
+  selectAll() {
+    this.sel = new Set(this.rollOf(this.ed.track));
+    this.paint();
+  }
+
+  setPlayhead(beat) {
+    if (!this.headEl) return;
+    this.headEl.hidden = beat == null || beat < 0;
+    if (!this.headEl.hidden) this.headEl.style.left = this.xOf(beat) + "px";
+  }
+}
