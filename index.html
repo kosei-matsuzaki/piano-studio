@@ -71,22 +71,14 @@
           <label class="selbox" title="拍子"><span class="selcap">拍子</span><span class="selv"><select id="ed-timesig"></select></span></label>
           <label class="song-field" title="テンポ（♩ = N）"><span>テンポ</span><span class="stepper stepper-sm"><button class="step-btn" id="ed-bpm-down" type="button" aria-label="テンポを下げる"><span data-icon="minus" data-icon-size="16"></span></button><span id="ed-bpm-label">110</span><button class="step-btn" id="ed-bpm-up" type="button" aria-label="テンポを上げる"><span data-icon="plus" data-icon-size="16"></span></button></span></label>
         </div>
-        <!-- 長さ（音価）・休符・連符は曲情報と同じ上端に置く。楽譜の上に段を重ねない -->
-        <div class="band" role="toolbar" aria-label="音符の入力">
-          <div class="band-g" id="ed-durs" role="group" aria-label="音価"></div>
-          <div class="band-g" id="ed-rests" role="group" aria-label="休符"></div>
-          <div class="band-g" id="ed-tuplet" role="group" aria-label="連符"></div>
-          <div class="band-g band-end">
-            <button class="bbtn" id="ed-undo" title="元に戻す (Ctrl+Z)" disabled><span data-icon="undo" data-icon-size="15"></span></button>
-            <button class="bbtn" id="ed-redo" title="やり直す (Ctrl+Y / Ctrl+Shift+Z)" disabled><span data-icon="redo" data-icon-size="15"></span></button>
-          </div>
-        </div>
         <div class="topbar-end">
           <button class="theme-toggle" id="theme-toggle" type="button" aria-label="テーマ切り替え" title="ライト / ダーク切り替え"><span class="theme-ico theme-ico-sun" data-icon="sun" data-icon-size="18" aria-hidden="true"></span><span class="theme-ico theme-ico-moon" data-icon="moon" data-icon-size="18" aria-hidden="true"></span></button>
         </div>
         <!-- コードは 1 列。ルートのセレクトに「・I」のようにこのキーでの度数を出すので、
              どれがキーに合うコードかはチップを並べなくても読める。分数はベースのセレクト。
              積み方と詳細ポップオーバーは、種類・転回・オクターブのセレクトに吸収した。 -->
+        <details class="topbar-chords-fold" id="ed-chords-fold">
+          <summary>コード・進行を置く</summary>
         <div class="topbar-chords">
           <div class="ed-group">
             <span class="ed-label">コード</span>
@@ -102,6 +94,7 @@
             <button class="btn ghost icon-btn ed-chord-add-btn" id="ed-prog-add" title="コード進行をまとめて置く"><span data-icon="plus" data-icon-size="15"></span>進行を置く</button>
           </div>
         </div>
+        </details>
       </header>
       <div class="card ed-card">
                 <!-- 楽譜の状態とパート追加は楽譜の「上」。下に置くと楽譜と鍵盤の間に
@@ -112,11 +105,24 @@
                     <button class="seg-btn active" id="ed-view-roll" type="button" title="ピアノロールで編集する">ロール</button>
                     <button class="seg-btn" id="ed-view-score" type="button" title="組み上がった楽譜を見る">楽譜</button>
                   </div>
+                  <label class="selbox sm" title="置く音が吸い付く刻み"><span class="selcap">刻み</span><span class="selv"><select id="ed-roll-grid">
+                    <option value="1">4分</option><option value="0.5">8分</option>
+                    <option value="0.25" selected>16分</option><option value="0.125">32分</option>
+                    <option value="0.3333">3連</option></select></span></label>
+                  <div class="stepper stepper-sm" title="ロールの横倍率">
+                    <button class="step-btn" id="ed-zoom-out" type="button" aria-label="縮小"><span data-icon="minus" data-icon-size="14"></span></button>
+                    <span id="ed-zoom-label">100%</span>
+                    <button class="step-btn" id="ed-zoom-in" type="button" aria-label="拡大"><span data-icon="plus" data-icon-size="14"></span></button>
+                  </div>
                   <label class="selbox sm" title="音を入れるパート"><span class="selcap">入力先</span><span class="selv"><select id="ed-part-sel"></select></span></label>
                   <p class="ed-status" id="ed-status"></p>
-                  <span class="ed-hint-keys">空きを押して音を置く ／ つかんで動かす ／ 右端で長さ ／ Shift＋ドラッグで範囲</span>
+                  <span class="ed-hint-keys">空きを押して置く ／ つかんで動かす ／ 右端で長さ</span>
                   <!-- 再生・停止・メトロノームは楽譜のすぐ上。文字を外して丸いアイコンだけにし、
                        文言は aria-label と title が持つ。 -->
+                  <div class="seg ed-undo-seg">
+                    <button class="seg-btn" id="ed-undo" title="元に戻す (Ctrl+Z)" disabled><span data-icon="undo" data-icon-size="15"></span></button>
+                    <button class="seg-btn" id="ed-redo" title="やり直す (Ctrl+Y / Ctrl+Shift+Z)" disabled><span data-icon="redo" data-icon-size="15"></span></button>
+                  </div>
                   <div class="transport">
                     <button class="btn icon-only" id="ed-play" aria-label="再生" title="再生 (Space)。音符を選ぶとその位置から再生します"><span data-icon="play" data-icon-size="16"></span></button>
                     <button class="btn ghost icon-only" id="ed-stop" aria-label="停止" title="停止 (Space / Esc)"><span data-icon="stop" data-icon-size="16"></span></button>

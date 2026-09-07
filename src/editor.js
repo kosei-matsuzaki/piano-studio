@@ -442,24 +442,6 @@ const ED_DUR_SHAPES = {
   0.5:  { open: false, stem: true,  flags: 1, dot: false },
   0.25: { open: false, stem: true,  flags: 2, dot: false },
 };
-function edDurIcon(beats) {
-  const s = ED_DUR_SHAPES[beats];
-  if (!s) return String(beats);
-  const HX = 6.4, HY = 17.5;                       // 符頭の中心
-  const parts = [];
-  if (s.stem) parts.push(`<rect x="10.1" y="3" width="1.4" height="15" rx="0.5"/>`);
-  for (let i = 0; i < s.flags; i++) {              // 旗は符尾の先から下へ。2本目は少し下にずらす
-    const y = 3.4 + i * 4.2;
-    parts.push(`<path d="M11.3 ${y} q4.6 2.4 3.6 6.6 q-0.6-3.4-3.6-4.6z"/>`);
-  }
-  parts.push(s.open
-    ? `<ellipse cx="${HX}" cy="${HY}" rx="4.5" ry="3.1" fill="none" stroke="currentColor" stroke-width="1.5" transform="rotate(-22 ${HX} ${HY})"/>`
-    : `<ellipse cx="${HX}" cy="${HY}" rx="4.5" ry="3.1" transform="rotate(-22 ${HX} ${HY})"/>`);
-  if (s.dot) parts.push(`<circle cx="14.2" cy="${HY}" r="1.2"/>`);
-  return `<svg class="ed-dur-icon" viewBox="0 0 18 22" width="18" height="22" aria-hidden="true"
-    fill="currentColor">${parts.join("")}</svg>`;
-}
-
 // 休符マーク（4分休符のかたち）を SVG で描く。休符記号もフォント依存で豆腐になるため自前描画。
 // 上のジグザグ（右下→左下→右下）＋下端のフックで4分休符に見せる。
 // 休符のアイコン。音価ごとに形が違う（全休符＝線から下がる四角、2分＝線に乗る四角、
@@ -526,13 +508,10 @@ class EditorMode {
     // これで「選択」と「入力位置」という2つのカーソルが1つに統合され、
     // 「どこに入るのか分からない」「先頭に入れられない」が同時に解消する。
     this.curBeats = 1;           // 入力する音価（拍）。選択で勝手に書き換えない「ペン」の設定。
-    this.curTup = null;          // 入力中の連符（null=連符にしない）。{num, den}
     // 鍵盤で弾いた音を楽譜に入れるか。オフなら音が鳴るだけ＝試し弾き。
     // 「入れずに音だけ確かめたい」場面が多いので、モードではなく1つのトグルで切り替える。
     this.kbdInput = true;
     this._live = null;           // 押鍵中に作っている音符 { mode:"insert"|"edit", track, idx }
-    // パレットで光るのは「次に置くもの」1 つだけ。長さ(curBeats)と、音符か休符か(curRest)で決まる
-    this.curRest = false;
     this.track = 0;              // 入力先パートの番号
     this.voice = 0;              // 入力先の声部（0=上・符幹上向き / 1=下・符幹下向き）
     this.playCtl = null;
@@ -555,6 +534,13 @@ class EditorMode {
     // ロール表示ではパート札（楽譜の中）に手が届かないので、入力先はここから選ぶ
     this.partSel = document.getElementById("ed-part-sel");
     if (this.partSel) this.partSel.addEventListener("change", () => this.setTrack(parseInt(this.partSel.value, 10) || 0));
+    // ロールの刻みと倍率
+    const gridSel = document.getElementById("ed-roll-grid");
+    if (gridSel) gridSel.addEventListener("change", () => { if (this.roll) this.roll.setGrid(parseFloat(gridSel.value)); });
+    [["ed-zoom-out", -1], ["ed-zoom-in", 1]].forEach(([id, d]) => {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener("click", () => { if (this.roll) { this.roll.setZoom(d); this.refreshZoom(); } });
+    });
     this.view = "roll";                  // 編集はロール、楽譜は見るだけ
     this.statusEl = document.getElementById("ed-status");
 
@@ -566,39 +552,6 @@ class EditorMode {
       o.value = k; o.textContent = v.label;
       this.timeSigSel.appendChild(o);
     });
-    // 音価パレット
-    const dursEl = document.getElementById("ed-durs");
-    this.durBtns = ED_DURS.map(([beats, label], i) => {
-      const b = document.createElement("button");
-      b.className = "bbtn ed-dur-btn" + (beats === this.curBeats ? " active" : "");
-      b.dataset.beats = beats;
-      b.innerHTML = edDurIcon(beats);
-      // 並び順＝数字キーの番号。ショートカットを見つけられるように title に出す。
-      b.title = `音価: ${label}音符（${beats}拍） — ${i + 1} キー`;
-      b.addEventListener("click", () => { this.curRest = false; this.setDur(beats); });
-      dursEl.appendChild(b);
-      return b;
-    });
-    // 音価パレットは楽譜へドラッグして置ける（ボタンで「置く」より、
-    // どこへ何を置くかが一度の操作で決まるので分かりやすい）。
-
-    // 休符も音価ごとに用意して、同じようにドラッグで置けるようにする。
-    // 「今の音価の休符」1つだけだと、音価を切り替えてから置く二度手間になる。
-    const restsEl = document.getElementById("ed-rests");
-    this.restBtns = [];
-    if (restsEl) ED_DURS.forEach(([beats, label]) => {
-      const b = document.createElement("button");
-      b.className = "bbtn ed-rest-btn";
-      b.dataset.beats = beats;
-      b.dataset.rest = "1";
-      b.innerHTML = edRestIcon(beats);
-      b.title = `休符: ${label}休符（${beats}拍） — 楽譜へドラッグ、またはクリックで入力位置へ（X キーでも置けます）`;
-      // 休符はその音価で「置く」操作。ペンは合わせるが、直前の音符の長さは変えない。
-      b.addEventListener("click", () => { this.curRest = true; this.setDur(beats, false); this.addRest(); });
-      restsEl.appendChild(b);
-      this.restBtns.push(b);
-    });
-
     const partAdd = document.getElementById("ed-part-add");
     if (partAdd) partAdd.addEventListener("click", () => this.addPart());
 
@@ -608,24 +561,6 @@ class EditorMode {
       try { this.kbdInput = localStorage.getItem("piano-kbd-input") !== "0"; } catch (e) {}
       this.kbdInputBtn.addEventListener("click", () => this.setKbdInput(!this.kbdInput));
       this.applyKbdInput();
-    }
-
-    // 連符（3・5・6・7）。選ぶと、以降に入れる音符がその連符になる。
-    const tupEl = document.getElementById("ed-tuplet");
-    if (tupEl) {
-      this.tupBtns = [];
-      const mk = (label, tup, title) => {
-        const b = document.createElement("button");
-        b.className = "bbtn";
-        b.textContent = label;
-        b.title = title;
-        b.dataset.tup = tup ? String(tup.num) : "";
-        b.addEventListener("click", () => this.setTuplet(tup));
-        tupEl.appendChild(b);
-        this.tupBtns.push(b);
-      };
-      mk("なし", null, "連符にしない");
-      ED_TUPLETS.forEach((t) => mk(String(t.num), t, `${t.label}（${t.num}個を${t.den}個ぶんの長さに詰める）`));
     }
 
     // コードパレット（ルート/種類選択・ダイアトニック・進行）
@@ -1011,6 +946,12 @@ class EditorMode {
     this.updateStatus();
   }
 
+  // 倍率の表示を実際の値に合わせる（基準の 56px を 100% とする）
+  refreshZoom() {
+    const el = document.getElementById("ed-zoom-label");
+    if (el && this.roll) el.textContent = Math.round(this.roll.beatW / 56 * 100) + "%";
+  }
+
   // 入力先パートの選択肢を、いまの曲に合わせて作り直す。
   refreshPartSel() {
     if (!this.partSel || !this.song) return;
@@ -1056,10 +997,9 @@ class EditorMode {
     const cell = (label, value, mod) =>
       `<span class="ed-stat${mod ? " " + mod : ""}"><span class="ed-stat-k">${label}</span>` +
       `<span class="ed-stat-v">${value}</span></span>`;
+    // 入力先と置く長さは操作側（入力先の欄・ロールのドラッグ）に出ているので繰り返さない
     this.statusEl.innerHTML =
       cell("長さ", `${bars} 小節`) +
-      cell("入力先", this.partName(this.track)) +
-      cell("音価", edDurName(this.curBeats) + (this.curTup ? `・${this.curTup.num}連符` : "")) +
       cell("入力位置", pos, "ed-stat-caret");
   }
 
@@ -1355,12 +1295,6 @@ class EditorMode {
   // ボタンで「置く」より、どの段のどの高さに何を置くかが一度の操作で決まる。
   // 楽譜側のドロップ受け口を張る（render のたびに host が作り直されるので毎回張る）。
   // 画面座標 → 「どの段の・何番目の手前に・どの高さで」置くか。
-  // 入力する連符を切り替える（null で解除）
-  setTuplet(tup) {
-    this.curTup = tup ? { num: tup.num, den: tup.den } : null;
-    this.render();
-  }
-
   // 曲全体の長さ（最も長い段の拍数）
 
   // arr の idx 番目の音符が始まる拍位置
@@ -1390,7 +1324,6 @@ class EditorMode {
   // 音を置くのはロール。記譜の「何番目」ではなく拍位置で決まる。
   insertAtCaret(note) {
     if (this.roll) {
-      this.curRest = !!note.rest;
       if (note.rest) this.roll.setAt(this.roll.at + (note.beats || this.curBeats));
       else this.roll.insert(note.midis || [], note.beats, note.label ? { label: note.label } : null);
       return this.roll.at;

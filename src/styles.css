@@ -593,7 +593,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 }
 .roll-wrap[hidden] { display: none; }
 /* --roll-row / --roll-key-w は rolledit.js の ROLL_ROW と目盛り幅に合わせる（同じ事実） */
-.roll { display: flex; width: max-content; min-width: 100%; --roll-row: 13px; --roll-key-w: 46px; }
+.roll { display: flex; width: max-content; min-width: 100%; --roll-ruler: 22px; --roll-row: 13px; --roll-key-w: 46px; }
 /* 左の鍵盤。音高の目盛りで、横に流れても残る */
 .roll-keys {
   position: sticky; left: 0; z-index: 2;
@@ -610,10 +610,34 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   font-size: var(--fs-micro); font-weight: 700;
   font-feature-settings: var(--num);
 }
-.roll-key.black { background: var(--surface-inset); color: var(--muted-2); }
+.roll-key.black {
+  background: var(--surface-inset);
+  color: var(--muted-2);
+  width: 68%;                       /* 黒鍵は短い＝鍵盤の形に見える */
+  border-right: 1px solid var(--border);
+}
+.roll-lane { position: relative; flex: 1 1 auto; min-width: 0; }
+/* 上端の小節目盛り。横に流れても上に残る */
+.roll-ruler {
+  position: sticky; top: 0; z-index: 3;
+  height: var(--roll-ruler);
+  background: var(--bar-2);
+  border-bottom: 1px solid var(--border);
+}
+.roll-ruler { cursor: pointer; }
+.roll-tick {
+  position: absolute; top: 0; bottom: 0;
+  padding-left: 5px;
+  border-left: 1px solid var(--border);
+  color: var(--muted-2);
+  font-size: var(--fs-micro); font-weight: 700;
+  line-height: var(--roll-ruler);
+  font-feature-settings: var(--num);
+}
+.roll-keypad { height: var(--roll-ruler); background: var(--bar-2); border-bottom: 1px solid var(--border); }
 .roll-grid {
   position: relative;
-  width: var(--roll-w); min-width: calc(100% - var(--roll-key-w)); height: var(--roll-h);
+  width: var(--roll-w); min-width: 100%; height: var(--roll-h);
   flex: none;
   background: var(--surface-2);
 }
@@ -630,6 +654,14 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   border: 1px solid var(--accent-deep);
   cursor: grab;
   box-shadow: var(--lit);
+}
+.roll-note {
+  display: flex; align-items: center;
+  padding: 0 4px;
+  color: var(--accent-ink);
+  font-size: var(--fs-micro); font-weight: 700;
+  font-feature-settings: var(--num);
+  white-space: nowrap; overflow: hidden;
 }
 .roll-note:hover { border-color: var(--accent); }
 /* 選んである音は主役色で塗る（鍵盤の押鍵と同じ「面の塗り」の読み方） */
@@ -654,6 +686,28 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .roll-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
 .roll-head[hidden] { display: none; }
 .ed-view-seg { flex: none; }
+/* 上のバーは道具が多い。詰まったら折り返し、状態表示は最後に回す */
+.ed-staff-bar { flex-wrap: wrap; row-gap: 6px; }
+.ed-staff-bar .ed-status { order: 9; flex: 1 1 100%; }
+.ed-hint-keys { order: 8; }
+#ed-roll-grid { min-width: 62px; }
+.ed-undo-seg { flex: none; }
+/* コード・進行は使う頻度が低いので畳んでおく。開くと今までの 2 行が出る */
+.topbar-chords-fold { flex: 1 1 100%; }
+.topbar-chords-fold > summary {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: var(--ctl-h-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--fs-xs); font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.topbar-chords-fold > summary::-webkit-details-marker { display: none; }
+.topbar-chords-fold > summary:hover { color: var(--text); background: var(--surface-hover); }
+.topbar-chords-fold[open] > summary { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.topbar-chords-fold[open] .topbar-chords { padding-top: 8px; }
 #ed-part-sel { min-width: 96px; }
 
 /* ===== 浮かせるパネル（選択中の音符 / いま鳴っている和音）=====

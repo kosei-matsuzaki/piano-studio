@@ -11,7 +11,9 @@
 const ROLL_LOW = 21;              // A0
 const ROLL_HIGH = 108;            // C8
 const ROLL_ROW = 13;              // 1 半音ぶんの高さ(px)
-const ROLL_BEAT = 56;             // 1 拍ぶんの幅(px)
+const ROLL_BEAT = 56;             // 1 拍ぶんの幅(px)。ズームで変わる基準値
+const ROLL_ZOOM = [28, 40, 56, 80, 112];
+const ROLL_RULER = 22;            // 上端の小節目盛りの高さ(px)
 const ROLL_EDGE = 7;              // 右端をつかんで長さを変えられる幅(px)
 const ROLL_BLACK = [1, 3, 6, 8, 10];
 
@@ -21,6 +23,7 @@ class RollEditor {
     this._scrolled = false;
     this.ed = ed;
     this.grid = 0.25;             // スナップ（16分）
+    this.zoom = 2;                // ROLL_ZOOM の何番目か
     this.sel = new Set();         // 選んでいる音（roll の要素そのもの）
     this.clip = [];               // 控えた音（相対位置で持つ）
     this.at = 0;                  // 最後に触った拍。貼り付け先になる
@@ -37,10 +40,11 @@ class RollEditor {
       Math.max(m, (p.roll || []).reduce((x, n) => Math.max(x, n.at + n.dur), 0)), 0);
     return Math.max(bb * 2, Math.ceil((end + bb) / bb) * bb);
   }
-  xOf(beat) { return beat * ROLL_BEAT; }
+  get beatW() { return ROLL_ZOOM[this.zoom]; }
+  xOf(beat) { return beat * this.beatW; }
   yOf(midi) { return (ROLL_HIGH - midi) * ROLL_ROW; }
   snap(beat) { return Math.max(0, Math.round(beat / this.grid) * this.grid); }
-  beatAt(x) { return this.snap(x / ROLL_BEAT); }
+  beatAt(x) { return this.snap(x / this.beatW); }
   midiAt(y) { return Math.max(ROLL_LOW, Math.min(ROLL_HIGH, ROLL_HIGH - Math.floor(y / ROLL_ROW))); }
 
   // 押した場所を盤面の座標に直す
@@ -70,15 +74,35 @@ class RollEditor {
     wrap.style.setProperty("--roll-w", this.xOf(total) + "px");
     wrap.style.setProperty("--roll-h", rows * ROLL_ROW + "px");
 
-    // 左の鍵盤（音高の目盛り）。横に流れても残る
+    // 左の目盛りは鍵盤の形にする。黒鍵は幅を詰めて色を変え、
+    // 縦がどの音かを数えずに読めるようにする。C だけ音名を出す。
     const keys = document.createElement("div");
     keys.className = "roll-keys";
+    const keyPad = document.createElement("div");
+    keyPad.className = "roll-keypad";                 // 小節目盛りのぶんの高さを合わせる
+    keys.appendChild(keyPad);
     for (let m = ROLL_HIGH; m >= ROLL_LOW; m--) {
       const k = document.createElement("div");
-      k.className = "roll-key" + (ROLL_BLACK.includes(((m % 12) + 12) % 12) ? " black" : "");
+      const black = ROLL_BLACK.includes(((m % 12) + 12) % 12);
+      k.className = "roll-key" + (black ? " black" : "");
       if (m % 12 === 0) k.textContent = midiToName(m);
+      k.title = midiToName(m);
       keys.appendChild(k);
     }
+
+    // 上端の小節目盛り。いま何小節目かが読めないと、長い曲で位置が分からない
+    const ruler = document.createElement("div");
+    ruler.className = "roll-ruler";
+    for (let b = 0; b <= total + 1e-6; b += bb) {
+      const mark = document.createElement("div");
+      mark.className = "roll-tick";
+      mark.style.left = this.xOf(b) + "px";
+      mark.textContent = String(Math.round(b / bb) + 1);
+      ruler.appendChild(mark);
+    }
+    ruler.addEventListener("pointerdown", (e) => {
+      this.setAt(this.beatAt(e.clientX - ruler.getBoundingClientRect().left));
+    });
 
     const grid = document.createElement("div");
     grid.className = "roll-grid";
@@ -117,8 +141,12 @@ class RollEditor {
     head.hidden = true;
     grid.appendChild(head);
 
+    const lane = document.createElement("div");
+    lane.className = "roll-lane";
+    lane.appendChild(ruler);
+    lane.appendChild(grid);
     wrap.appendChild(keys);
-    wrap.appendChild(grid);
+    wrap.appendChild(lane);
     this.el.appendChild(wrap);
     this.gridEl = grid;
     this.caretEl = caret;
@@ -138,7 +166,9 @@ class RollEditor {
     el.className = "roll-note" + (pi === this.ed.track ? "" : " other") + (this.sel.has(n) ? " sel" : "");
     el.style.left = this.xOf(n.at) + "px";
     el.style.top = this.yOf(n.midi) + "px";
-    el.style.width = Math.max(6, this.xOf(n.dur) - 2) + "px";
+    const w = Math.max(6, this.xOf(n.dur) - 2);
+    el.style.width = w + "px";
+    if (w >= 34) el.textContent = midiToName(n.midi);
     el.title = midiToName(n.midi) + " ・ " + n.dur + " 拍";
     el._note = n;
     el._part = pi;
@@ -171,6 +201,7 @@ class RollEditor {
     } else {
       this.ed.pushUndo();
       const n = { midi: this.midiAt(at.y), at: this.beatAt(at.x), dur: this.ed.curBeats || 1 };
+      // 置いた長さは覚えて、次に置くときと鍵盤入力の既定にする
       this.rollOf(this.ed.track).push(n);
       this.sel = new Set([n]);
       this.drag = { mode: "size", x: at.x, y: at.y, base: this.snapshot() };
@@ -189,7 +220,7 @@ class RollEditor {
     const at = this.spot(e);
     const d = this.drag;
     if (d.mode === "band") { this.band(d, at); return; }
-    const dStep = Math.round((at.x - d.x) / ROLL_BEAT / this.grid) * this.grid;
+    const dStep = Math.round((at.x - d.x) / this.beatW / this.grid) * this.grid;
     const dRow = Math.round((at.y - d.y) / ROLL_ROW);
     let moved = false;
     d.base.forEach((b) => {
@@ -217,7 +248,7 @@ class RollEditor {
       this.bandEl.style.left = x1 + "px"; this.bandEl.style.top = y1 + "px";
       this.bandEl.style.width = (x2 - x1) + "px"; this.bandEl.style.height = (y2 - y1) + "px";
     }
-    const b1 = x1 / ROLL_BEAT, b2 = x2 / ROLL_BEAT;
+    const b1 = x1 / this.beatW, b2 = x2 / this.beatW;
     const hi = this.midiAt(y1), lo = this.midiAt(y2);
     this.sel = new Set(this.rollOf(this.ed.track).filter((n) =>
       n.at < b2 && n.at + n.dur > b1 && n.midi >= lo && n.midi <= hi));
@@ -227,6 +258,10 @@ class RollEditor {
   onUp() {
     if (!this.drag) return;
     const wasBand = this.drag.mode === "band";
+    // 引いた長さを覚える。音価パレットの代わりで、次に置く音と鍵盤入力の既定になる
+    if (this.drag.mode === "size" && this.sel.size === 1) {
+      this.ed.curBeats = [...this.sel][0].dur;
+    }
     this.drag = null;
     if (this.bandEl) this.bandEl.hidden = true;
     if (wasBand) { this.paint(); return; }
@@ -250,11 +285,28 @@ class RollEditor {
     });
   }
 
+  // ---- 表示の倍率と刻み ----
+  setZoom(d) {
+    const z = Math.max(0, Math.min(ROLL_ZOOM.length - 1, this.zoom + d));
+    if (z === this.zoom) return;
+    this.zoom = z;
+    this.ed.render();
+  }
+  setGrid(g) { this.grid = g > 0 ? g : 0.25; }
+
+  // 再生ヘッドが見えるように横へ追う
+  follow(beat) {
+    const x = this.xOf(beat), w = this.el.clientWidth;
+    if (x < this.el.scrollLeft + 60) this.el.scrollLeft = Math.max(0, x - 60);
+    else if (x > this.el.scrollLeft + w - 120) this.el.scrollLeft = x - w + 120;
+  }
+
   // ---- 入力位置 ----
   // 鍵盤・コード・進行は、ここへ置かれて長さぶん進む。
   setAt(beat) {
     this.at = Math.max(0, this.snap(beat));
     if (this.caretEl) this.caretEl.style.left = this.xOf(this.at) + "px";
+    this.follow(this.at);
   }
   moveAt(step) { this.setAt(this.at + step * this.grid); }
 
@@ -358,6 +410,8 @@ class RollEditor {
   setPlayhead(beat) {
     if (!this.headEl) return;
     this.headEl.hidden = beat == null || beat < 0;
-    if (!this.headEl.hidden) this.headEl.style.left = this.xOf(beat) + "px";
+    if (this.headEl.hidden) return;
+    this.headEl.style.left = this.xOf(beat) + "px";
+    this.follow(beat);
   }
 }

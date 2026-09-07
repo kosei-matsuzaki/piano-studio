@@ -228,11 +228,11 @@ code:
       "src/curriculum.js": 1200
       # class EditorMode が約 1900 行。楽譜の状態機械 1 つで割る切れ目が無く、
       # ライブラリ・再生・譜面変換を出しても約 2040 行残るので 1100 には構造上届かない。
-      # いま 1819 行。楽譜側の編集をロールへ移して落ちた。
+      # いま 1753 行。楽譜側の編集をロールへ移し、音価パレットも外して落ちた。
       # 実測のすぐ上に置いて「これ以上増やさない」ラチェットにする
       # （2300 のような届かない値にすると恒久的に赤で、赤信号を無視する癖がつく）。
       # 判断の経緯は .claude/judgments.yml の file_lines:src/editor.js
-      "src/editor.js": 1900
+      "src/editor.js": 1800
     function_lines: 40
     nesting: 4
     params: 4
