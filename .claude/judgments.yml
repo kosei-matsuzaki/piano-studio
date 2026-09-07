@@ -1,0 +1,209 @@
+# 「このままでよい」と決めたもの。次のセッションで同じ指摘が出たら、ここを先に読む。
+# at は判断したときの大きさ。3 割伸びたら判断を言い直す。
+# 機械が出していない指摘（名前の不一致など）はここに書かない。報告に書けば足りる。
+
+judgments:
+  # ---- 分けない ----
+  - key: "file_lines:src/editor.js"
+    path: src/editor.js
+    decision: "分けない（クラスを割らない）"
+    why: >-
+      class EditorMode(1950 行) は this.song / this.caret / this.track / this.host を共有する
+      1 つの状態機械で、変更系がすべて pushUndo → save → render の同じ形で終わる。切れ目が無い。
+      ライブラリ(ScoreLibrary/edSanitizeSong)・再生(playSong)・譜面変換(songToStaffSpecs) を
+      ファイルとして出しても約 2040 行残るので、上限 1100 には構造上届かない。
+      行数は合図であって理由ではない。policy.yml の file_lines に 2500 を置いた（実測のすぐ上、
+      「これ以上増やさない」ラチェット）。届かない値を置くと恒久的に赤になり、赤信号を無視する癖がつく。
+    at: 2460
+    date: 2026-09-06
+
+  - key: "function_lines:src/compose.js:play"
+    path: src/compose.js
+    decision: "関数として割らない"
+    why: >-
+      107 行だが、全イベントが 1 つの audioT0 と LEAD_MS を共有して予約されるのが設計の要点。
+      割ると beatMs / factors / audioT0 / LEAD_MS / timers を配ることになり、
+      /code 自身の「引数が 3 つを超えたらまとめ方が間違っている」に抵触する。
+    at: 107
+    date: 2026-09-06
+
+  - key: "function_lines:src/editor.js:playSong"
+    path: src/editor.js
+    decision: "関数として割らない"
+    why: >-
+      97 行。タイマ列・メトロノーム bind・カーソル rAF・スクロール追従・ヒント合成が
+      同一の beatMs / startBeat / timers を共有し、finish() で一斉に片付ける。
+      割ると片付け漏れの経路が増える。ファイルとして切り出すのは可。
+    at: 97
+    date: 2026-09-06
+
+  # ---- まとめない ----
+  - key: "similar:src/neural.js:bias*"
+    path: src/neural.js
+    decision: "まとめない"
+    why: >-
+      biasEos / biasWeakBeat / biasLongRun / biasDiversity / biasColor / biasTheory / biasPeriodic は
+      名前も形も似ているが、各々が別の実測値を根拠に持つ（終止 54% / 強拍変化 87% /
+      8 拍超保持 1.2% / maj7 4.5% …）。別々の理由で調整されるので、似ているだけ。
+    at: 7
+    date: 2026-09-06
+
+  - key: "similar:tools/train_torch.py:ChordLM,MelodyLM"
+    path: tools/train_torch.py
+    decision: "まとめない"
+    why: >-
+      forward の入力アリティが違う（x のみ / mel+ctx）。共通なのはジャンル埋め込み〜LSTM〜出力の尾部だけで、
+      可変アリティにすると両方読みにくくなる。オフライン学習スクリプトで、実行は再学習時のみ。
+    at: 2
+    date: 2026-09-06
+
+  - key: "dup:src/curriculum.js:477-490,635-648"
+    path: src/curriculum.js
+    decision: "まとめない"
+    why: >-
+      Part 21(ドミナントモーション) と Part 28(裏コード) が、それぞれ別の角度から
+      同じトライトーンを教えるための意図的な反復。レッスンは 1 つずつ独立して読めるべきで、
+      共有すると片方の変更がもう片方に漏れる。データ literal なので切れ目も無い。
+    at: 13
+    date: 2026-09-06
+
+  # ---- 消さない ----
+  - key: "dead:src/editor.js:edMergeNoteArrays"
+    path: src/editor.js
+    decision: "消さない"
+    why: >-
+      edMergeNoteArrays と edSanitizeSong の旧形式移行分岐は、古い localStorage データを
+      開いたときだけ動く。消すと既存ユーザーの保存済み楽譜が読めなくなる。
+      通常フローで到達しない ≠ 要らない。
+    at: 36
+    date: 2026-09-06
+
+  - key: "dead:src/neural.js:lstm-branch"
+    path: src/neural.js
+    decision: "消さない（統合もしない）"
+    why: >-
+      generateChordsUntilEnd / generateMelody の LSTM 分岐は、同梱 model.js が
+      type="transformer" なので現状は実行されない。しかし neural.js:397 は実行時に type で分岐し、
+      docs/data-pipeline.md のとおり train_torch.py は LSTM 型の model.js を「初回の雛形」として作る。
+      その中間状態では LSTM 分岐が唯一の生成経路になる。到達可能。
+      TF 版との重複（生成ループ 2 箇所）も、片方を消せない以上まとめる先が無い。
+    at: 2
+    date: 2026-09-06
+
+  - key: "dead:tools:train.py,train_torch.py"
+    path: tools/
+    decision: "消さない"
+    why: >-
+      名前が「古いトレーナ」に見えるが両方とも現役の共通ライブラリ。
+      train_chord_tf / train_mel_tf / validate_corpus が `import train as T`、
+      train_dyn が `from train_torch import export_lstm, r4` で参照している。
+    at: 682
+    date: 2026-09-06
+
+  # ---- コメント ----
+  - key: "comments:src/visuals.js:187"
+    path: src/visuals.js
+    decision: "削らない"
+    why: >-
+      24 行（上限 12）。renderStaff の opts と、戻り値 host に生える _marks / _measureRow /
+      setPlayCursor 等の side-channel を説明している。これらは 200 行下で代入されるので
+      コードを読んでも契約が分からない。長さではなく、書いてある内容で判断した。
+    at: 24
+    date: 2026-09-06
+
+  - key: "comments:src/curriculum.js:ratio"
+    path: src/curriculum.js
+    decision: "足さない"
+    why: >-
+      コメント率 1%（下限 9%）。52 パートのデータ literal で、正本は docs/curriculum.md。
+      本文を JS 側にも書くと二重管理になる。比率は文書と実装の分担を見ていない。
+    at: 1147
+    date: 2026-09-06
+
+  # ---- 機械の誤検出。同じ指摘が再び出たらここを見る ----
+  - key: "comments:src/editor.js:4"
+    path: src/editor.js
+    decision: "誤検出。消さない"
+    why: >-
+      「13 行のコメントアウトされたコード」と出るが、実際は song / part / note の
+      データ形式の正本と、パート制への移行の経緯。`{ id, title, ... }` を含むので
+      コードに見えているだけ。
+    at: 13
+    date: 2026-09-06
+
+  - key: "comments:src/compose.js:play"
+    path: src/compose.js
+    decision: "誤検出。足さない"
+    why: >-
+      「107 行あるのに説明が無い」と出るが、関数内に LEAD_MS（オーディオクロック絶対時刻での
+      予約と、映像を同じだけ遅らせて揃える理由）の説明がある。先頭 docblock だけを見ている。
+    at: 107
+    date: 2026-09-06
+
+  # ---- 構造 ----
+  - key: "globals:src/editor.js:iife"
+    path: src/editor.js
+    decision: "いまは包まない"
+    why: >-
+      editor.js は 37 個をグローバルに出している（neural.js は IIFE で 4 個のみ）。
+      ただし 10 ファイルのトップレベル宣言を突き合わせた結果、衝突は 0 件。
+      いま IIFE で包むと compose.js / main.js が使う ScoreLibrary / edNewPart / EditorMode を
+      明示的に window へ出し直す作業が要る割に、効き目が無い。衝突が実際に起きるまで待つ。
+    at: 37
+    date: 2026-09-06
+
+  # ---- 挙動の決めを保留した記録 ----
+  - key: "unreachable:src/editor.js:track-treble"
+    path: src/editor.js
+    decision: "到達不能な分岐を消し、現挙動で確定させた（意図した挙動には戻していない）"
+    why: >-
+      `if (this.track === "treble")` は常に false だった。this.track への代入 9 箇所すべてが数値
+      （0 / part index / snap.track）で、文字列を入れる経路が無い。treble/chord/bass の 3 段固定
+      だった時代の残骸で、パート制に作り直したときに条件だけが残った。
+      その中にあった「メロディ段では分数コードのベース音を和音の中へ畳む」処理（applySlash /
+      relabel）も、唯一の呼び手がこの分岐だったので一緒に消した。
+      実挙動は変えていない: 分数コードは以前からすべて伴奏経路を通り、bassRegister で
+      1〜2 オクターブ落とした音が別の音符として置かれていた。
+      「戻す」＝挙動を変えることであり、それはブラウザで音を鳴らして確かめないと決められない
+      （このセッションでは確かめられなかった）。製品としてどちらが正しいかは未決。
+      戻すときは、この判断より前のコミットから applySlash / relabel を取り、条件を
+      this.track ではなく curPart().clef で書き直すこと。
+    at: 0
+    date: 2026-09-06
+
+  # ---- 見た目 ----
+  - key: "design:renew-as-converge"
+    path: docs/design.md
+    decision: "--renew を「方向の決め直し」ではなく「規定への収束」として実行した"
+    why: >-
+      docs/design.md は同じ日に書かれ、冒頭が「方向（決定済み。動かさない）」。
+      archive/design-review.md で「紫→ティールのグラデーションが AI っぽさの主因」と特定し、
+      ティール 1 系統に決めた直後だった。実測でも :root のパレットは規定と一致していて、
+      壊れていたのは方向ではなく収束（styles.css は規定より古い 8/23 付で、一度も寄せられていない）。
+      方向を決め直すと、下したばかりの判断を捨てて壊れていない側を作り直すことになる。
+    at: 1
+    date: 2026-09-06
+
+  - key: "fs:src/styles.css:ed-hero-name"
+    path: src/styles.css
+    decision: "2.2rem を --fs-display（2.70rem）にした。大きくなる"
+    why: >-
+      2.2rem は --fs-xl(1.35) と --fs-display(2.70) の中間値で、規定が禁じている。
+      .ed-hero-name は曲名ではなく「エディタで選んでいる和音の名前」で、--accent 色・--num 書式・
+      直下の度数バッジまで .np-chord と同じ構成。同じ役割なので同じトークンに寄せた。
+      --fs-xl に下げる案もあったが、エディタの主役読み取りが他画面の見出しより小さくなる。
+      **この収束作業で唯一、字の見た目が目に見えて変わる箇所**（+0.5rem ≒ +8px）。
+      戻すなら 1 行。ブラウザで確かめて詰まって見えるなら --fs-xl へ。
+    at: 1
+    date: 2026-09-06
+
+  - key: "space:src/styles.css:defer"
+    path: src/styles.css
+    decision: "余白 162 箇所は今回寄せない"
+    why: >-
+      非 4 倍数のうち上位 3 つが 10px→8px(47件) / 6px→4px(23件) / 14px→12px(22件) で、
+      92 箇所が一斉に詰まる。UI 全体の密度が目に見えて変わる変更で、ブラウザで音を鳴らして
+      確かめられない状態で当てる範囲を超えている。字・色・角丸・動きはずれが 1px 未満か
+      完全同値なので先に当てた。余白は差分を分けて、見てから決める。
+    at: 162
+    date: 2026-09-06

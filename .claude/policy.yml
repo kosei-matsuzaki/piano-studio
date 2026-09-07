@@ -1,0 +1,266 @@
+# .claude/policy.yml — Piano Studio の規約
+#
+# 上限は measure の 90% 点の切り上げから採った (2026-09-06 時点)。
+# 最大値には合わせていない。合わせた上限は何も捕まえないため。
+
+version: 1
+
+project:
+  name: piano-studio
+  kind: product
+  what: 楽器を持たない人が、PC キーボードで弾いて楽譜をつくり、AI に作曲まで任せられるブラウザの音楽制作ソフト
+  users: 楽器を持たない音楽初心者。ピアノに触ったことがなく、コード名も知らないまま「曲を作ってみたい」と来る
+  # 将来 paid を検討しているが、いまは追わない。追い始めたら marketer を足す
+  revenue: none
+  stage: released
+  bottleneck: none
+
+roles:
+  - name: docs-auditor
+    why: docs 7 枚が実装より先に古びる。tools/README.md は既に索引から辿れていない
+    stance: このアプリを初めて読む人。音楽の用語は分かるが、このリポジトリの経緯を知らない
+    reads: ["README.md", "docs/**", "CLAUDE.md", "tools/README.md"]
+
+  - name: duplication-auditor
+    why: 「ファイル構成」が README.md・docs/development.md・tools/README.md に散っている。書いた本人には見えない
+    stance: この 3 か月このリポジトリを触っていない人。どれが正か覚えていない
+    reads: ["README.md", "CLAUDE.md", "docs/**", "tools/README.md"]
+
+  - name: code-steward
+    why: editor.js が 2521 行ある。tools/ に使い捨ての学習スクリプトが溜まりやすい
+    stance: 半年後にこれを引き継ぐ人。ES モジュールが無いことも知らずに開く
+    reads: ["src/**", "tools/**", "index.html"]
+
+  - name: critic
+    why: 4 モードのタブを一度捨てて 1 画面に作り直した経緯がある。足す判断がとりわけ難しい
+    stance: 音楽制作ソフトを 3 つ以上使ったことがある人。DAW と採譜ソフトの両方を知っている
+    reads: ["docs/**", "index.html", "src/main.js", "src/editor.js", "src/modes.js"]
+
+  - name: user-voice
+    why: 作り手は和音名も鍵盤も分かっている。使う人は分かっていない。作る側だけで決めると導線が壊れる
+    stance: 楽器を持たない音楽初心者。ピアノに触ったことがなく、コード名も知らないまま「曲を作ってみたい」と来る
+    reads: ["index.html", "src/main.js", "src/editor.js", "src/styles.css", "README.md"]
+
+  - name: reviewer
+    why: ビルドもテストも無い。差分を読む以外に壊れを捕まえる手段がない
+    stance: 通しで差分を読む人
+    reads: []
+
+generate:
+  claude_md: CLAUDE.md
+  keep: []
+
+routines: []
+
+notify:
+  enabled: true
+  drift: true
+
+judgments:
+  regrow: 0.3
+
+# ------------------------------------------------------------------ docs
+docs:
+
+  index: docs/README.md
+
+  # 実在する md とディレクトリだけ。role は docs/README.md の説明文から取った。
+  # docs/design.md だけは「これから作る場所」として空けてある (中身は /design が決める)。
+  layout:
+    - path: README.md
+      role: 作品としての説明（概要・見どころ・技術解説）。portfolio-site から生成する
+    - path: CLAUDE.md
+      role: 開発の決まりごとと既知の罠。作業前に読む
+    - path: docs/README.md
+      role: 索引。開発者向けの入口
+    - path: docs/development.md
+      role: 起動方法とソースファイルの構成
+    - path: docs/manual.md
+      role: 使い方（画面構成・パート・楽譜入力・コード・鍵盤・AI 生成・音楽 Tips）
+    - path: docs/curriculum.md
+      role: 音楽 Tips 全 52 パートの正本（解説テキスト・スライド構成・出典）
+    - path: docs/curriculum-authoring.md
+      role: 音楽 Tips を直す手順と curriculum.js のスキーマ
+    - path: docs/data-pipeline.md
+      role: AI 作曲モデルのデータ取得〜前処理〜学習の全手順
+    - path: docs/design.md
+      role: 見た目の規定。配色・書体・余白・アイコン。画面はここの値だけを使う
+    - path: tools/README.md
+      role: 学習ツール一式の入口。3 ブロックの構成と学習の流れ
+    - path: docs/archive/
+      role: 記録。いまの仕様として読まない
+    - path: docs/portfolio/
+      role: 直下の README が参照する図版（自動生成。手で置かない）
+    - path: docs/img/
+      role: docs が参照する画面図
+
+  # 実測 (中央 132 / 90% 576 / 最大 674) の 90% 点を切り上げて 600。
+  limits:
+    # 毎セッション全文が読まれるので、長さがそのまま費用になる。実測から採らない
+    CLAUDE.md: 120
+    # portfolio-site から生成される。手で伸ばすものではない
+    README.md: 200
+    docs/README.md: 120
+    # 52 パートの正本。パートが増えれば伸びる。いま 576 行
+    docs/curriculum.md: 800
+    docs/archive/**: 2000
+    # 公開データセットに同梱される第三者の文書。gitignore 済みで、こちらの管理下にない
+    tools/data/**: 5000
+    default: 600
+
+  # 全体の行数と別に効く。上限の内側のまま 1 つの節が設計書に育つのを捕まえる
+  claude_md:
+    path: CLAUDE.md
+    max_section_lines: 25
+
+  overlap:
+    enabled: true
+    scope: ["*.md", "docs/*.md", "tools/*.md"]
+    # 実物を読んで確かめたものだけ入れる。確かめずに入れると、散らばりを見る目を塞ぐ
+    ignore:
+      # curriculum-authoring.md:45 は「curriculum.md 末尾に記載」と指しているだけで、
+      # 出典の実体は curriculum.md:560 にしかない。指す側と持つ側で、写しではない
+      - "出典"
+    min_docs: 2
+
+  duplication:
+    enabled: true
+    min_lines: 3
+    min_chars: 80
+    scope: ["*.md", "docs/**", "tools/*.md"]
+    ignore: []
+
+  # 「ここを触ったら、ここを直す」。疑わしいものは入れていない。
+  watch:
+    # curriculum-authoring.md の手順そのもの。正本 (docs) と実データ (js) の
+    # 二本立てで、片方だけ直すと本文と出典がずれる
+    - source: ["src/curriculum.js"]
+      docs: ["docs/curriculum.md"]
+      why: 音楽 Tips の実データを直した。正本 docs/curriculum.md は同じ内容になっているか
+
+    # docs/design.md はまだ無い。/design を回すまで指摘が出続けるのは承知の上
+    - source: ["src/styles.css", "index.html"]
+      docs: ["docs/design.md"]
+      why: 画面が動いた。規定に無い色・余白・字の大きさがベタ書きで増えていないか
+
+    - source: ["tools/*.py", "tools/fetch_data.sh"]
+      docs: ["docs/data-pipeline.md"]
+      why: 学習の手順が動いた。docs の手順どおりに再現できるか
+
+  archive:
+    dir: docs/archive/
+    index: docs/archive/README.md
+    rotate:
+      by: year
+      max_lines: 1500
+    rules:
+      - 実装履歴・試したこと・没案は archive/ にだけ書く。仕様書と設計書には書かない
+      - archive の各項目には日付を付ける。日付のない記録は後から捨てられない
+      - 割ったら archive の索引に 1 行足す。索引に無い記録は無いのと同じ
+      - デザインレビュー・改善指示は済んだ時点で archive へ。規定は docs/design.md が持つ
+
+  guard:
+    enabled: true
+    scope: ["docs/**", "*.md", "tools/*.md"]
+    extensions: [".md"]
+    allow: []
+
+# ------------------------------------------------------------------ code
+code:
+
+  scope:
+    include: ["src/**", "tools/**", "index.html"]
+    exclude:
+      # tools/ の学習で生成した重み。12MB / 2 行。手で編集しない
+      - "src/model.js"
+      # 公開データセットの置き場。gitignore 済みで再配布しない
+      - "tools/data/**"
+      - "**/*.min.js"
+      - "**/generated/**"
+      - "**/*.g.*"
+
+  # ES モジュールを使っていない。index.html の <script> の読み込み順が層そのもの。
+  # 下位から上位への参照は実測 0 件 (music / piano / visuals / neural)。
+  layers:
+    - name: base
+      path: ["src/icons.js", "src/music.js"]
+      role: 音名・コード理論・アイコン。DOM も他の層も知らない
+      allow: []
+    - name: ui
+      path: ["src/selectmenu.js", "src/notepop.js"]
+      role: 画面の部品。出す・置くだけを持ち、機能を知らない
+      allow: [base]
+    - name: engine
+      path: ["src/piano.js", "src/neural.js"]
+      role: 発音 (Tone.js) と推論 (Transformer / LSTM)。画面を知らない
+      allow: [base]
+    - name: render
+      path: ["src/visuals.js"]
+      role: 五線譜 (VexFlow)・リズムグリッドの描画
+      allow: [base]
+    - name: data
+      path: ["src/curriculum.js"]
+      role: 音楽 Tips の実データ。docs/curriculum.md の写し。ロジックを持たない
+      allow: []
+    - name: features
+      path: ["src/modes.js", "src/compose.js", "src/editor.js", "src/playback.js"]
+      role: 機能ひとまとまり。楽譜エディタ・AI 生成・和音表示と Tips
+      # isolate を付けない。compose.js → editor.js の ScoreLibrary 参照は
+      # 「生成した曲を楽譜として開く」筋の通った依存で、切ると機能が成立しない
+      allow: [base, ui, engine, render, data]
+    - name: entry
+      path: ["src/main.js", "index.html"]
+      role: 入口。features を組み立ててつなぐだけ
+      allow: [base, ui, engine, render, data, features]
+    - name: tools
+      path: ["tools/**"]
+      role: オフラインの学習と前処理 (Python)。src/model.js を作る側で、ブラウザからは読まれない
+      # ブラウザ側 (src/**) を一切参照しない。参照が生まれたら、それは
+      # 「学習側が実行時に要る」という設計の崩れ
+      allow: []
+
+  # 実測 (ファイル行数 中央 298 / 90% 1072 / 最大 2521) の 90% 点を切り上げて 1100。
+  limits:
+    file_lines:
+      default: 1100
+      # 52 パートのデータ literal。docs/curriculum.md を手で写したもので、
+      # 分割対象ではない。いま 1147 行
+      "src/curriculum.js": 1200
+      # class EditorMode が約 1900 行。楽譜の状態機械 1 つで割る切れ目が無く、
+      # ライブラリ・再生・譜面変換を出しても約 2040 行残るので 1100 には構造上届かない。
+      # いま 2460 行。実測のすぐ上に置いて「これ以上増やさない」ラチェットにする
+      # （2300 のような届かない値にすると恒久的に赤で、赤信号を無視する癖がつく）。
+      # 判断の経緯は .claude/judgments.yml の file_lines:src/editor.js
+      "src/editor.js": 2500
+    function_lines: 40
+    nesting: 4
+    params: 4
+    dir_files: 20
+
+  # 実測のコメント比率 (中央 15% / 90% 29%) から。既定値は当てにならない
+  comments:
+    min_ratio: 0.09
+    max_ratio: 0.35
+    max_block: 12
+    require_for_lines: 40
+
+  duplication:
+    min_lines: 8
+    ignore: []
+    similar: 0.85
+    similar_min_lines: 8
+    similar_max_group: 8
+
+  dead:
+    # index.html が <script> で名前で拾う。参照が無くて当たり前
+    entrypoints:
+      - "index.html"
+      - "src/main.js"
+      - "tools/**"
+    ignore: []
+    symbols: true
+
+  guard:
+    enabled: true
+    extensions: []
+    allow: []

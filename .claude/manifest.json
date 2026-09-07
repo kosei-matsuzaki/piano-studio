@@ -1,0 +1,39 @@
+{
+  "at": "2026-09-06",
+  "fingerprint": {
+    "deps": {},
+    "files": 27,
+    "langs": [
+      "javascript",
+      "python"
+    ],
+    "top_dirs": [
+      "docs",
+      "src",
+      "tools"
+    ]
+  },
+  "generated": {
+    ".claude/agents/code-steward.md": "f4a73e7c",
+    ".claude/agents/critic.md": "b889e0a4",
+    ".claude/agents/docs-auditor.md": "c827694a",
+    ".claude/agents/duplication-auditor.md": "7d36f12f",
+    ".claude/agents/reviewer.md": "85d2e0b6",
+    ".claude/agents/user-voice.md": "135ec479",
+    ".claude/commands/code.md": "444532dc",
+    ".claude/commands/critique.md": "045fac62",
+    ".claude/commands/design.md": "9078103e",
+    ".claude/commands/docs.md": "a21d7df9",
+    ".claude/commands/routine.md": "651809c3",
+    ".claude/commands/ship.md": "1b3f9a68",
+    ".claude/commands/standup.md": "d4e3a3a4",
+    ".claude/policy.yml": "9d3b583e",
+    ".claude/skills/claude-md/SKILL.md": "db02c74b",
+    ".claude/skills/code-comments/SKILL.md": "5ef8ca86",
+    ".claude/skills/docs-style/SKILL.md": "cfa0802f",
+    ".claude/skills/flat-view/SKILL.md": "36d05711",
+    ".claude/skills/single-source/SKILL.md": "748b0a10",
+    "CLAUDE.md": "b0bfc7db"
+  },
+  "version": 1
+}
