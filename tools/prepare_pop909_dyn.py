@@ -100,18 +100,9 @@ def song_bars(folder):
         if nbeats != 4:
             continue
         beat_dur = (m1 - m0) / 4.0
-        beat_romans, prev_r = [], None
-        for k in range(4):
-            lab = PP.chord_at(chords, m0 + k * beat_dur, m0 + (k + 1) * beat_dur)
-            parsed = cl.parse_chord_label(lab) if lab else None
-            r = cl.chord_to_roman(parsed[0], tonic, parsed[1], parsed[2]) if parsed else prev_r
-            beat_romans.append(r)
-            if r is not None:
-                prev_r = r
-        firstnn = next((r for r in beat_romans if r is not None), None)
-        if firstnn is None:
+        beat_romans = PP.bar_romans(chords, tonic, m0, beat_dur)
+        if beat_romans is None:
             continue
-        beat_romans = [r if r is not None else firstnn for r in beat_romans]
         notes = []
         for n in mel:
             if not (m0 - 1e-6 <= n.start < m1 - 1e-6):

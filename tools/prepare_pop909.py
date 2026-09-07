@@ -87,6 +87,24 @@ def chord_at(chords, t0, t1):
     return best
 
 
+def bar_romans(chords, tonic, m0, beat_dur):
+    """小節の4拍ぶんのローマ数字。無い拍は直前を保持し、先頭が空なら最初の実音で埋める。
+       コードが1つも無い小節は None（呼び側でその小節を捨てる）。
+       prepare_pop909_dyn.py も同じ規則で拍コードを読むので、ここが唯一の定義。"""
+    romans, prev_r = [], None
+    for k in range(4):
+        lab = chord_at(chords, m0 + k * beat_dur, m0 + (k + 1) * beat_dur)
+        parsed = cl.parse_chord_label(lab) if lab else None
+        r = cl.chord_to_roman(parsed[0], tonic, parsed[1], parsed[2]) if parsed else prev_r
+        romans.append(r)
+        if r is not None:
+            prev_r = r
+    firstnn = next((r for r in romans if r is not None), None)
+    if firstnn is None:
+        return None
+    return [r if r is not None else firstnn for r in romans]
+
+
 def get_track_notes(pm, name):
     inst = next((i for i in pm.instruments if (i.name or "").strip().upper() == name), None)
     if inst is None:
@@ -111,19 +129,9 @@ def measures_of_track(notes, downbeats, beats, chords, tonic):
         if nbeats != 4:
             continue
         beat_dur = (m1 - m0) / 4.0
-        # 拍ごとのコード（無い拍は直前を保持）
-        beat_romans, prev_r = [], None
-        for k in range(4):
-            lab = chord_at(chords, m0 + k * beat_dur, m0 + (k + 1) * beat_dur)
-            parsed = cl.parse_chord_label(lab) if lab else None
-            r = cl.chord_to_roman(parsed[0], tonic, parsed[1], parsed[2]) if parsed else prev_r
-            beat_romans.append(r)
-            if r is not None:
-                prev_r = r
-        firstnn = next((r for r in beat_romans if r is not None), None)
-        if firstnn is None:
+        beat_romans = bar_romans(chords, tonic, m0, beat_dur)
+        if beat_romans is None:
             continue                                     # 小節にコードが全く無い
-        beat_romans = [r if r is not None else firstnn for r in beat_romans]
 
         bar_notes = [n for n in notes if m0 - 1e-6 <= n.start < m1 - 1e-6]
         if not bar_notes:
