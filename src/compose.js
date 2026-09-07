@@ -181,52 +181,6 @@ function chooseVoicing(rootPc, type, prevMean) {
   return (best || chordNotes(48 + rootPc, type)).slice().sort((a, b) => a - b);
 }
 
-// 学習した伴奏イベントから、その小節の「ボイシング（積む音）」を推定する。
-// リズムは一貫したテンプレートで統一しつつ、どの音を重ねるかはデータ由来にするための橋渡し。
-function voicingFromComp(events) {
-  if (!events || !events.length) return null;
-  const durByMidi = new Map();
-  events.forEach((e) => { const m = e.midis[0]; durByMidi.set(m, (durByMidi.get(m) || 0) + e.dur); });
-  const midis = [...durByMidi.keys()].sort((a, b) => a - b);
-  if (midis.length < 2) return null;
-  const bass = midis[0];
-  // ベースより上で、鳴っている時間が長い音を最大4声（＝主要な和声）
-  const upper = midis.filter((m) => m > bass + 2)
-    .sort((a, b) => (durByMidi.get(b) - durByMidi.get(a)) || a - b)
-    .slice(0, 4).sort((a, b) => a - b);
-  return upper.length >= 2 ? upper : midis.slice(0, 3);
-}
-
-// 1小節の伴奏イベント列 [{at:拍, midis:[…], dur:拍}] を作る。スタイルで表情を変える。
-// voicingOverride を渡すと、そのボイシング（学習モデル由来など）を使う。
-function arrangeBar(rootPc, type, styleKey, prevMean, voicingOverride) {
-  const voicing = voicingOverride || chooseVoicing(rootPc, type, prevMean);
-  const mean = voicing.reduce((a, b) => a + b, 0) / voicing.length;
-  let bass = 36 + rootPc; if (bass < 40) bass += 12;                  // ルートのベース
-  let bassF = 36 + ((rootPc + 7) % 12); if (bassF < 40) bassF += 12;  // 5度のベース
-  const ev = [];
-  if (styleKey === "ballad") {
-    // 持続する和音＋低音（ゆったり）。頭でルート、途中で分散して動きを少し。
-    ev.push({ at: 0, midis: [bass], dur: 3.9 });
-    ev.push({ at: 0, midis: voicing, dur: 3.9 });
-    ev.push({ at: 2, midis: [voicing[voicing.length - 1] + 12], dur: 2 });
-  } else if (styleKey === "jazz") {
-    // ベース＋シンコペーションのコンピング（7thの声部）。
-    ev.push({ at: 0, midis: [bass], dur: 1.4 });
-    ev.push({ at: 2, midis: [bassF], dur: 1.4 });
-    ev.push({ at: 1, midis: voicing, dur: 0.5 });
-    ev.push({ at: 2.5, midis: voicing, dur: 0.5 });
-    ev.push({ at: 3.5, midis: voicing, dur: 0.5 });
-  } else {
-    // ポップ：ルート/5度のベース＋8分の分散和音（アルペジオ）。
-    ev.push({ at: 0, midis: [bass], dur: 2 });
-    ev.push({ at: 2, midis: [bassF], dur: 2 });
-    const arp = [...voicing, voicing[0] + 12];         // 上に1オクターブ足してきらめきを
-    [0.5, 1, 1.5, 2.5, 3, 3.5].forEach((b, i) => ev.push({ at: b, midis: [arp[i % arp.length]], dur: 0.5 }));
-  }
-  return { events: ev, mean };
-}
-
 // メロディ音の下にコードトーンのハモリを足して和音化する（強拍・ロング音を中心に）。
 function harmonyBelow(midi, pcs) {
   for (let d = 3; d <= 9; d++) { const h = midi - d; if (h >= 48 && pcs.has(((h % 12) + 12) % 12)) return h; }

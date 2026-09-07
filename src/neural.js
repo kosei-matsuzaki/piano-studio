@@ -94,27 +94,6 @@
     const o = matVec(L.W2, h); for (let k = 0; k < o.length; k++) o[k] += L.b2[k];
     return o;
   }
-  // 因果的マルチヘッド自己注意。Xn=[L][d]（LN済み） → [L][d]。
-  function mhaCausal(Xn, ly, nHeads, d) {
-    const Ln = Xn.length, dh = d / nHeads;
-    const Q = Xn.map((v) => addv(matVec(ly.Wq, v), ly.bq));
-    const K = Xn.map((v) => addv(matVec(ly.Wk, v), ly.bk));
-    const V = Xn.map((v) => addv(matVec(ly.Wv, v), ly.bv));
-    const scale = 1 / Math.sqrt(dh);
-    const out = [];
-    for (let i = 0; i < Ln; i++) {
-      const o = new Float64Array(d);
-      for (let head = 0; head < nHeads; head++) {
-        const off = head * dh;
-        let mx = -Infinity; const sc = new Float64Array(i + 1);
-        for (let j = 0; j <= i; j++) { let s = 0; for (let t = 0; t < dh; t++) s += Q[i][off + t] * K[j][off + t]; s *= scale; sc[j] = s; if (s > mx) mx = s; }
-        let sum = 0; for (let j = 0; j <= i; j++) { sc[j] = Math.exp(sc[j] - mx); sum += sc[j]; }
-        for (let j = 0; j <= i; j++) { const w = sc[j] / sum; for (let t = 0; t < dh; t++) o[off + t] += w * V[j][off + t]; }
-      }
-      out.push(addv(matVec(ly.Wo, o), ly.bo));           // 出力射影
-    }
-    return out;
-  }
   // 1つのクエリ q を、キャッシュ済み K/V 全位置に対して注意（KVキャッシュ生成用）。→ [d]
   function attendOneQuery(q, Karr, Varr, nHeads, d) {
     const dh = d / nHeads, P = Karr.length, scale = 1 / Math.sqrt(dh);
@@ -227,14 +206,22 @@
   // ペナルティを掛けて分布をデータ水準(maj7 4.5%・sus 3.8%・分数7.4%)に近づける。
   const TOKEN_SHARE_CAP = 0.28;                               // 1コードの出現率上限
   const CAT_SHARE_CAP = { slash: 0.15, maj7: 0.12, sus: 0.10 };
+  // 予算管理のカテゴリ判定。ここが唯一の規則で、語彙の索引(catCountsOf)と生成中のカウント
+  // (bumpCats)の両方がこれを使う。片方だけ変えると、ボーナスは付くのに予算に乗らない（逆も）。
+  // 1つのトークンは複数カテゴリに属しうる（例: Imaj7/5 は slash かつ maj7）ので、else if にしない。
+  const CHORD_CATS = {
+    slash: (t) => t.includes("/"),
+    maj7: (t) => /maj7|maj9|mM7/.test(t),
+    sus: (t) => /sus/.test(t),
+  };
+  const newCatCount = () => { const c = {}; for (const k in CHORD_CATS) c[k] = 0; return c; };
+  const bumpCats = (tok, cnt) => { for (const k in CHORD_CATS) if (CHORD_CATS[k](tok)) cnt[k]++; };
   function catCountsOf(vocab) {
-    const idx = { slash: [], maj7: [], sus: [] };
+    const idx = {}; for (const k in CHORD_CATS) idx[k] = [];
     for (let i = 0; i < vocab.length; i++) {
       const t = vocab[i];
       if (t === HOLD || t[0] === "<") continue;
-      if (t.includes("/")) idx.slash.push(i);
-      if (/maj7|maj9|mM7/.test(t)) idx.maj7.push(i);
-      if (/sus/.test(t)) idx.sus.push(i);
+      for (const k in CHORD_CATS) if (CHORD_CATS[k](t)) idx[k].push(i);
     }
     return idx;
   }
@@ -448,17 +435,9 @@
       // 強弱曲線モデル（任意）: 小節特徴 → 曲内zベロシティ。曲調に応じた盛り上げを学習済み
       const dy = model.dyn;
       this.dyn = dy ? { H: dy.H, feat: dy.feat, layers: toLayers(dy), Wout: dy.Wout, bout: dy.bout } : null;
-      // 伴奏（コンプ）モデル（任意）：コード条件つきに16ステップの多声フレームを生成
-      const cp = model.comp;
-      this.comp = cp ? {
-        H: cp.H, layers: toLayers(cp), nbins: cp.nbins, binLo: cp.binLo, steps: cp.steps,
-        embChd: cp.emb_chd, Wout: cp.Wout, bout: cp.bout,
-        ctxIdx: Object.fromEntries(cp.ctxVocab.map((t, i) => [t, i])),
-      } : null;
     }
 
     static available() { return typeof window !== "undefined" && !!window.COMPOSER_MODEL; }
-    hasComp() { return !!this.comp; }
     genreList() { return this.genres && this.genres.length > 1 ? this.genres.slice() : null; }
 
     // EOS（曲の終わり）までサンプルして「可変長」のコード進行を作る。曲の長さをモデルが決める。
@@ -478,7 +457,7 @@
         let prev = bos; const out = [];
         let curChord = null, curInfo = null, run = 0;            // 現在のコードと持続拍数
         let evCount = 0, richCount = 0;                          // コードチェンジ数と彩りの数（予算制御）
-        const tokCount = new Map(), catCount = { slash: 0, maj7: 0, sus: 0 };   // 語彙偏りの追跡
+        const tokCount = new Map(), catCount = newCatCount();   // 語彙偏りの追跡
         let endedByEos = false;                                  // EOSで閉じたか（打ち切りとの区別）
         for (let i = 0; i < maxBeats; i++) {
           const h = runStack(concat(m.emb[prev], gv), states, m.layers);
@@ -499,9 +478,7 @@
             curChord = tok; curInfo = theoryInfoOf(tok); run = 1; evCount++;
             if (colorBonusOf(tok) > 0) richCount++;
             tokCount.set(tok, (tokCount.get(tok) || 0) + 1);
-            if (tok.includes("/")) catCount.slash++;
-            if (/maj7|maj9|mM7/.test(tok)) catCount.maj7++;
-            if (/sus/.test(tok)) catCount.sus++;
+            bumpCats(tok, catCount);
           }
           out.push(tok); prev = idx;
         }
@@ -513,50 +490,6 @@
       }
       while (best.length < minBeats) best.push(best[best.length - 4] || "I");
       return best;
-    }
-
-    // コード進行（ローマ数字列）を生成。bars 個ちょうど（各小節の先頭拍コード）。開始I・終止Iを軽く強制。
-    // 進行が単調（同じコードばかり）なら数回まで再サンプルして変化をつける。
-    generateChords(bars, temperature, genre) {
-      if (this.chordTF) {
-        const m = this.chordTF, bos = m.idx[this.special.bos], eos = m.idx[this.special.eos];
-        const cache = this._tfNewCache(), out = [];
-        let y = this._tfStep(bos, cache);
-        for (let i = 0; i < bars * 4; i++) {              // 拍単位でサンプル（保持トークン込み）
-          let idx;
-          if (i === 0 && m.idx.I != null) idx = m.idx.I;
-          else idx = sample(biasWeakBeat(y, m.idx[HOLD], i), temperature, new Set([bos, eos]));
-          out.push(m.vocab[idx]);
-          y = this._tfStep(idx, cache);
-        }
-        const heads = expandHolds(out).filter((_, i) => i % 4 === 0);   // 小節頭のコードだけ返す
-        if (m.idx.I != null && bars >= 1) heads[bars - 1] = "I";
-        return heads;
-      }
-      let best = null, bestDistinct = -1;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const seq = this._sampleChords(bars, temperature, genre);
-        const distinct = new Set(seq).size;
-        if (distinct > bestDistinct) { bestDistinct = distinct; best = seq; }
-        if (bars < 3 || distinct >= 3) break;                 // 3種以上あれば十分
-      }
-      return best;
-    }
-
-    // Transformer 前向き：ids（トークン列）→ 最後の位置の logits（次トークン分布）。
-    _tfLogits(ids) {
-      const m = this.chordTF, d = m.dModel, L = ids.length;
-      let X = ids.map((id, p) => addv(m.embTok[id], m.posEmb[Math.min(p, m.maxPos - 1)]));
-      for (const layer of m.layers) {
-        const Xn = X.map((v) => layerNorm(v, layer.ln1_g, layer.ln1_b));
-        const att = mhaCausal(Xn, layer, m.nHeads, d);
-        for (let i = 0; i < L; i++) X[i] = addv(X[i], att[i]);
-        const Xn2 = X.map((v) => layerNorm(v, layer.ln2_g, layer.ln2_b));
-        for (let i = 0; i < L; i++) X[i] = addv(X[i], ffn(Xn2[i], layer));
-      }
-      const last = layerNorm(X[L - 1], m.lnfG, m.lnfB);
-      const y = matVec(m.Wout, last); for (let k = 0; k < y.length; k++) y[k] += m.bout[k];
-      return y;
     }
 
     // 自己回帰生成用の空KVキャッシュ（層ごとに K/V を蓄積）。位置カウンタも保持。
@@ -604,7 +537,7 @@
         let y = this._tfStep(bos, cache);      // BOS投入 → 最初の分布
         let curChord = null, curInfo = null, run = 0;   // 現在のコードと持続拍数
         let evCount = 0, richCount = 0;        // コードチェンジ数と彩りの数（予算制御）
-        const tokCount = new Map(), catCount = { slash: 0, maj7: 0, sus: 0 };   // 語彙偏りの追跡
+        const tokCount = new Map(), catCount = newCatCount();   // 語彙偏りの追跡
         let endedByEos = false;                // EOSで閉じたか（打ち切りとの区別）
         for (let i = 0; i < maxBeats; i++) {
           let idx;
@@ -624,9 +557,7 @@
             curChord = tok; curInfo = theoryInfoOf(tok); run = 1; evCount++;
             if (colorBonusOf(tok) > 0) richCount++;
             tokCount.set(tok, (tokCount.get(tok) || 0) + 1);
-            if (tok.includes("/")) catCount.slash++;
-            if (/maj7|maj9|mM7/.test(tok)) catCount.maj7++;
-            if (/sus/.test(tok)) catCount.sus++;
+            bumpCats(tok, catCount);
           }
           out.push(tok);
           y = this._tfStep(idx, cache);        // 次トークンをキャッシュに追記
@@ -639,27 +570,6 @@
       }
       while (best.length < minBeats) best.push(best[best.length - 4] || "I");
       return best;
-    }
-
-    _sampleChords(bars, temperature, genre) {
-      const m = this.chord;
-      const gv = genreVec(m, genre);
-      const bos = m.idx[this.special.bos], eos = m.idx[this.special.eos];
-      const banned = new Set([bos, eos]);   // 生成中は特殊トークンを禁止（長さを制御）
-      const states = newStates(m.layers.length, m.H);
-      let prev = bos;
-      const out = [];
-      for (let i = 0; i < bars * 4; i++) {                     // 拍単位でサンプル（保持トークン込み）
-        const h = runStack(concat(m.emb[prev], gv), states, m.layers);
-        let idx;
-        if (i === 0 && m.idx.I != null) idx = m.idx.I;         // 主音から始める
-        else idx = sample(biasWeakBeat(logits(h, m), m.idx[HOLD], i), temperature, banned);
-        out.push(m.vocab[idx]);
-        prev = idx;
-      }
-      const heads = expandHolds(out).filter((_, i) => i % 4 === 0);   // 小節頭のコードだけ返す
-      if (m.idx.I != null && bars >= 1) heads[bars - 1] = "I";  // 終止感（トニックで終わる）
-      return heads;
     }
 
     // 拍ごとのコード列 beatChords（長さ=4×小節数）に沿ってメロディを生成。
@@ -829,92 +739,6 @@
       }
       // 3点移動平均で滑らかに（小節単位のギザつきを抑える）
       return curve.map((v, i) => (curve[Math.max(0, i - 1)] + v + curve[Math.min(curve.length - 1, i + 1)]) / 3);
-    }
-
-    // 学習した伴奏モデルで、1コード分の伴奏イベント [{at:拍, midis:[…], dur:拍}] を生成。
-    // roman=コード（文脈）, rootPc=そのコードの根音ピッチクラス（絶対音への変換用）。
-    generateComp(roman, rootPc, temperature) {
-      const m = this.comp;
-      if (!m) return null;
-      const unk = m.ctxIdx[this.special.unk] != null ? m.ctxIdx[this.special.unk] : 0;
-      const ctx = m.ctxIdx[roman] != null ? m.ctxIdx[roman] : unk;
-      const ctxVec = m.embChd[ctx];
-      const heat = Math.max(0.4, Math.min(1.6, temperature || 0.9));
-      const states = newStates(m.layers.length, m.H);
-      let prev = new Float64Array(m.nbins);
-      const rolls = [];
-      for (let s = 0; s < m.steps; s++) {
-        const x = new Float64Array(m.nbins + ctxVec.length);
-        x.set(prev, 0); x.set(ctxVec, m.nbins);
-        const h = runStack(x, states, m.layers);
-        const y = logits(h, m);
-        const frame = new Float64Array(m.nbins);
-        const cand = [];
-        for (let b = 0; b < m.nbins; b++) {
-          const p = 1 / (1 + Math.exp(-y[b] / heat));
-          if (Math.random() < p) cand.push([p, b]);
-          else if (p > 0.4) cand.push([p, b]);          // 強い候補は温度に関わらず拾う
-        }
-        cand.sort((a, b) => b[0] - a[0]);
-        for (const [, b] of cand.slice(0, 6)) frame[b] = 1;  // 1ステップ最大6声で濁りを防ぐ
-        rolls.push(frame);
-        prev = frame;
-      }
-      return this._rollToEvents(rolls, rootPc);
-    }
-
-    // 16ステップのピアノロール → ノートイベント（各ビンの連続ONを1音にまとめる＝持続/アルペジオ）
-    _rollToEvents(rolls, rootPc) {
-      const m = this.comp;
-      const events = [];
-      const stepBeats = 4 / m.steps;
-      for (let b = 0; b < m.nbins; b++) {
-        let s = 0;
-        while (s < m.steps) {
-          if (rolls[s][b]) {
-            let e = s + 1; while (e < m.steps && rolls[e][b]) e++;
-            const midi = 48 + rootPc + (m.binLo + b);
-            if (midi >= 28 && midi <= 100) events.push({ at: s * stepBeats, midis: [midi], dur: (e - s) * stepBeats });
-            s = e;
-          } else s++;
-        }
-      }
-      return events;
-    }
-
-    // コード列全体の伴奏を「状態を引き継いで」連続生成し、小節ごとのイベント列を返す。
-    // 小節をまたいでLSTMの状態と直前フレームを保つので、グルーヴが途切れず一貫する。
-    generateCompSequence(romans, rootPcs, temperature) {
-      const m = this.comp;
-      if (!m) return null;
-      const unk = m.ctxIdx[this.special.unk] != null ? m.ctxIdx[this.special.unk] : 0;
-      const heat = Math.max(0.4, Math.min(1.6, temperature || 0.9));
-      const states = newStates(m.layers.length, m.H);
-      let prev = new Float64Array(m.nbins);
-      const perBar = [];
-      for (let bi = 0; bi < romans.length; bi++) {
-        const ctx = m.ctxIdx[romans[bi]] != null ? m.ctxIdx[romans[bi]] : unk;
-        const ctxVec = m.embChd[ctx];
-        const rolls = [];
-        for (let s = 0; s < m.steps; s++) {
-          const x = new Float64Array(m.nbins + ctxVec.length);
-          x.set(prev, 0); x.set(ctxVec, m.nbins);
-          const h = runStack(x, states, m.layers);
-          const y = logits(h, m);
-          const frame = new Float64Array(m.nbins);
-          const cand = [];
-          for (let b = 0; b < m.nbins; b++) {            // 純ベルヌーイ抽選＝音が付いたり消えたりして再発音（リズムの動き）が出る
-            const p = 1 / (1 + Math.exp(-y[b] / heat));
-            if (Math.random() < p) cand.push([p, b]);
-          }
-          cand.sort((a, b) => b[0] - a[0]);
-          for (const [, b] of cand.slice(0, 6)) frame[b] = 1;
-          rolls.push(frame);
-          prev = frame;                                  // 直前フレームを次小節へ引き継ぐ
-        }
-        perBar.push(this._rollToEvents(rolls, rootPcs[bi]));
-      }
-      return perBar;
     }
   }
 
