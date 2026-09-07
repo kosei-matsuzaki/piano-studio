@@ -20,11 +20,11 @@ class FreeMode {
     this.chordEl = document.getElementById("free-chord");
     this.degreesEl = document.getElementById("free-degrees");
     this.staffEl2 = document.getElementById("free-staff");     // 押している音のリアルタイム五線
-    this.liveEl = document.getElementById("insp-live");         // インスペクタの「いま鳴っている和音」
+    this.liveEl = document.getElementById("insp-live");         // 鍵盤の上に浮く「いま鳴っている和音」
     this._lastChord = null;
   }
   update(notes) {
-    // 鍵盤を弾いている間だけインスペクタに出す。弾いていないときは「選択中の音符」に譲る
+    // 鍵盤を弾いている間だけ鍵盤の上に出す。弾いていないときは何も出さない
     // ＝自由演奏が専用モードではなく、いつでも使える表示になる。
     if (this.liveEl) this.liveEl.hidden = !notes.length;
     document.body.classList.toggle("playing", notes.length > 0);

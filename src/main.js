@@ -2,12 +2,12 @@
 //
 // このアプリの本体は「楽譜をつくること」＝楽譜エディタ。モードタブは持たない。
 // AI生成と音楽Tipsは作業を中断させないドロワーとして開き、
-// 自由演奏（弾いてコードを見る）はインスペクタの「いま鳴っている和音」に溶けている。
+// 自由演奏（弾いてコードを見る）は、鍵盤の上に浮く「いま鳴っている和音」に溶けている。
 
 const piano = new Piano(document.getElementById("piano"));
 
 // 各機能。editor が常時の作業対象で、compose / learn はドロワーの中身。
-// free は「弾いた音の表示」だけを受け持つ（画面はインスペクタの一部）。
+// free は「弾いた音の表示」だけを受け持つ（画面は鍵盤の上に浮くパネル）。
 const modes = {
   free: new FreeMode(piano),
   learn: new LearnMode(piano),
@@ -19,7 +19,7 @@ const modes = {
 let currentMode = "editor";
 
 // 鍵盤の状態が変わるたびに通知する。
-// インスペクタの「いま鳴っている和音」は、どのモードにいても常に更新する
+// 「いま鳴っている和音」は、どのモードにいても常に更新する
 // （弾けば必ず今の和音が読める＝自由演奏が特別なモードでなくなる）。
 piano.onChange((notes) => {
   modes.free.update(notes);
@@ -38,32 +38,56 @@ function switchMode(mode) {
 }
 document.body.dataset.mode = currentMode;
 
-// ---- ドロワー（AI生成 / 音楽Tips）----
-// 開いている間はそのドロワーが鍵盤入力を受け取り、閉じるとエディタへ戻る。
+// ---- 左の列のタブ（楽譜 / AI生成 / Tips）----
+// 楽譜はこの列の中に出る。AI生成と Tips は幅が要るのでドロワーとして左から出し、
+// 開いている間はそちらが鍵盤入力を受け取る。楽譜へ戻すとエディタへ戻る。
 const scrim = document.getElementById("drawer-scrim");
 const DRAWERS = {
-  "drawer-ai": { btn: "open-ai", mode: "compose" },
-  "drawer-tips": { btn: "open-tips", mode: "learn" },
+  "drawer-ai": { btn: "tab-ai", mode: "compose" },
+  "drawer-tips": { btn: "tab-tips", mode: "learn" },
 };
+const libTab = document.getElementById("tab-lib");
 let openDrawer = null;
+
+function markTab(btn, on) {
+  if (!btn) return;
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-selected", on ? "true" : "false");
+}
 
 function setDrawer(id) {
   Object.entries(DRAWERS).forEach(([did, d]) => {
     const el = document.getElementById(did);
-    const btn = document.getElementById(d.btn);
     const on = did === id;
     if (el) el.hidden = !on;
-    if (btn) { btn.classList.toggle("on", on); btn.setAttribute("aria-expanded", on ? "true" : "false"); }
+    markTab(document.getElementById(d.btn), on);
   });
+  markTab(libTab, !id);
   if (scrim) scrim.hidden = !id;
   document.body.classList.toggle("drawer-open", !!id);
   openDrawer = id;
   switchMode(id ? DRAWERS[id].mode : "editor");
 }
 
+// タブなので、選んであるものをもう一度押しても閉じない。楽譜へ戻すのが「閉じる」。
 Object.entries(DRAWERS).forEach(([id, d]) => {
   const btn = document.getElementById(d.btn);
-  if (btn) btn.addEventListener("click", () => setDrawer(openDrawer === id ? null : id));
+  if (btn) btn.addEventListener("click", () => setDrawer(id));
+});
+if (libTab) libTab.addEventListener("click", () => setDrawer(null));
+
+// タブの帯の中は ←→ ↑↓ で移動する（畳むと縦に並ぶので両方受ける）。
+const tabStrip = ["tab-lib", "tab-ai", "tab-tips"].map((id) => document.getElementById(id));
+tabStrip.forEach((btn, i) => {
+  if (!btn) return;
+  btn.addEventListener("keydown", (e) => {
+    const step = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1
+      : (e.key === "ArrowLeft" || e.key === "ArrowUp") ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = tabStrip[(i + step + tabStrip.length) % tabStrip.length];
+    if (next) { next.focus(); next.click(); }
+  });
 });
 document.querySelectorAll("[data-close]").forEach((b) =>
   b.addEventListener("click", () => setDrawer(null)));
@@ -73,9 +97,9 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && openDrawer) { e.preventDefault(); e.stopPropagation(); setDrawer(null); }
 }, true);
 
-// ---- 左右パネルの開閉 ----
-// 楽譜の幅を最大化したいときに、ライブラリ／インスペクタを畳めるようにする。
-[["lib-toggle", "lib-hidden", "ライブラリ"], ["insp-toggle", "insp-hidden", "インスペクタ"]].forEach(([id, cls, name]) => {
+// ---- 左の列の開閉 ----
+// 楽譜の幅を最大化したいときに畳める。
+[["lib-toggle", "lib-hidden", "サイドバー"]].forEach(([id, cls, name]) => {
   const btn = document.getElementById(id);
   if (!btn) return;
   const apply = (hidden) => {
@@ -113,7 +137,7 @@ window.addEventListener("keydown", (e) => {
 
 // ---- ウィンドウリサイズ ----
 // 画面左端ドッキングのサイドレール用に、ヘッダー・下部ドックの実高さをCSS変数へ反映
-const appBarEl = document.querySelector(".app-bar");
+const appBarEl = document.querySelector(".topbar");
 const pianoWrapEl = document.querySelector(".piano-wrap");
 function updateRailBounds() {
   const st = document.documentElement.style;
@@ -192,6 +216,8 @@ window.addEventListener("keydown", async (e) => {
   if (e.defaultPrevented) return;
   // フォーム操作中（select等）はピアノ入力を無効化
   if (["select", "input", "textarea"].includes(document.activeElement.tagName.toLowerCase())) return;
+  // セレクトの一覧（自前の div）を開いている間も、鍵盤へは流さない
+  if (typeof SelectMenu !== "undefined" && SelectMenu.isOpen()) return;
 
   // 矢印上下でオクターブ変更
   if (e.key === "ArrowUp") { e.preventDefault(); piano.shiftOctave(1); return; }
@@ -338,22 +364,6 @@ kbdToggle.addEventListener("click", () => {
   try { localStorage.setItem("piano-kbd-hidden", kbdHidden ? "1" : "0"); } catch (e) {}
 });
 
-// ---- 設定ポップオーバー（音色・キー） ----
-// 演奏中に触らないコントロールはバーから畳み、必要なときだけ開く。
-(function initSettingsPop() {
-  const btn = document.getElementById("settings-btn");
-  const pop = document.getElementById("settings-pop");
-  if (!btn || !pop) return;
-  const setOpen = (open) => {
-    pop.hidden = !open;
-    btn.classList.toggle("on", open);
-    btn.setAttribute("aria-expanded", open ? "true" : "false");
-  };
-  btn.addEventListener("click", (e) => { e.stopPropagation(); setOpen(pop.hidden); });
-  pop.addEventListener("click", (e) => e.stopPropagation());     // 中の select 操作で閉じない
-  document.addEventListener("click", () => setOpen(false));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
-})();
 
 // 初期表示。エディタが常時の作業対象なので、起動時にそのまま開く
 // （以前はタブ切り替えが enter() を呼んでいた）。

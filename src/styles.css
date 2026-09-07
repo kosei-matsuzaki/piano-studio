@@ -7,8 +7,8 @@
    配色の方針（重要）:
    - 主役色はティール1系統のみ（--accent / --accent-deep）。紫は使わない。
      紫→ティールのグラデは生成AI系サービスで最も多用されていて「テンプレート」に見えるため。
-   - --grad（グラデーション）は「主要操作」＝ .btn だけに使う。表示専用の文字は単色にして、
-     「操作できるもの」と「見るだけのもの」を見た目で区別する。
+   - グラデーションは使わない。ボタンは塗らず、線と文字で組み立てる（輪郭の丸薬）。
+     「操作できるもの」と「見るだけのもの」は、面の有無ではなく枠と文字色で区別する。
    - 押鍵も主役色に統一（黄をやめる）。ヒント鍵とは「色」ではなく
      「ヒント＝枠のアウトライン＋点滅／押鍵＝面の塗り」という表現で区別する。
    - --correct / --danger は学習の正誤にだけ使う。
@@ -64,8 +64,6 @@
   --accent-soft: rgba(63, 224, 203, 0.12);
   --accent-2-soft: rgba(63, 224, 203, 0.12);
   /* 主要操作(.btn)専用。同系のティール内で明度だけを動かす */
-  --grad: linear-gradient(135deg, #5cf0dc 0%, #3fe0cb 45%, #14b8a6 100%);
-  --grad-soft: linear-gradient(135deg, rgba(92, 240, 220, 0.16), rgba(20, 184, 166, 0.16));
 
   /* 状態色（押鍵も主役色に統一。correct/danger は学習の正誤専用） */
   --pressed: #3fe0cb;
@@ -78,6 +76,16 @@
   --paper-2: #eef4f3;
   --paper-border: rgba(206, 222, 219, 0.9);
   --paper-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+
+  /* 楽譜のインク 8 色。これで全部、足さない。紫は楽譜のインクにだけ許す */
+  --ink: #2a2e48;          /* 小節線・スラー。いちばん濃い主線 */
+  --ink-2: #41476f;        /* 音名ラベル・発想標語 */
+  --ink-3: #9aa0c8;        /* 小節番号。いちばん淡い */
+  --ink-dyn: #8a3ec0;      /* 強弱記号・クレシェンド */
+  --ink-solfege: #6a3ec0;  /* 階名（ドレミ） */
+  --ink-mark: #4a57d6;     /* 度数ブラケットの文字 */
+  --ink-mark-line: #6573e6; /* 度数ブラケットの線 */
+  --ink-cursor: #7c8bff;   /* プレイヘッド */
 
   /* 鍵盤 */
   --felt: linear-gradient(180deg, #3fe0cb, #0e6f65);
@@ -92,6 +100,38 @@
   --radius: 12px;
   --radius-sm: 8px;
   --radius-xs: 6px;
+
+  /* 字の尺度 7 段（docs/design.md）。中間値を作らない。迷ったら --fs-sm へ寄せる */
+  --fs-micro: 0.62rem;      /* 度数・小さな注記 */
+  --fs-xs: 0.72rem;         /* ラベル・チップ */
+  --fs-sm: 0.82rem;         /* 基準。UI の大半はこれ */
+  --fs-md: 0.95rem;         /* 本文・入力欄 */
+  --fs-lg: 1.10rem;         /* 小見出し */
+  --fs-xl: 1.35rem;         /* 見出し */
+  --fs-display: 2.70rem;    /* いま鳴っている和音だけ */
+
+  /* 動き 3 段。応答の速さで、演出の長さではない */
+  --dur-instant: 0.06s;     /* 押鍵・キー反応。遅れると楽器として壊れる */
+  --dur-base: 0.15s;        /* ホバー・選択・色の変化 */
+  --dur-slow: 0.3s;         /* ドロワー・パネルの開閉 */
+
+  /* 押す物理。鍵盤の内側の影と同じものを、操作するもの全部に当てる。
+     --lit は上端の光（浮いていない面が光を受ける線）、--dip は寝床へ沈んだ影。対で使う */
+  --lit: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+
+  /* コントロールの高さ 3 段。ここに無い高さを作らない ＝ 肩が揃わなくなる */
+  --ctl-h-sm: 28px;         /* パネル内の詰まった行 */
+  --ctl-h: 34px;            /* 既定。ツールバーの基準 */
+  --ctl-h-lg: 44px;         /* 主要操作と、触る的が要るもの */
+
+  /* 楽譜の列の左右余白。楽譜だけこれを打ち消して端まで広げるので 1 か所で持つ */
+  --gutter: clamp(14px, 2vw, 26px);
+  --dip: inset 0 2px 5px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(0, 0, 0, 0.22);
+
+  /* 反復（リズム）。上の 3 段とは別カテゴリで、拍や可読性が決める */
+  --beat-metro: 0.5s;       /* 120bpm の 1 拍。テンポと対応させる */
+  --beat-caret: 1.05s;      /* 文字カーソル。速くすると読めない */
+  --beat-hint: 1.4s;        /* ヒント鍵。急かさない速さ */
 }
 
 /* ライト：OS設定がライト かつ ダーク固定でない / または明示ライト */
@@ -132,8 +172,6 @@
     --accent-ink: #ffffff;
     --accent-soft: rgba(13, 148, 136, 0.1);
     --accent-2-soft: rgba(13, 148, 136, 0.1);
-    --grad: linear-gradient(135deg, #14b8a6 0%, #0d9488 45%, #0f766e 100%);
-    --grad-soft: linear-gradient(135deg, rgba(20, 184, 166, 0.14), rgba(15, 118, 110, 0.14));
 
     --pressed: #0d9488;
     --correct: #1f9d57;
@@ -188,8 +226,6 @@
   --accent-ink: #ffffff;
   --accent-soft: rgba(13, 148, 136, 0.1);
   --accent-2-soft: rgba(13, 148, 136, 0.1);
-  --grad: linear-gradient(135deg, #14b8a6 0%, #0d9488 45%, #0f766e 100%);
-  --grad-soft: linear-gradient(135deg, rgba(20, 184, 166, 0.14), rgba(15, 118, 110, 0.14));
 
   --pressed: #0d9488;
   --correct: #1f9d57;
@@ -228,14 +264,17 @@ body {
   height: 100vh;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color var(--dur-slow) ease, color var(--dur-slow) ease;
 }
 
 button, select, input { font-family: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* フォーカスの輪郭は消さない（キーボードで弾くアプリなので位置が見えないのは致命的）。
+   ただし --accent を 2px 浮かせると強すぎるので、--accent-deep を縁に沿わせる。
+   コントラストは dark 7.6:1 / light 5.5:1 で、下限 3:1 を満たす。 */
+:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
 
 /* 数字・コード名は等幅数字＋単純字形にして「音楽ソフトらしい緊張感」を出す（E-1）。 */
-.np-chord, .np-notes, .cmp-name, .cmp-roman, .ed-chip-name, .quiz-chord,
+.np-chord, .np-notes, .cmp-name, .cmp-roman, .quiz-chord,
 #metro-label, #oct-label, #cmp-bpm-label, #ed-bpm-label, .slide-counter,
 .rail-progress-text, .progress-text, .cmp-sec-letter, .cmp-sec-range, .np-deg {
   font-feature-settings: var(--num);
@@ -249,7 +288,7 @@ button, select, input { font-family: inherit; }
   border-radius: 0;
   box-shadow: none;
 }
-.hint { color: var(--muted); font-size: 0.86rem; line-height: 1.65; }
+.hint { color: var(--muted); font-size: var(--fs-sm); line-height: 1.65; }
 
 /* 和文ラベル：字間を掛けず、そのぶん 1px 大きく（欧文用の字間＋大文字化は .label-en 側）。 */
 .np-label, .quiz-label, .rail-title, .fs-title, .ed-label, .field > span, .slide-topic {
@@ -270,7 +309,7 @@ button, select, input { font-family: inherit; }
 .lead-more > summary {
   display: inline-block;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -286,7 +325,7 @@ button, select, input { font-family: inherit; }
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
 }
-.lead-more-body p { margin: 0 0 8px; color: var(--muted); font-size: 0.86rem; line-height: 1.7; }
+.lead-more-body p { margin: 0 0 8px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.7; }
 .lead-more-body p:last-child { margin-bottom: 0; }
 .lead-more-body b { color: var(--text); }
 
@@ -299,36 +338,28 @@ button, select, input { font-family: inherit; }
 }
 .empty-state[hidden] { display: none; }
 .empty-art { color: var(--muted-2); opacity: 0.6; margin-bottom: 4px; }
-.empty-title { margin: 0; font-size: 0.94rem; font-weight: 700; color: var(--text); }
-.empty-sub { margin: 0 0 14px; font-size: 0.84rem; color: var(--muted); line-height: 1.7; }
+.empty-title { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text); }
+.empty-sub { margin: 0 0 14px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.7; }
 
 /* ===== 上部アプリバー ===== */
-.app-bar {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 20px;
-  /* 曲情報が折り返して2行になっても上下が詰まらないよう、バー自体に縦の余白を持たせる
-     （以前は .brand の padding だけが高さを作っていたので、折り返すと端に貼り付いていた）。 */
-  padding: 10px clamp(18px, 3vw, 32px);
-  background: var(--bar);
-  border-bottom: 1px solid var(--border-soft);
-  backdrop-filter: blur(16px) saturate(1.2);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+/* 上端バー。画面幅いっぱいのヘッダーを持たず、楽譜の列の中に置く
+   （アプリ名はサイドバーへ移した）。縦を稼ぐため境界は罫線 1 本だけ。 */
+.topbar {
   flex: 0 0 auto;
-  z-index: 5;
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 0 0 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-soft);
 }
-/* ヘッダはロゴマーク＋製品名＋タブ＋テーマ切替だけ。サブタイトルは自由演奏の空状態へ移した（G-1）。 */
-.brand { display: flex; align-items: center; gap: 11px; min-width: 0; align-self: center; }
 .brand-logo {
-  width: 34px; height: 34px;
+  width: 26px; height: 26px;
   display: grid; place-items: center;
   color: var(--accent);
 }
 .brand-logo svg { display: block; width: 100%; height: 100%; }
-.brand h1 {
+.side-brand h1 {
   margin: 0;
-  font-size: 1.06rem;
+  font-size: var(--fs-md);
   font-weight: 800;
   letter-spacing: -0.01em;
   color: var(--text);
@@ -357,11 +388,11 @@ button, select, input { font-family: inherit; }
   padding: 8px 16px;
   border-radius: 999px;
   cursor: pointer;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   letter-spacing: 0.2px;
   white-space: nowrap;
-  transition: color 0.18s, background-color 0.18s, box-shadow 0.18s;
+  transition: color var(--dur-base), background-color var(--dur-base), box-shadow var(--dur-base);
 }
 .tab:hover { color: var(--text); }
 /* グラデは主要操作(.btn)専用。タブは単色のアクセント面にする（D-2）。 */
@@ -371,59 +402,61 @@ button, select, input { font-family: inherit; }
   box-shadow: 0 4px 14px -6px rgba(63, 224, 203, 0.6);
 }
 
-.app-bar-end { justify-self: end; display: flex; align-items: center; gap: 10px; }
+.topbar-end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+/* 上端バーの中の帯は伸ばさない。入り切らないときは帯の中だけ横に送る
+   （行を増やして楽譜を削らないため） */
+.topbar .band { flex: 0 1 auto; overflow-x: auto; }
 
 /* アプリバーの曲情報（曲名・キー・拍子・テンポ）。制作ソフトなので常に見えている。 */
-/* 曲情報の並び。ラベルと入力の間(8px)より、項目どうしの間(22px)をはっきり広くとる。
-   同じくらいの間隔だと「拍子」が直前の select に付いて見えて、どのラベルがどの入力の
-   ものか読み取れなくなる。 */
-.song-bar { display: flex; align-items: center; gap: 22px; row-gap: 8px; min-width: 0; flex-wrap: wrap; }
+/* キーと拍子は札を箱の中に持つ（.selbox > .selcap）ので、どのラベルがどの入力かは箱が示す。
+   間隔を広げて対応づけを作る必要がないぶん、項目どうしは詰めてよい。
+   札を外に置くテンポ（.song-field）だけ、ラベルと入力の間より広い間が要る。 */
+.topbar-song { display: flex; align-items: center; gap: 12px; row-gap: 8px; min-width: 0; flex-wrap: wrap; }
 .song-title {
-  height: 32px;
+  height: var(--ctl-h);
   width: clamp(120px, 18vw, 240px);
   padding: 0 11px;
   background: var(--surface-1);
   color: var(--text);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 0.92rem; font-weight: 700;
-  transition: border-color 0.15s, background 0.15s;
+  font-size: var(--fs-md); font-weight: 700;
+  transition: border-color var(--dur-base), background var(--dur-base);
 }
 .song-title:hover { border-color: var(--border); }
-.song-title:focus-visible { border-color: var(--accent); outline: none; background: var(--surface-2); }
-.song-field { display: flex; align-items: center; gap: 8px; font-size: 0.7rem; font-weight: 700; color: var(--muted-2); white-space: nowrap; }
-.song-field select { height: 32px; padding: 0 26px 0 9px; font-size: 0.82rem; }
-.song-key { display: flex; gap: 5px; }
-.song-key #ed-key { max-width: 118px; }
-.song-key #ed-mode { max-width: 84px; }
+.song-title:focus-visible { background: var(--surface-2); }
+.song-field { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted-2); white-space: nowrap; }
+#ed-key { max-width: 84px; }
+#ed-mode { max-width: 84px; }
 #ed-timesig { max-width: 160px; }
-.song-sep { width: 1px; align-self: center; height: 22px; background: var(--border-soft); margin: 0 -6px; }
-.stepper-sm { height: 30px; }
-.stepper-sm .step-btn { width: 24px; height: 24px; font-size: 0.95rem; }
-.stepper-sm #ed-bpm-label { min-width: 34px; text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--accent); }
-.transport { display: flex; gap: 8px; }
-.transport .btn { height: 34px; padding-top: 0; padding-bottom: 0; }
+.stepper-sm #ed-bpm-label { min-width: 34px; text-align: center; font-size: var(--fs-sm); font-weight: 700; color: var(--accent); }
+/* 再生・停止・メトロノームはパート追加と並べて右端へ寄せる（楽譜のすぐ上） */
+.transport { display: flex; gap: 6px; }
+.ed-staff-bar .transport { margin-left: auto; flex: none; }
+.transport .btn { height: var(--ctl-h); padding-top: 0; padding-bottom: 0; }
 
 /* テーマトグル：太陽/月をクロスフェード */
 .theme-toggle {
   position: relative;
-  width: 40px; height: 40px;
+  /* 44px 四方（docs/design.md「アクセシビリティの下限」）。overflow:hidden で
+     疑似要素の当たり判定が切られるので、実寸で満たすしかない */
+  width: var(--ctl-h-lg); height: var(--ctl-h-lg);
   display: grid; place-items: center;
   border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-  color: var(--text);
+  border: none;
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
   overflow: hidden;
-  transition: border-color 0.18s, background-color 0.18s, transform 0.05s;
+  transition: background-color var(--dur-base), color var(--dur-base), transform var(--dur-instant);
 }
-.theme-toggle:hover { border-color: var(--border-strong); }
-.theme-toggle:active { transform: scale(0.94); }
+.theme-toggle:hover { color: var(--text); background: var(--surface-hover); }
+.theme-toggle:active { transform: translateY(1px); box-shadow: var(--dip); }
 .theme-ico {
   position: absolute;
   display: grid; place-items: center;
   line-height: 1;
-  transition: opacity 0.25s ease, transform 0.35s ease;
+  transition: opacity var(--dur-slow) ease, transform var(--dur-slow) ease;
 }
 .theme-ico-sun { color: var(--accent-deep); }
 .theme-ico-moon { color: var(--accent); }
@@ -439,119 +472,211 @@ button, select, input { font-family: inherit; }
 
 /* ===== ワークスペース ==============================================
    このアプリの本体は「楽譜をつくること」なので、楽譜が常に画面の中心にある。
-   左＝曲のライブラリ / 中央＝楽譜 / 右＝インスペクタ（選択中の和音・演奏中の和音）。
+   左＝3タブ（楽譜 / AI生成 / Tips）/ 右＝楽譜。
    モード切り替えは無く、AI生成と音楽Tipsだけがドロワーとして重なる。 */
 .workspace {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr) var(--insp-w, 288px);
+  grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr);
 }
-body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr) var(--insp-w, 288px); }
-body.insp-hidden .workspace { grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr) 34px; }
-body.lib-hidden.insp-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr) 34px; }
+body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr); }
 
-.lib, .inspector {
+.sidebar {
   display: flex;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
   background: var(--bar);
 }
-.lib { border-right: 1px solid var(--border-soft); }
-.inspector { border-left: 1px solid var(--border-soft); }
-.pane-head {
+.sidebar { border-right: 1px solid var(--border-soft); }
+/* サイドバーの頭＝アプリ名。一般的な Web アプリと同じく、ここがブランドの居場所 */
+.side-brand {
   flex: 0 0 auto;
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 10px 10px 10px 14px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 10px 12px 14px;
   border-bottom: 1px solid var(--border-soft);
 }
-.pane-title { font-size: 0.78rem; font-weight: 800; color: var(--muted); white-space: nowrap; }
-.pane-collapse {
-  flex: none;
-  width: 22px; height: 22px;
-  display: grid; place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+.side-brand .brand-logo { flex: none; color: var(--accent); }
+.side-brand h1 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.side-brand .pane-collapse { margin-left: auto; }
+/* 左の列のタブ。道具の切り替えはここ 1 か所だけに置く。
+   選んであるものは共通の「オンである」＝凹み＋下端 2px の線で示す。 */
+.side-tabs {
+  flex: 0 0 auto;
+  display: flex; gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.side-tab {
+  flex: 1 1 0; min-width: 0;
+  height: var(--ctl-h);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 8px;
   background: transparent;
   color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs); font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
-  font-size: 0.9rem; line-height: 1;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color var(--dur-base), background-color var(--dur-base);
 }
-.pane-collapse:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
+.side-tab:hover { color: var(--text); background: var(--surface-hover); }
+.side-tab.on {
+  color: var(--text);
+  background: var(--surface-inset);
+  box-shadow: var(--dip), inset 0 -2px 0 var(--accent);
+}
+.side-tab > span[data-icon] { flex: none; display: block; }
+.side-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; padding: 0; }
+.side-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 10px 8px 14px;
+}
+.side-actions { display: flex; align-items: center; gap: 4px; }
+/* 一覧の行はサイドバーの端まで。選択とホバーの面が幅いっぱいに伸びる。
+   文字の左端は 14px で、ブランド名と「楽譜」の見出しに揃える。 */
+.sidebar .ed-song-list { flex: 1 1 auto; min-height: 0; max-height: none; padding: 0 0 10px; gap: 0; }
+.sidebar .ed-song-item { border-radius: 0; padding-left: 14px; padding-right: 10px; }
+.sidebar .ed-restore { margin: 0; border-radius: 0; padding-left: 14px; padding-right: 10px; }
+/* 枠を持たない素のアイコン。単体で置く小さな操作を箱にすると、
+   サイドバーが「箱の集まり」に見える */
+.pane-collapse {
+  flex: none;
+  width: var(--ctl-h-sm); height: var(--ctl-h-sm);
+  display: grid; place-items: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-2);
+  cursor: pointer;
+  line-height: 1;
+  transition: color var(--dur-base), background var(--dur-base);
+}
+.pane-collapse:hover { color: var(--text); background: var(--surface-hover); }
 /* 畳んだ側はヘッダの開閉ボタンだけを残す */
-body.lib-hidden .lib .pane-title, body.insp-hidden .inspector .pane-title,
-body.lib-hidden .lib-body, body.insp-hidden .insp-body { display: none; }
-body.lib-hidden .lib .pane-head, body.insp-hidden .inspector .pane-head { padding: 10px 6px; justify-content: center; }
-body.lib-hidden #lib-toggle::before { content: "›"; }
-body.lib-hidden #lib-toggle { font-size: 0; }
-body.lib-hidden #lib-toggle::before { font-size: 0.9rem; }
-body.insp-hidden #insp-toggle { font-size: 0; }
-body.insp-hidden #insp-toggle::before { content: "‹"; font-size: 0.9rem; }
+body.lib-hidden .side-brand h1, body.lib-hidden .side-body { display: none; }
+body.lib-hidden .side-brand { padding: 12px 6px; justify-content: center; }
+/* 畳んだ列でもタブは残す。ここが消えると、開き直すまで AI生成 と Tips へ行けなくなる */
+body.lib-hidden .side-tabs { flex-direction: column; gap: 4px; padding: 8px 4px; }
+body.lib-hidden .side-tab { flex: none; width: 26px; height: 26px; padding: 0; }
+body.lib-hidden .side-tab-label { display: none; }
+body.lib-hidden .side-brand .brand-logo { display: none; }
+/* 開閉の向きは、線画を 2 つ入れて切り替える。
+   文字グリフ時代は font-size:0 と ::before の content で入れ替えていたが、
+   SVG では content を差し替えられない（線端の丸みが反転するので scaleX(-1) も使わない）。 */
+.pane-collapse .pane-ico { display: grid; place-items: center; }
+.pane-collapse .pane-ico.b { display: none; }
+body.lib-hidden #lib-toggle .pane-ico.a { display: none; }
+body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 
-.lib-body, .lib-inner { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; padding: 0 10px 10px; }
-.lib-body { padding: 0; }
-.lib-inner { padding: 10px; }
 
 /* 中央：楽譜の作業領域 */
 .score-area {
   min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
-  padding: 14px clamp(14px, 2vw, 26px) 12px;
+  padding: 10px var(--gutter);
   overflow: hidden;
 }
 
-/* インスペクタの中身 */
-.insp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px; }
-.insp-empty { margin: 0; color: var(--muted-2); font-size: 0.82rem; line-height: 1.7; }
-.insp-empty[hidden] { display: none; }
-.insp-live { text-align: center; padding-bottom: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--border-soft); }
-.insp-live[hidden] { display: none; }
-.insp-live .np-chord { font-size: clamp(2rem, 5vw, 2.6rem); }
-.insp-live .np-staff { min-height: 104px; margin: 12px auto 0; max-width: 100%; }
-.insp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.insp-row > .ed-label { flex: 0 0 42px; }
-.insp-row .ed-sel { flex: 1 1 auto; min-width: 0; }
+/* ===== 浮かせるパネル（選択中の音符 / いま鳴っている和音）=====
+   常設の枠を持たない。出す理由があるときだけ出て、説明している相手の隣に付く。
+   面は一覧（.selmenu）と同じ作りで、透けさせない。 */
+.notepop {
+  position: fixed;
+  z-index: 50;
+  width: 600px;
+  max-width: calc(100vw - 20px);
+  padding: 9px 12px;
+  background-color: var(--bg-2);
+  background-image: linear-gradient(var(--surface-3), var(--surface-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--dur-base), transform var(--dur-base);
+}
+.notepop.in { opacity: 1; transform: none; }
+/* しっぽ。どの音符のものかを形で示す（--tail は notepop.js が入れる） */
+.notepop::after {
+  content: "";
+  position: absolute;
+  top: -7px; left: var(--tail, 24px);
+  width: 12px; height: 12px;
+  margin-left: -6px;
+  background: var(--surface-3);
+  border-left: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+.notepop.above::after { top: auto; bottom: -7px; transform: rotate(225deg); }
+.notepop-row { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-h-sm); flex-wrap: wrap; }
+.notepop-row + .notepop-row { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
+.notepop-row > .ed-label { flex: none; }
+.notepop-row .selbox { flex: none; }
+
+/* いま鳴っている和音は、説明している相手＝鍵盤のすぐ上に出る。位置は動かず、出入りだけする */
+.notepop.docked {
+  position: absolute;
+  left: 50%; bottom: calc(100% + 8px);
+  transform: translate(-50%, 6px);
+  /* auto だと left:50% から右端までの幅しか使えず、中身が折り返してしまう */
+  width: max-content; max-width: calc(100vw - 40px);
+  display: flex; align-items: center; gap: 14px;
+}
+.notepop.docked .np-label, .notepop.docked .np-chord, .notepop.docked .np-notes { white-space: nowrap; }
+/* 位置を計算しないので .in を待たない（出入りは hidden の切り替えだけ） */
+.notepop.docked { opacity: 1; transform: translate(-50%, 0); animation: notepopIn var(--dur-base) ease; padding: 8px 14px; }
+.notepop.docked::after { display: none; }
+body.note-selected .notepop.docked { display: none; }
+/* [hidden] は display を書く規則より後ろに置く。詳細度が同じ（クラス＋属性）なので、
+   前に置くと .notepop.docked の display:flex に負けて、弾いていない間も帯が出たままになる。 */
+.notepop[hidden] { display: none; }
+@keyframes notepopIn { from { opacity: 0; transform: translate(-50%, 6px); } }
 
 /* ===== ドロワー（AI生成 / 音楽Tips）===============================
    作曲も学習も「制作の中の道具」なので、画面を占有するモードにはしない。 */
+/* 左の列のタブから出るので、左端は列の右隣。タブを覆うと、いま何を開いているか分からなくなる */
 .drawer {
   position: fixed;
-  top: 0; right: 0; bottom: 0;
+  top: 0; left: var(--lib-w, 232px); bottom: 0;
   z-index: 60;
   width: min(760px, 94vw);
+  max-width: calc(100vw - var(--lib-w, 232px));
   display: flex; flex-direction: column;
   background: var(--bar-2);
-  border-left: 1px solid var(--border-strong);
-  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.35);
+  border-right: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  animation: drawerIn 0.2s ease;
+  animation: drawerIn var(--dur-base) ease;
 }
 .drawer-wide { width: min(1080px, 96vw); }
+body.lib-hidden .drawer { left: 34px; max-width: calc(100vw - 34px); }
 .drawer[hidden] { display: none; }
-@keyframes drawerIn { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes drawerIn { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
 .drawer-head {
   flex: 0 0 auto;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 14px clamp(16px, 2vw, 26px);
   border-bottom: 1px solid var(--border-soft);
 }
-.drawer-head h2 { margin: 0; font-size: 1rem; font-weight: 800; }
+.drawer-head h2 { margin: 0; font-size: var(--fs-md); font-weight: 800; }
 .drawer-close {
-  width: 30px; height: 30px;
+  width: var(--ctl-h); height: var(--ctl-h);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: transparent; color: var(--muted);
-  font-size: 1.1rem; line-height: 1; cursor: pointer;
+  font-size: var(--fs-lg); line-height: 1; cursor: pointer;
 }
 .drawer-close:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
 .drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px clamp(16px, 2vw, 26px) 24px; }
 .drawer-scrim {
   position: fixed; inset: 0; z-index: 55;
   background: rgba(0, 0, 0, 0.38);
-  animation: fadeIn 0.18s ease;
+  animation: fadeIn var(--dur-base) ease;
 }
 .drawer-scrim[hidden] { display: none; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -570,7 +695,7 @@ body[data-mode="editor"] .stage {
   padding-left: calc(30px + clamp(14px, 2.5vw, 40px));
 }
 .panel { display: none; }
-.panel.active { display: block; animation: fade 0.28s ease; }
+.panel.active { display: block; animation: fade var(--dur-slow) ease; }
 #panel-learn.active { height: 100%; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
@@ -591,7 +716,7 @@ body[data-mode="editor"] .stage {
 .np-label, .quiz-label {
   display: block;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-sm);
   font-weight: 700;
   margin-bottom: 2px;
 }
@@ -607,16 +732,16 @@ body[data-mode="editor"] .stage {
 }
 /* 主役サイズはコード名だけ。「該当するコードなし」やプレースホルダは添え書きの大きさに落とす */
 .np-chord.muted {
-  font-size: 1.05rem;
+  font-size: var(--fs-lg);
   font-weight: 600;
   letter-spacing: 0;
   color: var(--muted-2);
 }
 /* コードが変わった瞬間だけ軽く弾ませる（差し替わるだけでは演奏している実感が出ない） */
-.np-chord.bump { animation: chordBump 120ms ease-out; }
+.np-chord.bump { animation: chordBump var(--dur-base) ease-out; }
 @keyframes chordBump { from { transform: scale(1.04); } to { transform: none; } }
 .np-notes {
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--muted);
   letter-spacing: 0.06em;
@@ -624,11 +749,29 @@ body[data-mode="editor"] .stage {
 }
 /* 度数の輪（R / 3 / 5 …）＝「どういう構成のコードか」を見せる */
 .np-degrees { display: flex; gap: 6px; justify-content: center; min-height: 26px; }
+/* 鍵盤の上の帯では、和音名は主役サイズを 1 段落として横に並べる（帯の高さを鍵盤に譲る） */
+.notepop.docked .np-label { margin: 0; }
+.notepop.docked .np-chord { font-size: var(--fs-xl); margin: 0; }
+.notepop.docked .np-notes { margin: 0; }
+.notepop.docked .np-degrees { min-height: 0; }
+/* 五線は鍵盤の上の帯に収まる高さまで詰める。ここは「何を押しているか」の確認で、読ませる楽譜ではない。
+   幅ではなく高さで合わせる — 幅で合わせると、縦に伸びた五線が帯からはみ出して切れる。 */
+.notepop.docked .np-staff {
+  min-height: 0; height: 92px; width: auto; max-width: 320px;
+  margin: 0; padding: 5px 9px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 1px 0 var(--paper-1);
+}
+/* VexFlow の renderer.resize() が svg に style 属性で寸法を書き込むので、
+   ここだけ !important で上書きする。そうしないと帯の高さに合わず、五線が縦にはみ出して切れる。 */
+.notepop.docked .np-staff .staff-host { height: 82px; display: flex; align-items: center; }
+.notepop.docked .np-staff svg { width: auto !important; height: 82px !important; max-width: none; margin: 0; }
 .np-deg {
   width: 26px; height: 26px;
   border-radius: 50%;
   display: grid; place-items: center;
-  font-size: 0.68rem; font-weight: 700;
+  font-size: var(--fs-xs); font-weight: 700;
   border: 1px solid var(--border);
   color: var(--muted);
 }
@@ -645,53 +788,183 @@ body[data-mode="editor"] .stage {
   border-radius: var(--radius);
   background: linear-gradient(180deg, var(--paper-1), var(--paper-2));
   border: 1px solid var(--paper-border);
-  box-shadow: inset 0 1px 0 #fff, var(--paper-shadow);
-  transition: opacity 0.18s ease;
+  box-shadow: inset 0 1px 0 var(--paper-1), var(--paper-shadow);
+  transition: opacity var(--dur-base) ease;
 }
 /* 待機中（全休符）は主張させない */
 .np-staff.idle { opacity: 0.5; }
 
 /* ===== ボタン・フォーム ===== */
+/* ===== ボタン =====
+   塗らず、線と文字で組み立てる（輪郭の丸薬）。役割は 4 つだけ:
+     .btn            主要操作。その領域で一番やってほしいこと。1 領域に 1 つ
+     .btn.ghost      通常
+     .btn.quiet      静か（補助）。面も枠も持たない
+     .btn.ghost.danger  危険。触るまで赤くしない
+   文字色をどの役割でも --accent-deep にするのは、ライトの --accent(#0d9488) が
+   白い面に対して 3.75:1 しかなく、下限 4.5:1 を割るため（--accent-deep は 5.51:1）。
+   ホバーで変えるのは枠だけ。枠は文字ではないのでコントラスト下限がかからない。 */
 .btn {
   position: relative;
-  background: var(--grad);
-  color: var(--accent-ink);
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 10px 20px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  border: 1px solid var(--accent-deep);
+  border-radius: 999px;
+  min-height: var(--ctl-h);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 0 18px;
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: var(--fs-md);
+  white-space: nowrap;
   cursor: pointer;
-  transition: filter 0.15s, transform 0.05s, box-shadow 0.15s;
-  box-shadow: 0 4px 14px -5px rgba(63, 224, 203, 0.45);
+  transition: border-color var(--dur-base), background-color var(--dur-base), color var(--dur-base);
 }
-.btn:hover { filter: brightness(1.06); }
-.btn:active { transform: translateY(1px); }
-.btn.ghost {
-  background: var(--surface-1);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: none;
-}
-.btn.ghost:hover { border-color: var(--border-strong); filter: none; background: var(--surface-hover); }
+.btn:hover { border-color: var(--accent); }
+/* 押す＝寝床へ沈む。鍵盤の押鍵と同じ 1px と同じ速さ（--dur-instant） */
+.btn:active { transform: translateY(1px); box-shadow: var(--dip); }
+.btn > svg { flex: none; display: block; }
+.btn[disabled] { opacity: 0.35; cursor: default; pointer-events: none; }
 
-select {
+.btn.ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+.btn.ghost:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+
+.btn.quiet {
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+}
+.btn.quiet:hover { color: var(--text); background: var(--surface-hover); }
+
+/* アイコンだけのボタンは正方形（丸薬なので円になる）。文字と混ぜない */
+.btn.icon-only, .ctl.icon-only { width: var(--ctl-h); padding: 0; justify-content: center; }
+
+/* ===== セレクト =====
+   ボタン（輪郭の丸薬）と形で分ける。セレクトの中身は全部「いま何が選ばれているか」で、
+   押すと何かが起きるボタンとは役割が違う。並べたときに肩を揃えているのは
+   高さ（--ctl-h）であって角丸ではないので、丸薬をやめても揃いは崩れない。
+
+   .selbox  … 箱。札と値をまとめる
+   .selcap  … 札（任意）。値と 1 つの箱に収めるので、項目どうしの間隔で
+           「どのラベルがどの入力か」を作らずに済む
+   .selv … 値ひとつぶんの枠。矢印を持つ。1 つの箱に 2 つ入ることがある（キー＋長調/短調） */
+.selbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--dur-base);
+}
+.selbox:hover { border-color: var(--border); }
+/* 開いている間は「押したままの鍵」。枠色を変えるのはここだけで、
+   フォーカスは輪郭が言う（規定：輪郭と枠線を同時に変えない） */
+.selbox.open { border-color: var(--accent-deep); box-shadow: inset 0 -2px 0 var(--accent); }
+.selbox:has(select:focus-visible) { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
+.selbox:has(select[disabled]) { opacity: 0.35; }
+.selbox > .selcap {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-right: 1px solid var(--border-soft);
+  color: var(--muted-2);
+  font-size: var(--fs-xs); font-weight: 700;
+  white-space: nowrap;
+}
+.selbox > .selv { position: relative; display: flex; flex: 0 1 auto; min-width: 0; }
+.selbox > .selv + .selv { border-left: 1px solid var(--border-soft); }
+.selbox select {
   appearance: none;
   -webkit-appearance: none;
-  background:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M2 4l4 4 4-4' fill='none' stroke='%239aa3d4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right 10px center,
-    var(--surface-1);
+  width: 100%; min-width: 0;
+  height: var(--ctl-h);
+  padding: 0 28px 0 10px;
+  background: transparent;
+  border: 0;
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 30px 8px 12px;
-  font-size: 0.9rem;
+  font-size: var(--fs-sm); font-weight: 500;
+  font-feature-settings: var(--num);
   cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
 }
-select:hover { border-color: var(--border-strong); }
-select:focus-visible { border-color: var(--accent); }
-option { background: var(--surface-3); color: var(--text); }
+.selbox select:focus, .selbox select:focus-visible { outline: 0; }
+.selbox select[disabled] { cursor: default; }
+/* 矢印は currentColor で描く。背景画像に色を焼き込むと、ライトで本文の色と合わなくなる */
+.selbox > .selv::after {
+  content: "";
+  position: absolute; right: 10px; top: 50%;
+  width: 10px; height: 10px; margin-top: -5px;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0.62;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2 4.5l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / 10px no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2 4.5l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / 10px no-repeat;
+  transition: transform var(--dur-base), opacity var(--dur-base);
+}
+.selbox.open > .selv:has(select:focus)::after { transform: rotate(180deg); opacity: 1; }
+/* 寸法は 3 段。ここに無い高さを作らない */
+.selbox.sm select { height: var(--ctl-h-sm); padding: 0 26px 0 9px; }
+.selbox.sm > .selcap { padding: 0 8px; }
+.selbox.sm > .selv::after { right: 9px; }
+.selbox.lg select { height: var(--ctl-h-lg); font-size: var(--fs-md); }
+
+/* ===== セレクトの一覧 =====
+   行は「箱」ではなく、楽譜の段と同じで左右いっぱいに走る。角丸を付けて内側に浮かせ、
+   左端に線を引いてチェック印を添えると、どのダッシュボードとも同じ顔になる。 */
+.selmenu {
+  position: fixed;
+  z-index: 60;
+  /* 透けさせない。画面じゅうが半透明なので、一覧まで透けると文字が読めない。
+     --surface-3 はダークでは半透明なので、不透明な地（--bg-2）に重ねて作る */
+  background-color: var(--bg-2);
+  background-image: linear-gradient(var(--surface-3), var(--surface-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  max-height: min(340px, 60vh);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity var(--dur-base), transform var(--dur-base);
+}
+.selmenu.in { opacity: 1; transform: none; }
+.selmenu:focus { outline: 0; }
+.selmenu-opt {
+  display: flex;
+  align-items: flex-start;
+  padding: 8px 14px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-feature-settings: var(--num);
+  cursor: pointer;
+}
+.selmenu-opt.at { background: var(--surface-hover); }
+/* 選んである＝鍵を押したまま。浮かせず沈める（規定の「オンである」と同じ 1 種類） */
+.selmenu-opt[aria-selected="true"] {
+  background: var(--surface-inset);
+  box-shadow: var(--dip), inset 0 -2px 0 var(--accent);
+}
+.selmenu-opt[aria-selected="true"] .selmenu-name { font-weight: 700; }
+.selmenu-opt[aria-selected="true"] .selmenu-deg { color: var(--accent-deep); }
+.selmenu-body { flex: 1 1 auto; min-width: 0; }
+.selmenu-line { display: flex; align-items: baseline; gap: 14px; }
+.selmenu-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selmenu-deg { flex: none; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.selmenu-desc { display: block; margin-top: 3px; font-size: var(--fs-xs); color: var(--muted); line-height: 1.6; }
+.selmenu-group { padding: 12px 14px 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+.selmenu-group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .selmenu { transition: none; transform: none; }
+}
 
 /* ===== コード学習（スライド式） ===== */
 .learn-layout {
@@ -714,7 +987,7 @@ option { background: var(--surface-3); color: var(--text); }
 .rail-head { padding: 2px 2px 14px; border-bottom: 1px solid var(--border-soft); }
 .rail-title {
   display: block;
-  font-size: 0.78rem;
+  font-size: var(--fs-sm);
   font-weight: 800;
   color: var(--muted);
   margin-bottom: 10px;
@@ -734,9 +1007,9 @@ option { background: var(--surface-3); color: var(--text); }
   background: var(--accent);
   border-radius: 999px;
   box-shadow: 0 0 10px rgba(63, 224, 203, 0.5);
-  transition: width 0.4s ease;
+  transition: width var(--dur-slow) ease;
 }
-.rail-progress-text { font-size: 0.78rem; font-weight: 700; color: var(--accent-2); white-space: nowrap; }
+.rail-progress-text { font-size: var(--fs-sm); font-weight: 700; color: var(--accent-2); white-space: nowrap; }
 
 .lesson-list {
   display: flex;
@@ -760,8 +1033,8 @@ option { background: var(--surface-3); color: var(--text); }
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   padding: 9px 11px;
   cursor: pointer;
-  font-size: 0.86rem;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  font-size: var(--fs-sm);
+  transition: background var(--dur-base), color var(--dur-base), border-color var(--dur-base);
 }
 .lesson-item:hover { background: var(--surface-hover); color: var(--text); }
 .lesson-item .li-title { flex: 1; min-width: 0; }
@@ -771,7 +1044,7 @@ option { background: var(--surface-3); color: var(--text); }
   border-radius: 50%;
   border: 1.5px solid var(--border-strong);
   position: relative;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--dur-base), border-color var(--dur-base);
 }
 .lesson-item.done .li-mark {
   background: var(--accent-2);
@@ -797,7 +1070,7 @@ option { background: var(--surface-3); color: var(--text); }
 .lesson-chapter {
   margin: 14px 2px 3px;
   padding: 5px 2px;
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   font-weight: 800;
   color: var(--accent-2);
 }
@@ -807,16 +1080,16 @@ option { background: var(--surface-3); color: var(--text); }
 .rhythm-wrap { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
 .rhythm-row { display: flex; align-items: center; gap: 8px; }
 .rhythm-name {
-  flex: 0 0 84px; text-align: right; font-size: 0.78rem;
+  flex: 0 0 84px; text-align: right; font-size: var(--fs-sm);
   color: var(--muted); font-weight: 600;
 }
 .rhythm-grid { flex: 1; display: grid; gap: 2px; }
 .rhythm-cell {
-  height: 24px; border-radius: 5px;
+  height: 24px; border-radius: var(--radius-xs);
   background: var(--surface-3);
   border: 1px solid var(--border-soft);
   box-shadow: inset 0 1px 0 var(--hi);
-  transition: background 0.06s, transform 0.06s, box-shadow 0.12s;
+  transition: background var(--dur-instant), transform var(--dur-instant), box-shadow var(--dur-base);
 }
 .rhythm-cell.beat-start { border-left: 2px solid var(--border); }
 .rhythm-cell.bar-start { border-left: 2px solid var(--accent); }
@@ -843,11 +1116,11 @@ option { background: var(--surface-3); color: var(--text); }
   padding-bottom: 14px;
   margin-bottom: 16px;
 }
-.slide-topic { color: var(--accent-2); font-size: 0.8rem; font-weight: 700; }
-.lesson-title { margin: 4px 0 0; font-size: 1.35rem; font-weight: 800; }
+.slide-topic { color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; }
+.lesson-title { margin: 4px 0 0; font-size: var(--fs-xl); font-weight: 800; }
 .slide-counter {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   font-weight: 700;
   letter-spacing: 0.5px;
   white-space: nowrap;
@@ -861,9 +1134,9 @@ option { background: var(--surface-3); color: var(--text); }
   margin-right: -6px;
 }
 .slide-body::-webkit-scrollbar { width: 9px; }
-.slide-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+.slide-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: var(--radius-sm); border: 2px solid transparent; background-clip: padding-box; }
 .slide-bullets { margin: 0 0 4px; padding-left: 22px; }
-.slide-bullets li { margin: 8px 0; font-size: 0.94rem; line-height: 1.65; }
+.slide-bullets li { margin: 8px 0; font-size: var(--fs-md); line-height: 1.65; }
 .slide-bullets li::marker { color: var(--accent-2); }
 
 /* 視覚化（楽譜）— 明るい紙面を両テーマで維持 */
@@ -873,39 +1146,39 @@ option { background: var(--surface-3); color: var(--text); }
   background: linear-gradient(180deg, var(--paper-1), var(--paper-2));
   border: 1px solid var(--paper-border);
   border-radius: var(--radius);
-  box-shadow: inset 0 1px 0 #fff, var(--paper-shadow);
+  box-shadow: inset 0 1px 0 var(--paper-1), var(--paper-shadow);
   overflow-x: auto;
   text-align: center;
 }
 #cmp-staff { scroll-behavior: smooth; scrollbar-width: thin; }
-.staff-host { color: #4a5178; font-size: 0.85rem; }
+.staff-host { color: #4a5178; font-size: var(--fs-sm); }
 .staff-host svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 .staff-host text {
   font-family: var(--font-ui);
 }
-.staff-label { text-anchor: middle; font-size: 12.5px; font-weight: 600; fill: #41476f; }
-.staff-label.solfege { fill: #6a3ec0; font-weight: 700; font-size: 13.5px; }
-.staff-bracket-line { fill: none; stroke: #6573e6; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.staff-bracket-text { text-anchor: middle; font-size: 12.5px; font-weight: 700; fill: #4a57d6; }
-.staff-note-hl { fill: rgba(63, 224, 203, 0.42); opacity: 0; transition: opacity 0.18s ease; }
+.staff-label { text-anchor: middle; font-size: 12.5px; font-weight: 600; fill: var(--ink-2); }
+.staff-label.solfege { fill: var(--ink-solfege); font-weight: 700; font-size: 13.5px; }
+.staff-bracket-line { fill: none; stroke: var(--ink-mark-line); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.staff-bracket-text { text-anchor: middle; font-size: 12.5px; font-weight: 700; fill: var(--ink-mark); }
+.staff-note-hl { fill: rgba(63, 224, 203, 0.42); opacity: 0; transition: opacity var(--dur-base) ease; }
 .staff-note-hl.on { opacity: 1; }
 .staff-host.editable .staff-note-hl { pointer-events: all; cursor: pointer; }
 .staff-host.editable .staff-note-hl:hover { opacity: 0.45; }
 .staff-note-hl.sel {
   opacity: 1 !important;
   fill: rgba(165, 173, 255, 0.5);
-  stroke: #7c8bff;
+  stroke: var(--ink-cursor);
   stroke-width: 1.5;
 }
-.staff-barline { stroke: #2a2e48; stroke-width: 1.2; }
-.staff-dyn { font-family: var(--font-score); font-style: italic; font-weight: 700; font-size: 15px; fill: #8a3ec0; }
-.staff-expr { font-family: var(--font-score); font-style: italic; font-size: 13px; fill: #41476f; }
-.staff-slur { fill: none; stroke: #2a2e48; stroke-width: 1.4; opacity: 0.85; }
-.staff-hairpin { fill: none; stroke: #8a3ec0; stroke-width: 1.3; opacity: 0.9; }
-.staff-measure-num { font-size: 10px; font-weight: 700; fill: #9aa0c8; }
-.staff-cursor { stroke: #7c8bff; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+.staff-barline { stroke: var(--ink); stroke-width: 1.2; }
+.staff-dyn { font-family: var(--font-score); font-style: italic; font-weight: 700; font-size: 15px; fill: var(--ink-dyn); }
+.staff-expr { font-family: var(--font-score); font-style: italic; font-size: 13px; fill: var(--ink-2); }
+.staff-slur { fill: none; stroke: var(--ink); stroke-width: 1.4; opacity: 0.85; }
+.staff-hairpin { fill: none; stroke: var(--ink-dyn); stroke-width: 1.3; opacity: 0.9; }
+.staff-measure-num { font-size: 10px; font-weight: 700; fill: var(--ink-3); }
+.staff-cursor { stroke: var(--ink-cursor); stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
 
-.kbd-hint { color: var(--accent-2); font-size: 0.82rem; margin: 6px 0; }
+.kbd-hint { color: var(--accent-2); font-size: var(--fs-sm); margin: 6px 0; }
 .anim-btns { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 2px; }
 .anim-replay { margin: 6px 0 2px; }
 .anim-btns .anim-replay { margin: 0; }
@@ -915,7 +1188,7 @@ option { background: var(--surface-3); color: var(--text); }
 /* ===== AI作曲 ===== */
 /* 箱にしない：区切り線（各行の border-bottom）と余白で構成する。 */
 .cmp-card { padding: 0; }
-.cmp-lead { margin: 0 0 16px; font-size: 0.95rem; line-height: 1.6; color: var(--text); }
+.cmp-lead { margin: 0 0 16px; font-size: var(--fs-md); line-height: 1.6; color: var(--text); }
 .cmp-controls {
   display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;
   padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border-soft);
@@ -937,11 +1210,11 @@ option { background: var(--surface-3); color: var(--text); }
   background: var(--surface-inset);
   border: 1px solid var(--border);
   color: var(--muted);
-  font-size: 0.7rem; font-weight: 800;
+  font-size: var(--fs-xs); font-weight: 800;
 }
-.cmp-sec-role { flex: none; font-size: 0.8rem; font-weight: 800; color: var(--muted); }
+.cmp-sec-role { flex: none; font-size: var(--fs-sm); font-weight: 800; color: var(--muted); }
 .cmp-sec-rule { flex: 1; height: 1px; background: var(--border-soft); }
-.cmp-sec-range { flex: none; font-size: 0.7rem; color: var(--muted-2); }
+.cmp-sec-range { flex: none; font-size: var(--fs-xs); color: var(--muted-2); }
 /* サビ（energy=high）だけ見出しを主役色に上げて、曲の山がひと目で分かるようにする */
 .cmp-sec[data-energy="high"] .cmp-sec-role { color: var(--accent); }
 .cmp-sec[data-energy="high"] .cmp-sec-letter { border-color: var(--accent); color: var(--accent); }
@@ -968,7 +1241,7 @@ option { background: var(--surface-3); color: var(--text); }
   text-align: center;
   overflow: hidden;
   border-radius: var(--radius-xs);
-  transition: background 0.18s, box-shadow 0.18s;
+  transition: background var(--dur-base), box-shadow var(--dur-base);
 }
 .cmp-chip + .cmp-chip { border-left: 1px dashed var(--border-soft); }   /* 小節内の拍の区切り */
 .cmp-chip.current {
@@ -976,8 +1249,8 @@ option { background: var(--surface-3); color: var(--text); }
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 /* ローマ数字はコード名と同格に近い扱いにして、度数で覚えられるようにする（C-2-5） */
-.cmp-roman { display: block; color: var(--accent-2); font-size: 0.8rem; font-weight: 700; line-height: 1.15; }
-.cmp-name { display: block; font-size: 1.05rem; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-roman { display: block; color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; line-height: 1.15; }
+.cmp-name { display: block; font-size: var(--fs-lg); font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmp-tie { color: var(--muted-2); font-weight: 400; }                   /* 前の小節から続いているコード */
 
 /* 再生位置バー（プレイヘッド）：.cmp-prog を基準に小節の上を走る */
@@ -987,17 +1260,17 @@ option { background: var(--surface-3); color: var(--text); }
   width: 2px;
   background: var(--accent);
   box-shadow: 0 0 8px rgba(63, 224, 203, 0.9);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   pointer-events: none;
   z-index: 2;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-base) ease;
 }
-/* コントロールの高さを select / .btn とそろえる（スライダーだけ短くて肩が揃わないのを防ぐ） */
-.cmp-controls input[type="range"] { width: 130px; height: 34px; margin: 0; accent-color: var(--accent); }
-.cmp-controls select, .cmp-controls .btn { height: 34px; padding-top: 0; padding-bottom: 0; }
+/* この行は主要操作（生成する）が主。select も --ctl-h-lg に上げて肩を揃える */
+.cmp-controls input[type="range"] { width: 130px; height: var(--ctl-h-lg); margin: 0; accent-color: var(--accent); }
+.cmp-controls .btn { height: var(--ctl-h-lg); padding-top: 0; padding-bottom: 0; }
 #cmp-bpm-label { color: var(--accent); }
 .listen-btn { margin: 4px 0 2px; }
-.phase-label { color: var(--accent-2); font-size: 0.85rem; font-weight: 700; letter-spacing: 0.3px; margin: 18px 0 10px; }
+.phase-label { color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.3px; margin: 18px 0 10px; }
 
 .practice-box {
   margin-top: 22px;
@@ -1006,20 +1279,20 @@ option { background: var(--surface-3); color: var(--text); }
 }
 .practice-box .phase-label { margin-top: 0; }
 .quiz-prompt { text-align: center; margin: 8px 0 12px; }
-.quiz-label { display: block; color: var(--muted); font-size: 0.76rem; margin-bottom: 8px; }
+.quiz-label { display: block; color: var(--muted); font-size: var(--fs-xs); margin-bottom: 8px; }
 .quiz-chord {
   display: block;
-  font-size: 2.7rem;
+  font-size: var(--fs-display);
   font-weight: 800;
   line-height: 1.1;
   color: var(--accent);
 }
-.quiz-feedback { text-align: center; font-size: 0.98rem; min-height: 1.5em; color: var(--muted); }
+.quiz-feedback { text-align: center; font-size: var(--fs-md); min-height: 1.5em; color: var(--muted); }
 .quiz-feedback.correct { color: var(--correct); font-weight: 700; }
 .practice-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
 .progress { flex: 1; height: 9px; background: var(--surface-inset); border-radius: 999px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); }
-.progress-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; box-shadow: 0 0 12px rgba(63, 224, 203, 0.5); transition: width 0.3s ease; }
-.progress-text { color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
+.progress-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; box-shadow: 0 0 12px rgba(63, 224, 203, 0.5); transition: width var(--dur-slow) ease; }
+.progress-text { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 .progress-text strong { color: var(--accent-2); }
 
 /* スライドナビ */
@@ -1044,7 +1317,7 @@ option { background: var(--surface-3); color: var(--text); }
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--surface-3);
   border: 1px solid var(--border);
-  transition: background 0.2s, box-shadow 0.2s;
+  transition: background var(--dur-base), box-shadow var(--dur-base);
 }
 .slide-dot.active { background: var(--accent-2); border-color: var(--accent-2); box-shadow: 0 0 8px rgba(63, 224, 203, 0.7); }
 
@@ -1061,53 +1334,56 @@ option { background: var(--surface-3); color: var(--text); }
 }
 .ed-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ed-rail-head .rail-title { margin-bottom: 0; }
-.ed-rail-actions { display: flex; align-items: center; gap: 4px; }
-.ed-new-btn { padding: 6px 12px; font-size: 0.82rem; white-space: nowrap; }
+.ed-new-btn { font-size: var(--fs-sm); white-space: nowrap; }
 /* 書き出し / 読み込み：アイコンだけの小ボタン */
-.ed-io-btn { padding: 6px 9px; font-size: 0.95rem; line-height: 1; }
 .ed-song-list {
   display: flex; flex-direction: column; gap: 4px;
   min-height: 0; overflow-y: auto;
   padding: 10px 4px 4px 0;
 }
+/* 一覧の行は枠で囲わない。枠は「独立した 1 つの物」の合図なので、同じ種類が縦に並ぶ
+   ところに使うと、数だけ箱が増えて読みづらくなる。選択とホバーは面の濃さで示す。 */
 .ed-song-item {
   display: flex; align-items: center; gap: 6px;
-  padding: 8px 6px 8px 12px;
+  padding: 7px 6px 7px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid transparent;
+  border: none;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--dur-base), color var(--dur-base);
 }
 .ed-song-item:hover { background: var(--surface-hover); }
-.ed-song-item.active { background: var(--accent-soft); border-color: var(--border-strong); }
+/* 選んである行は、枠ではなく面と文字色で示す */
+.ed-song-item.active { background: var(--accent-soft); }
+.ed-song-item.active .ed-song-title { color: var(--accent-deep); font-weight: 700; }
 .ed-song-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ed-song-title {
-  font-weight: 600; font-size: 0.86rem; color: var(--text);
+  font-weight: 600; font-size: var(--fs-sm); color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.ed-song-meta { font-size: 0.72rem; color: var(--muted-2); }
+.ed-song-meta { font-size: var(--fs-xs); color: var(--muted-2); }
 .ed-song-del, .ed-song-export {
   flex: none;
   border: none; background: transparent;
-  color: var(--muted-2); font-size: 0.88rem;
+  color: var(--muted-2); font-size: var(--fs-sm);
   padding: 4px 7px; border-radius: var(--radius-xs);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s, color 0.15s, background 0.15s;
+  transition: opacity var(--dur-base), color var(--dur-base), background var(--dur-base);
 }
 .ed-song-item:hover .ed-song-del, .ed-song-item.active .ed-song-del,
 .ed-song-item:hover .ed-song-export, .ed-song-item.active .ed-song-export { opacity: 1; }
 .ed-song-del:hover { color: var(--danger); background: var(--danger-soft); }
 .ed-song-export:hover { color: var(--accent-2); background: var(--accent-2-soft); }
-.ed-empty { color: var(--muted-2); font-size: 0.8rem; line-height: 1.6; padding: 12px 4px; }
+.ed-empty { color: var(--muted-2); font-size: var(--fs-sm); line-height: 1.6; padding: 12px 4px; }
+/* 破線の箱をやめる。一時的な知らせなので、面だけで浮かせて枠は持たせない */
 .ed-restore {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  margin-top: 8px; padding: 8px 10px;
-  border: 1px dashed var(--border-strong);
+  margin-top: 8px; padding: 7px 10px;
+  background: var(--surface-inset);
   border-radius: var(--radius-sm);
-  font-size: 0.76rem; color: var(--muted);
+  font-size: var(--fs-xs); color: var(--muted);
 }
-.ed-restore .btn { padding: 5px 10px; font-size: 0.78rem; white-space: nowrap; }
+.ed-restore .btn { padding: 5px 10px; font-size: var(--fs-sm); white-space: nowrap; }
 .ed-restore[hidden] { display: none; }
 
 /* 箱にしない：透明・枠なし。縦フレックスでヘッダー（ツールバー群）を固定し、楽譜が伸縮。 */
@@ -1121,41 +1397,38 @@ option { background: var(--surface-3); color: var(--text); }
   min-height: 0;
 }
 /* ツールバー群は上部固定（flex で縮まない）。行間の余白は詰めて楽譜の領域を稼ぐ。 */
-.ed-toolbar {
-  flex: 0 0 auto;
-  display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;
-  padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border-soft);
-}
 .ed-grow { flex: 1 1 200px; }
 .ed-grow input[type="text"] { width: 100%; }
 .ed-transport { display: flex; gap: 8px; margin-left: auto; }
-.ed-toolbar input[type="text"] {
+.topbar input[type="text"] {
   background: var(--surface-1);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 8px 12px;
-  font-size: 0.9rem;
+  font-size: var(--fs-md);
   width: 200px;
-  transition: border-color 0.15s;
+  transition: border-color var(--dur-base);
 }
-.ed-toolbar input[type="text"]:hover { border-color: var(--border-strong); }
-.ed-toolbar input[type="text"]:focus-visible { border-color: var(--accent); outline: none; }
-.ed-toolbar input[type="range"] { width: 130px; height: 34px; margin: 0; accent-color: var(--accent); }
-.ed-toolbar select, .ed-toolbar input[type="text"], .ed-transport .btn { height: 34px; padding-top: 0; padding-bottom: 0; }
+.topbar input[type="text"]:hover { border-color: var(--border-strong); }
+.topbar input[type="range"] { width: 130px; height: var(--ctl-h); margin: 0; accent-color: var(--accent); }
+.topbar input[type="text"], .ed-transport .btn { height: var(--ctl-h); padding-top: 0; padding-bottom: 0; }
 #ed-bpm-label { color: var(--accent); }
 /* 入力バー：役割ごとのグループを縦罫線で仕切り、中のコントロールは高さ 30px で統一する
    （下部ドックの 34px より一段小さく、密度を上げた作業用のバー）。 */
-.ed-edit-row { align-items: center; row-gap: 10px; }
 .ed-group { display: flex; align-items: center; gap: 8px; }
-.ed-edit-row > .ed-group + .ed-group,
-.ed-chord-row > .ed-group + .ed-group {
+/* コードは上端バーの中の 1 群。群どうしは細い縦罫だけで仕切る（箱にしない） */
+.topbar-chords {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  row-gap: 8px; min-width: 0; flex: 1 1 100%;
+}
+.topbar-chords > .ed-group + .ed-group {
   padding-left: 12px;
   border-left: 1px solid var(--border-soft);
 }
-.ed-edit-row .seg, .ed-chord-row .seg { min-height: 30px; align-items: center; }
-.ed-edit-row .seg-btn, .ed-chord-row .seg-btn { min-height: 24px; display: inline-flex; align-items: center; }
-.ed-label { font-size: 0.74rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.topbar-chords .seg { min-height: var(--ctl-h-sm); align-items: center; }
+.topbar-chords .seg-btn { display: inline-flex; align-items: center; }
+.ed-label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); white-space: nowrap; }
 .seg {
   display: flex; gap: 2px; flex-wrap: wrap;
   background: var(--surface-inset);
@@ -1164,148 +1437,154 @@ option { background: var(--surface-3); color: var(--text); }
   padding: 3px;
 }
 .seg-btn {
+  min-height: var(--ctl-h-sm);
+  display: inline-flex; align-items: center; justify-content: center;
   border: none; background: transparent;
   color: var(--muted);
-  font-size: 0.82rem; font-weight: 600;
+  font-size: var(--fs-sm); font-weight: 600;
   padding: 6px 10px;
   border-radius: var(--radius-xs);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-base), color var(--dur-base);
   white-space: nowrap;
 }
 .seg-btn:hover { color: var(--text); background: var(--surface-hover); }
-.seg-btn.active { background: var(--accent); color: var(--accent-ink); }
+.seg-btn:active { transform: translateY(1px); }
+/* 選んである＝鍵を押したままにしてある状態。塗った錠剤で浮かせず、凹ませて下端に線を引く。
+   引いたストップ（オルガン）と同じ読み方で、押していないものと物理で見分けられる */
+/* ===== 「オンである」の見た目は、アプリ全体で 1 つだけ =====
+   押したままの鍵として読ませる。塗りつぶしにしないのは、押していないものと
+   物理でも見分けられるようにするため（規定「色だけで情報を伝えない」）。
+   下端の線は border ではなく inset shadow で引く ＝ どの寸法でも箱が動かない。
+   色は --accent-deep。規定がこれを「押した状態・濃い面」と定義しているうえ、
+   ライトでは --accent(#0d9488) が薄い面に対して 3.1:1 しか出ず下限 4.5:1 を割る。 */
+.seg-btn.active,
+.ctl.on,
+.ed-tie-btn.active,
+.metro-toggle.on,
+.kbd-input-toggle.on {
+  background: var(--surface-inset);
+  color: var(--accent-deep);
+  border-color: var(--border-strong);
+  box-shadow: var(--dip), inset 0 -2px 0 var(--accent-deep);
+}
+.seg-btn.active:hover,
+.ctl.on:hover,
+.ed-tie-btn.active:hover,
+.metro-toggle.on:hover,
+.kbd-input-toggle.on:hover { background: var(--surface-inset); color: var(--accent-deep); }
 .seg-btn:disabled { opacity: 0.35; cursor: default; }
 .seg-btn:disabled:hover { color: var(--muted); background: transparent; }
-.seg-icon { display: inline-flex; align-items: center; justify-content: center; padding: 3px 7px; }
+
+/* ===== 音符入力の帯 =====
+   丸い島を 3 つ間を空けて並べ、それぞれに文字の札を添えると、島どうしが遠くなって
+   「関係のないものが置いてある」ように読める。1 枚の面に載せ、縦罫だけで仕切る。
+   角丸を持たないのはセレクトやボタンと役割が違うことを形で示すため。 */
+.band {
+  display: flex; align-items: stretch;
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--lit);
+  min-width: 0;
+}
+.band-g { display: flex; align-items: center; padding: 4px 7px; min-width: 0; flex: none; }
+.band-g + .band-g { border-left: 1px solid var(--border-soft); }
+.band-end { margin-left: auto; }
+.bbtn {
+  min-width: var(--ctl-h); height: var(--ctl-h);
+  display: grid; place-items: center;
+  padding: 0 6px;
+  border: none; background: transparent; color: var(--muted);
+  cursor: pointer; font: inherit; font-size: var(--fs-xs); font-weight: 700;
+  white-space: nowrap; position: relative;
+  transition: color var(--dur-base), background var(--dur-base);
+}
+.bbtn:hover { color: var(--text); background: var(--surface-hover); }
+.bbtn:active { color: var(--accent-deep); }
+.bbtn:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: -3px; }
+.bbtn[disabled] { opacity: 0.32; cursor: default; }
+.bbtn[disabled]:hover { color: var(--muted); background: transparent; }
+.bbtn svg { display: block; }
+/* 選ばれている＝下線だけ。面を塗らず窪ませないので帯が静かなまま。
+   色が --accent-deep なのは、ライトで --accent が薄い面に対して 4.5:1 を割るため。 */
+.bbtn.active { color: var(--accent-deep); }
+.bbtn.active::after {
+  content: "";
+  position: absolute; left: 5px; right: 5px; bottom: 3px;
+  height: 2px; border-radius: 1px;
+  background: var(--accent-deep);
+}
 .ed-dur-icon { display: block; }
 /* 休符マーク：音価の並びの末尾。区切りの縦線を左に添えて「休符の追加」だと分かるようにする。 */
-.ed-rest-btn { display: inline-flex; align-items: center; gap: 5px; }
+.ed-rest-btn { gap: 5px; }
 .ed-rest-btn svg { flex: none; }
-.ed-rest-btn:hover { color: var(--accent-2); background: var(--accent-2-soft); }
-.ed-group-end { margin-left: auto; }
 
 /* コード入力：常設・1階層。ダイアトニックのチップは常に見えていて、任意のコードは
    同じ行の「ルート×種類」から直接置ける。タブと二重の折りたたみは廃止した。 */
-.ed-chord-row { align-items: center; row-gap: 10px; }
-/* 2行目（ほかのコード・進行・詳細）は主役ではないので、区切りを弱く・間を広めに */
-.ed-chord-row2 { gap: 20px; padding-bottom: 8px; margin-bottom: 8px; }
-.ed-chord-row2 > .ed-group + .ed-group { padding-left: 20px; }
-#ed-chord-section { padding-bottom: 8px; margin-bottom: 8px; }
-.ed-chord-row .ed-sel { height: 30px; padding: 0 26px 0 10px; font-size: 0.82rem; }
 #ed-chord-root, #ed-chord-oct { min-width: 56px; }
 #ed-chord-type, #ed-prog { max-width: 190px; }
-/* ダイアトニックの7つは折り返してよいが、3和音/7th/9th の切り替えは1行に保つ
-   （2行に割れると「どれが選ばれているか」が読み取りにくくなるため）。 */
-.ed-chord-dia { flex: 1 1 100%; min-width: 0; }
-.ed-chord-chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; }
-#ed-dia-ext { flex: none; flex-wrap: nowrap; }
-.ed-chord-chip {
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
-  min-width: 48px;
-  border: 1px solid var(--border);
-  background: var(--surface-inset);
-  color: var(--text);
-  border-radius: var(--radius-xs);
-  padding: 4px 8px;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-.ed-chord-chip:hover { border-color: var(--accent-2); background: var(--accent-2-soft); }
-.ed-chord-chip:disabled { opacity: 0.4; cursor: default; }
-.ed-chord-chip:disabled:hover { border-color: var(--border); background: var(--surface-inset); }
-.ed-chip-roman { font-size: 0.6rem; font-weight: 600; color: var(--muted); letter-spacing: 0.3px; }
-.ed-chip-name { font-size: 0.9rem; font-weight: 800; line-height: 1; }
 
 /* 「詳細」（5度の変化・転回形・オクターブ・分数）の開閉 */
-.ed-build-adv-btn, .ed-chord-add-btn {
+/* トラックの中ではなく単独で置く seg-btn。枠と面はここで 1 回だけ決める */
+/* トラックの中ではなく単独で置く seg-btn。枠と面はここで 1 回だけ決める */
+.ed-del-btn, .ed-tie-btn {
   border: 1px solid var(--border);
   background: var(--surface-1);
 }
-.ed-build-adv-btn:hover, .ed-chord-add-btn:hover {
-  border-color: var(--border-strong); color: var(--text); background: var(--surface-hover);
-}
-.ed-chord-add-btn { color: var(--accent-2); font-weight: 700; }
-.ed-build-adv-btn.active {
-  background: var(--accent-soft); border-color: var(--border-strong); color: var(--text);
-}
-/* 詳細のポップオーバー。行の中に展開するとボタン自身が押し出されて動くので、
-   ボタンの下に浮かせて出す（開閉してもレイアウトが動かない）。 */
-.ed-adv-anchor { position: relative; }
-.ed-build-adv {
-  position: absolute;
-  right: 0; top: calc(100% + 6px);
-  z-index: 30;
-  width: 236px;
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 12px;
-  background: var(--bar-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-card);
-}
-.ed-build-adv[hidden] { display: none; }
-.ed-adv-row { display: flex; flex-direction: column; gap: 3px; font-size: 0.68rem; font-weight: 700; color: var(--muted-2); }
-.ed-adv-row .ed-sel { width: 100%; height: 28px; }
-.ed-adv-sep { height: 1px; background: var(--border-soft); margin: 2px 0; }
+/* 「コードを置く」「進行を置く」「詳細」は .btn の体系に載せたので、
+   ここで箱を作り直さない（修飾クラスは箱を上書きしない）。寸法だけ行に合わせる */
+.ed-chord-add-btn { min-height: var(--ctl-h-sm); font-size: var(--fs-sm); }
 
 /* 入力位置キャレット（楽譜に重ねる縦線＋上下キャップ） */
 .ed-caret {
   position: absolute;
   width: 2px;
   background: var(--accent-2);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   box-shadow: 0 0 6px rgba(63, 224, 203, 0.85);
   pointer-events: none;
   z-index: 4;
-  animation: edCaretBlink 1.05s steps(1, end) infinite;
+  animation: edCaretBlink var(--beat-caret) steps(1, end) infinite;
 }
 .ed-caret::before, .ed-caret::after {
   content: ""; position: absolute; left: -2px;
   width: 6px; height: 2px;
-  background: var(--accent-2); border-radius: 2px;
+  background: var(--accent-2); border-radius: var(--radius-xs);
 }
 .ed-caret::before { top: 0; }
 .ed-caret::after { bottom: 0; }
 @keyframes edCaretBlink { 0%, 62% { opacity: 1; } 62.01%, 100% { opacity: 0.32; } }
 
-/* 選択中（キャレットの左）の音符を編集するバー。
-   左に「何を編集しているか」を主役サイズで出し（自由演奏の推定コード表示と同じ考え方）、
-   右に操作を並べる。以前は小さなチップ列だけで、何の和音を触っているのか分からなかった。 */
-/* インスペクタの中では縦積み。左に主役表示、下に操作、という順に読ませる。 */
-.ed-selbar {
-  display: flex; flex-direction: column; gap: 14px;
-  padding: 0;
-  background: transparent;
-  border: none;
-}
-.ed-selbar[hidden] { display: none; }
-.ed-selbar .ed-sel { height: 30px; padding: 0 26px 0 10px; font-size: 0.82rem; }
-.ed-sel-hero {
-  display: flex; flex-direction: column; gap: 2px;
-  padding-bottom: 14px;
-  margin-bottom: 4px;                   /* 区切り線と次の行がくっつかないように */
-  border-bottom: 1px solid var(--border-soft);
-}
+/* 選択中の音符を編集するパネル（#ed-selbar）。
+   1 行目に「何を編集しているか」を主役サイズで出し、下に操作を並べる。
+   箱の作りは .notepop が持つ。ここは中身の並びだけ。 */
+.ed-sel-hero { gap: 12px; }
 .ed-hero-name {
-  font-size: 2.2rem; font-weight: 800; line-height: 1.1;
+  /* --fs-display は「いま鳴っている和音」(.np-chord) だけのもの。選択中の名前は 1 段下げる。
+     折り返しが要るのは、分数コード（m7b5 に転回のベース音が付く形）が
+     ポップアップの幅を超えるため。切ると和音名の後半が読めない */
+  font-size: var(--fs-xl); font-weight: 800; line-height: 1.15;
+  word-break: break-word;
   color: var(--accent);
   font-feature-settings: var(--num);
 }
-.ed-hero-name.muted { font-size: 1.05rem; font-weight: 600; color: var(--muted-2); }
-.ed-hero-notes { font-size: 0.78rem; color: var(--muted); font-feature-settings: var(--num); }
-.ed-hero-degrees { display: flex; gap: 4px; margin-top: 4px; min-height: 20px; }
-.ed-hero-degrees .np-deg { width: 20px; height: 20px; font-size: 0.6rem; }
-.ed-sel-ops { display: flex; flex-direction: column; gap: 0; min-width: 0; padding-top: 2px; }
-.ed-sel-tail { margin-bottom: 0; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+.ed-hero-name.muted { font-size: var(--fs-lg); font-weight: 600; color: var(--muted-2); }
+.ed-hero-notes { font-size: var(--fs-sm); color: var(--muted); font-feature-settings: var(--num); }
+.ed-hero-degrees { display: flex; gap: 4px; margin-left: auto; min-height: 20px; }
+.ed-hero-degrees .np-deg { width: 20px; height: 20px; font-size: var(--fs-micro); }
+.ed-sel-ops { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+/* 記号は 11 個あるので、削除などの操作は右端へ寄せて群を分ける */
+.ed-sel-acts { display: flex; gap: 4px; margin-left: auto; }
+.ed-sel-range[hidden], .ed-sel-tail[hidden] { display: none; }
+.ed-range-hint { font-size: var(--fs-xs); color: var(--muted-2); }
 .ed-sel-note { display: block; }
 .ed-sel-note[hidden] { display: none; }
-.ed-tone-add .ed-sel { border-style: dashed; color: var(--accent-2); }
-.ed-del-btn { border: 1px solid var(--border); }
+.ed-tone-add .selbox { border-style: dashed; }
+.ed-tone-add .selbox select { color: var(--accent-deep); font-weight: 700; }
 .ed-del-btn:hover { color: var(--danger); background: var(--danger-soft); }
 /* タイ切り替えボタン */
-.ed-tie-btn { border: 1px solid var(--border); font-size: 0.95rem; }
-.ed-tie-btn.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.ed-tie-btn { font-size: var(--fs-md); }
 .ed-tie-btn:disabled { opacity: 0.4; cursor: default; }
 .ed-tie-btn:disabled:hover { color: var(--muted); background: transparent; }
 .ed-tone-chips { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -1316,12 +1595,16 @@ option { background: var(--surface-3); color: var(--text); }
   color: var(--text);
   border-radius: var(--radius-xs);
   padding: 4px 6px 4px 9px;
-  font-size: 0.82rem; font-weight: 700;
+  font-size: var(--fs-sm); font-weight: 700;
 }
+/* 次へタイを張れる音。張ってあるものは共通の「オンである」＝下端 2px の線で示す */
+.ed-tone-chip.tiable > span:first-child { cursor: pointer; }
+.ed-tone-chip.tiable:hover { border-color: var(--border-strong); }
+.ed-tone-chip.tied { color: var(--accent-deep); box-shadow: inset 0 -2px 0 var(--accent); }
 .ed-tone-x {
   border: none; background: transparent; color: var(--muted);
-  font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 0 2px;
-  border-radius: var(--radius-xs); transition: color 0.15s, background 0.15s;
+  font-size: var(--fs-md); line-height: 1; cursor: pointer; padding: 0 2px;
+  border-radius: var(--radius-xs); transition: color var(--dur-base), background var(--dur-base);
 }
 .ed-tone-x:hover { color: var(--danger); background: var(--danger-soft); }
 .ed-tone-x:disabled { opacity: 0.3; cursor: default; }
@@ -1330,26 +1613,42 @@ option { background: var(--surface-3); color: var(--text); }
 .btn.ghost.danger:hover { border-color: var(--danger); background: var(--danger-soft); }
 /* 楽譜は残りの高さを全部使い、内部スクロール。上のツールバーは固定されたまま。 */
 /* 楽譜は残りの高さを全部使い、内部スクロール。パート名の札のぶんだけ左を空ける。 */
-#ed-staff { flex: 1 1 auto; min-width: 0; min-height: 120px; margin: 6px 0 0; overflow-y: auto; scroll-behavior: smooth; }
+/* 楽譜だけ左右の余白を打ち消して列の端まで広げる。
+   端に接する角丸と縦枠は事故に見えるので、上下の罫線だけ残す。 */
+#ed-staff {
+  flex: 1 1 auto; min-width: 0; min-height: 120px;
+  margin: 6px calc(-1 * var(--gutter)) 0;
+  border-left: none; border-right: none;
+  border-radius: 0; overflow-y: auto; scroll-behavior: smooth;
+}
 /* ステータス：一文の羅列をやめ、ラベル付きの要素に分ける */
-#ed-status { flex: 0 0 auto; margin: 8px 0 0; }
+/* 楽譜の上に置く 1 本の細い帯。状態・ヒント・パート追加をここにまとめ、
+   楽譜と鍵盤の間には何も置かない（楽譜を鍵盤まで届かせるため）。 */
+.ed-staff-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 14px;
+  margin: 0 0 6px;
+  min-width: 0;
+}
+.ed-staff-bar .ed-part-add-btn { flex: none; }
+#ed-status { flex: 0 1 auto; margin: 0; min-width: 0; }
 .ed-status { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
 .ed-stat { display: inline-flex; align-items: baseline; gap: 6px; }
-.ed-stat-k { font-size: 0.7rem; font-weight: 700; color: var(--muted-2); }
-.ed-stat-v { font-size: 0.82rem; font-weight: 700; color: var(--text); font-feature-settings: var(--num); }
+.ed-stat-k { font-size: var(--fs-xs); font-weight: 700; color: var(--muted-2); }
+.ed-stat-v { font-size: var(--fs-sm); font-weight: 700; color: var(--text); font-feature-settings: var(--num); }
 .ed-stat-caret .ed-stat-v { color: var(--accent); }
-.ed-selbar { flex: 0 0 auto; }
 
 /* 自由演奏：参考楽譜 */
 .free-score { margin-top: 10px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
 .fs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
-.fs-title { font-size: 0.78rem; font-weight: 800; color: var(--muted); }
+.fs-title { font-size: var(--fs-sm); font-weight: 800; color: var(--muted); }
 .fs-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 #fs-song { max-width: 260px; }
 #fs-staff { max-height: 360px; overflow-y: auto; }
 
 /* ===== 下部ドック（操作バー＋鍵盤） ===== */
 .piano-wrap {
+  position: relative;                   /* 「いま鳴っている和音」をこの上に浮かせる */
   flex: 0 0 auto;
   /* 楽譜の領域を稼ぐため、ドックは必要最小限の高さに保つ */
   padding: 8px 20px 10px;
@@ -1379,32 +1678,36 @@ option { background: var(--surface-3); color: var(--text); }
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--muted);
 }
 
 /* 汎用コントロール（ボタン形）。select / .stepper と同じ高さにそろう。 */
 .ctl {
-  height: 34px;
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 0 13px;
-  background: var(--surface-1);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 0.85rem; font-weight: 700;
+  height: var(--ctl-h);
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--fs-sm); font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+  transition: border-color var(--dur-base), background-color var(--dur-base), color var(--dur-base);
 }
-.ctl:hover { border-color: var(--border-strong); }
-.ctl.on { background: var(--accent-soft); border-color: var(--border-strong); }
-.toolbar select { height: 34px; padding-top: 0; padding-bottom: 0; }
+.ctl:hover { color: var(--text); background: var(--surface-hover); }
+/* .ctl は丸薬なので、共通の「オン」が引く下端 2px の線が弧になってしまう。
+   ここだけ線をやめ、面と枠で示す（意味は同じ「押したまま」）。 */
+.ctl.on, .metro-toggle.on, .kbd-input-toggle.on {
+  box-shadow: var(--dip);
+  border-color: var(--accent-deep);
+}
 
 /* ステッパー（− 値 ＋）。外枠を含めて 34px。 */
 .stepper {
-  height: 34px;
+  height: var(--ctl-h);
   display: flex;
   align-items: center;
   background: var(--surface-inset);
@@ -1413,57 +1716,35 @@ option { background: var(--surface-3); color: var(--text); }
   padding: 2px;
 }
 .step-btn {
-  width: 28px; height: 28px;
+  width: var(--ctl-h-sm); height: var(--ctl-h-sm);
   border-radius: var(--radius-xs);
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 1.05rem;
+  font-size: var(--fs-lg);
   cursor: pointer;
   display: grid; place-items: center;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-base), color var(--dur-base);
 }
-.step-btn:hover { background: var(--accent); color: var(--accent-ink); }
+.step-btn:hover { background: var(--surface-hover); }
+.step-btn:active { color: var(--accent); box-shadow: var(--dip); }
 #oct-label, #metro-label {
   text-align: center;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: var(--accent);
 }
 #oct-label { min-width: 104px; }
 
 /* 設定ポップオーバー：演奏に直接関係しない 音色 / キー はここへ畳む（G-2）。 */
-.settings-pop {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 40;
-  display: flex; flex-direction: column; gap: 12px;
-  min-width: 210px;
-  padding: 14px;
-  background: var(--bar-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-.settings-pop[hidden] { display: none; }
-.settings-pop select { width: 100%; }
 
 /* メトロノーム */
 .metro-ico { color: var(--accent); display: grid; place-items: center; }
-/* オン時：アクセント面＋拍動アニメ（グラデは .btn 専用なので単色にする） */
-.metro-toggle.on {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: transparent;
-  box-shadow: 0 4px 14px -6px rgba(63, 224, 203, 0.6);
-}
-.metro-toggle.on .metro-ico { color: var(--accent-ink); animation: metroPulse 0.5s ease-in-out infinite; }
+/* 箱の見た目は共通の「オン」に任せ、ここは拍動だけを足す（拍の情報であって状態の装飾ではない） */
+.metro-toggle.on .metro-ico { color: var(--accent-deep); animation: metroPulse var(--beat-metro) ease-in-out infinite; }
 @keyframes metroPulse { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.18); opacity: 1; } }
 .metro-bpm #metro-label { min-width: 74px; }
-.metro-bpm #metro-label small { font-size: 0.62rem; color: var(--muted); font-weight: 600; }
+.metro-bpm #metro-label small { font-size: var(--fs-micro); color: var(--muted); font-weight: 600; }
 
 /* 鍵盤の表示 / 非表示 */
 body.kbd-hidden .piano { display: none; }
@@ -1476,7 +1757,7 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   height: clamp(92px, 15vh, 150px);
   margin: 10px auto 0;
   padding-top: 8px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   user-select: none;
 }
 .piano::before {
@@ -1484,14 +1765,14 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   position: absolute;
   left: 0; right: 0; top: 0;
   height: 8px;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   background: var(--felt);
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45), 0 0 14px rgba(124, 139, 255, 0.35);
 }
 /* 音源の読み込み状況。専用の行を作らず、操作バーの右端に小さく出す。 */
 .piano-status {
   color: var(--muted-2);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
   max-width: 220px;
@@ -1508,14 +1789,14 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   justify-content: flex-end;
   gap: 3px;
   padding-bottom: 11px;
-  transition: background 0.06s ease, box-shadow 0.12s ease, transform 0.04s ease;
+  transition: background var(--dur-instant) ease, box-shadow var(--dur-base) ease, transform var(--dur-instant) ease;
 }
 .key.white {
   height: calc(100% - 8px);
-  background: linear-gradient(180deg, #ffffff 0%, #f1f3fc 84%, #dfe3f5 100%);
+  background: linear-gradient(180deg, var(--paper-1) 0%, #f1f3fc 84%, #dfe3f5 100%);
   border: 1px solid #b6bce0;
   border-top: 1px solid #d7dbf0;
-  border-radius: 0 0 3px 3px;
+  border-radius: 0 0 var(--radius-xs) var(--radius-xs);
   box-shadow: inset 0 -8px 10px -7px rgba(70, 80, 130, 0.5), inset 1px 0 0 rgba(255, 255, 255, 0.75);
   z-index: 1;
   color: #8a90b6;
@@ -1524,13 +1805,13 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   height: calc(62% - 4px);
   background: linear-gradient(180deg, #3a4068 0%, #1a1f3e 55%, #0a0d20 100%);
   border: 1px solid #04050d;
-  border-radius: 0 0 3px 3px;
+  border-radius: 0 0 var(--radius-xs) var(--radius-xs);
   box-shadow: 0 5px 9px rgba(0, 0, 0, 0.6), inset 0 2px 1px rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.55);
   z-index: 2;
   color: #b6bdf0;
 }
-.key-label { font-size: 0.78rem; font-weight: 700; pointer-events: none; }
-.key-note { font-size: 0.58rem; opacity: 0.55; pointer-events: none; }
+.key-label { font-size: var(--fs-sm); font-weight: 700; pointer-events: none; }
+.key-note { font-size: var(--fs-micro); opacity: 0.55; pointer-events: none; }
 
 /* ヒントと押鍵は同じ主役色を使うが、「色」ではなく「表現」で区別する（D-2）:
      ヒント = 面はそのまま・枠のアウトライン＋点滅
@@ -1539,7 +1820,7 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 .key.black.hint {
   outline: 2.5px solid var(--accent);
   outline-offset: -2px;
-  animation: keyHintBlink 1.4s ease-in-out infinite;
+  animation: keyHintBlink var(--beat-hint) ease-in-out infinite;
 }
 .key.black.hint { outline-width: 2px; }
 @keyframes keyHintBlink {
@@ -1548,7 +1829,7 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 }
 /* 「今これを押す」1音だけの強い合図＝アウトラインを太くして光らせる */
 .key.hint-flash {
-  outline: 3px solid #3fe0cb !important;
+  outline: 3px solid var(--accent) !important;
   outline-offset: -2px;
   box-shadow: 0 0 26px 6px rgba(63, 224, 203, 0.85) !important;
   animation: none !important;
@@ -1556,7 +1837,7 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 
 /* 押している鍵盤（アプリの主役色に統一。黄はどこにも無い色相で浮くのでやめた） */
 .key.white.pressed {
-  background: linear-gradient(180deg, #b6f6ec, #3fe0cb) !important;
+  background: linear-gradient(180deg, #b6f6ec, var(--accent)) !important;
   box-shadow: inset 0 -5px 10px -4px rgba(6, 90, 80, 0.45), 0 0 16px rgba(63, 224, 203, 0.5) !important;
   transform: translateY(1px);
   animation: none !important;
@@ -1575,7 +1856,7 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 /* ===== スクロールバー ===== */
 .stage::-webkit-scrollbar, .lesson-list::-webkit-scrollbar, #cmp-staff::-webkit-scrollbar { width: 9px; }
 .stage::-webkit-scrollbar-thumb, .lesson-list::-webkit-scrollbar-thumb, #cmp-staff::-webkit-scrollbar-thumb {
-  background: var(--border-strong); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box;
+  background: var(--border-strong); border-radius: var(--radius-sm); border: 2px solid transparent; background-clip: padding-box;
 }
 .stage::-webkit-scrollbar-thumb:hover, .lesson-list::-webkit-scrollbar-thumb:hover {
   background: var(--muted); background-clip: padding-box;
@@ -1605,13 +1886,13 @@ aside.hover-rail {
   color: var(--muted);
   user-select: none;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+  transition: border-color var(--dur-base), color var(--dur-base), background-color var(--dur-base);
 }
 .rail-handle::after {
   content: "»";
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   color: var(--muted-2);
-  transition: color 0.15s, transform 0.15s;
+  transition: color var(--dur-base), transform var(--dur-base);
 }
 .hover-rail:hover .rail-handle, .hover-rail:focus-within .rail-handle {
   border-right-color: var(--border-strong);
@@ -1624,7 +1905,7 @@ aside.hover-rail {
 }
 .rail-handle-text {
   writing-mode: vertical-rl;
-  font-size: 0.74rem; font-weight: 700;
+  font-size: var(--fs-xs); font-weight: 700;
 }
 .rail-handle-ico { display: grid; place-items: center; }
 .rail-panel {
@@ -1643,7 +1924,7 @@ aside.hover-rail {
   box-shadow: var(--shadow-pop);
   opacity: 0; visibility: hidden;
   transform: translateX(-10px);
-  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s;
+  transition: opacity var(--dur-base) ease, transform var(--dur-base) ease, visibility var(--dur-base);
 }
 .hover-rail:hover .rail-panel, .hover-rail:focus-within .rail-panel {
   opacity: 1; visibility: visible; transform: none;
@@ -1651,30 +1932,23 @@ aside.hover-rail {
 .rail-panel .ed-song-list { flex: 1 1 auto; }
 
 /* ===== レスポンシブ ===== */
-/* 幅が足りなくなったら、まずインスペクタ → 次にライブラリを畳む。
-   楽譜（中央）は最後まで残す＝制作ソフトとして譲れない領域。 */
+/* 幅が足りなくなったらライブラリを細くする。楽譜は最後まで残す＝制作ソフトとして譲れない領域。 */
 @media (max-width: 1280px) {
-  .workspace, body.lib-hidden .workspace { grid-template-columns: var(--lib-w, 210px) minmax(0, 1fr) 34px; }
-  body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr) 34px; }
-  .inspector .pane-title, .insp-body { display: none; }
-  .inspector .pane-head { padding: 10px 6px; justify-content: center; }
+  .workspace { grid-template-columns: var(--lib-w, 210px) minmax(0, 1fr); }
+  body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr); }
 }
 @media (max-width: 1200px) {
-  .app-bar {
-    grid-template-columns: auto 1fr;
-    grid-template-areas: "brand end" "song song";
-    gap: 8px 14px;
-    padding: 10px 16px;
-  }
-  .brand { grid-area: brand; padding: 0; }
-  .app-bar-end { grid-area: end; }
-  .song-bar { grid-area: song; }
-  .song-title { width: 100%; flex: 1 1 140px; }
+  /* 上端バーは flex なので、狭いときは曲情報と操作が自然に 2 段へ折り返す */
+  .topbar { gap: 8px 14px; }
+  .topbar-song { flex: 1 1 100%; }
+  .topbar-end { margin-left: 0; }
+  .song-title { flex: 1 1 140px; width: auto; }
 }
 @media (max-width: 860px) {
-  .workspace { grid-template-columns: 34px minmax(0, 1fr) 34px !important; }
-  .lib .pane-title, .lib-body { display: none; }
-  .lib .pane-head { padding: 10px 6px; justify-content: center; }
+  .workspace { grid-template-columns: 34px minmax(0, 1fr) !important; }
+  .side-brand h1, .side-body { display: none; }
+  .side-brand { padding: 12px 6px; justify-content: center; }
+  .side-brand .brand-logo { display: none; }
   .score-area { padding: 10px 12px; }
 }
 @media (max-width: 760px) {
@@ -1694,9 +1968,7 @@ aside.hover-rail {
   .toolbar { justify-content: center; }
   /* 折り返すと縦罫線が行頭に残って読みづらいので、狭い画面では隙間だけで仕切る */
   .toolbar-group + .toolbar-group { padding-left: 0; border-left: none; }
-  .settings-pop { left: 50%; transform: translateX(-50%); }
-  .ed-edit-row > .ed-group + .ed-group,
-  .ed-chord-row > .ed-group + .ed-group { padding-left: 0; border-left: none; }
+  .topbar-chords > .ed-group + .ed-group { padding-left: 0; border-left: none; }
 }
 
 /* コード進行の1行あたりの小節数：広い画面は4小節、狭くなるほど減らす（C-2） */
@@ -1705,7 +1977,7 @@ aside.hover-rail {
 @media (max-width: 520px)  {
   .cmp-bar { flex-basis: 100%; }
   .np-chord { font-size: 3rem; }
-  .cmp-name { font-size: 1rem; }
+  .cmp-name { font-size: var(--fs-md); }
 }
 
 
@@ -1744,18 +2016,12 @@ aside.hover-rail {
 
 /* ===== 記号（アーティキュレーション・強弱）のボタン ===== */
 #ed-artic { flex-wrap: wrap; }
-.ed-artic-btn { min-width: 26px; justify-content: center; font-size: 0.95rem; }
+.ed-artic-btn { min-width: 26px; justify-content: center; font-size: var(--fs-md); }
 .ed-dyn-btn { font-family: var(--font-score); font-style: italic; font-weight: 700; min-width: 26px; justify-content: center; }
 
 /* ===== 左パネル：曲の一覧とパート一覧 ===== */
-.lib-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; padding: 0; }
-.lib-sec { display: flex; flex-direction: column; min-height: 0; padding: 10px 10px 12px; }
-.lib-sec + .lib-sec { border-top: 1px solid var(--border-soft); }
-.lib-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.lib-sec-title { font-size: 0.74rem; font-weight: 800; color: var(--muted-2); }
-.lib .ed-song-list { flex: 1 1 auto; min-height: 0; max-height: 30vh; }
+
 /* パート一覧は曲一覧より優先して伸ばす（作業中に触るのはこちらなので） */
-.lib-parts { flex: 1 1 auto; }
 .ed-part-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
 
 /* ===== 各段の左に置くパート名の札 ================================
@@ -1777,14 +2043,14 @@ aside.hover-rail {
   text-align: left;
   cursor: pointer;
   overflow: hidden;
-  transition: color 0.15s, background 0.15s, border-color 0.15s;
+  transition: color var(--dur-base), background var(--dur-base), border-color var(--dur-base);
 }
 .ed-part-tag-name {
-  font-size: 0.76rem; font-weight: 700; line-height: 1.15;
+  font-size: var(--fs-xs); font-weight: 700; line-height: 1.15;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ed-part-tag-inst {
-  font-size: 0.62rem; line-height: 1.15; opacity: 0.72;
+  font-size: var(--fs-micro); line-height: 1.15; opacity: 0.72;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ed-part-tag:hover { color: #1b2430; background: rgba(20, 40, 60, 0.05); }
@@ -1807,24 +2073,45 @@ aside.hover-rail {
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-card);
 }
-.ed-part-pop-row { display: flex; flex-direction: column; gap: 3px; font-size: 0.68rem; font-weight: 700; color: var(--muted-2); }
-.ed-part-pop-row input, .ed-part-pop-row select {
-  height: 28px; width: 100%;
+.ed-part-pop-row { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted-2); }
+.ed-part-pop-row input {
+  height: var(--ctl-h-sm); width: 100%;
   padding: 0 8px;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
-.ed-part-pop-row select { padding-right: 22px; }
+.ed-part-pop .selbox { width: 100%; }
+.ed-part-pop .selbox > .selv { flex: 1 1 auto; }
 .ed-part-pop-tools { display: flex; gap: 4px; }
 .ed-part-pop-tools .seg-btn { border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 4px; }
 
 /* 楽譜の下：パート追加とヒント */
-.ed-staff-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; margin-top: 8px; }
-.ed-part-add-btn { padding: 5px 11px; font-size: 0.78rem; }
-.ed-hint-keys { font-size: 0.72rem; color: var(--muted-2); }
+.ed-part-add-btn { font-size: var(--fs-sm); }
+.ed-hint-keys { font-size: var(--fs-xs); color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ===== スクロールバー =====
+   既定のスクロールバーは地の色と無関係に太く出るので、UI から浮く。
+   細くして、つまみだけを見せる（溝は描かない）。 */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 3px solid transparent;      /* 透明の縁で細く見せる */
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: var(--accent-deep); background-clip: padding-box; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* 楽譜は「紙」なので、つまみも UI のティールではなくインク側から取る
+   （白い紙の上にティールが乗ると、譜面と関係ない色が差し込まれて見える）。 */
+#ed-staff { scrollbar-color: var(--ink-3) transparent; }
+#ed-staff::-webkit-scrollbar-thumb { background: var(--ink-3); background-clip: padding-box; }
+#ed-staff::-webkit-scrollbar-thumb:hover { background: var(--ink-2); background-clip: padding-box; }
 
 /* 音価パレットのドラッグと、楽譜のドロップ受け口 */
 .ed-durs-draggable { cursor: grab; }
@@ -1838,17 +2125,7 @@ body.ed-editing .staff-note-hl.sel {
   stroke-width: 2;
 }
 
-/* 畳んだパネルの縦ラベル。空の帯だけが残らないようにする。 */
-.pane-stub { display: none; }
-body.lib-hidden .lib .pane-stub, body.insp-hidden .inspector .pane-stub {
-  display: block;
-  writing-mode: vertical-rl;
-  margin: 10px auto;
-  color: var(--muted-2);
-  font-size: 0.72rem; font-weight: 700;
-  letter-spacing: 0.1em;
-  user-select: none;
-}
+
 
 
 /* ===== 鍵盤の操作バー ==============================================
@@ -1868,16 +2145,16 @@ body.lib-hidden .lib .pane-stub, body.insp-hidden .inspector .pane-stub {
   border-radius: var(--radius-sm);
 }
 .tonic-chip {
-  min-width: 26px; height: 24px;
+  min-width: var(--ctl-h-sm); height: var(--ctl-h-sm);
   padding: 0 4px;
   border: none;
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--muted);
-  font-size: 0.72rem; font-weight: 700;
+  font-size: var(--fs-xs); font-weight: 700;
   font-feature-settings: var(--num);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-base), color var(--dur-base);
 }
 /* 黒鍵にあたる音は少し沈めて、白鍵と見分けられるようにする */
 .tonic-chip.sharp { color: var(--muted-2); background: rgba(0, 0, 0, 0.14); }
@@ -1891,12 +2168,25 @@ body.lib-hidden .lib .pane-stub, body.insp-hidden .inspector .pane-stub {
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--muted-2);
   box-shadow: none;
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: background var(--dur-base), box-shadow var(--dur-base);
 }
-.kbd-input-toggle.on { border-color: var(--border-strong); }
 .kbd-input-toggle.on .kbd-input-dot {
   background: var(--accent);
   box-shadow: 0 0 7px rgba(63, 224, 203, 0.8);
 }
 /* 試し弾き中は鍵盤のフェルト帯の色を落として、入力が止まっていることを地の色でも示す */
 body.kbd-audition .piano::before { filter: grayscale(0.85) brightness(0.8); }
+
+/* 動きを減らす設定を尊重する。押鍵の反応だけは残す
+   ＝楽器の応答であって演出ではないため（docs/design.md「動き」） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .key, .key::before, .key::after {
+    transition-duration: var(--dur-instant) !important;
+  }
+}

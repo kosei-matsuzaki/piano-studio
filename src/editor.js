@@ -6,7 +6,9 @@
 //
 // 曲データ:
 //   { id, title, tonicPc, mode, timeSig, bpm, parts:[part...], updatedAt }
-//   part = { id, name, inst, clef, notes:[note...] }
+//   part = { id, name, inst, clef, notes:[note...], notes2?:[note...] }
+//   notes2 は「同じ段に相乗りする下の声部」。長さの違う音を 1 つの段に書くための声部で、
+//   符幹の向き（上＝notes / 下＝notes2）で見分ける。無ければ 1 声部の段。
 //   note = { midis:[MIDI...], beats, label?, tieNext?, dyn?, artic?, tup? }
 //          または { rest:true, beats }
 //
@@ -122,6 +124,14 @@ const ED_TIME_SIGS = {
   "9/8": { beats: 4.5, unit: 8, label: "9/8（八分の九）" },
   "12/8": { beats: 6, unit: 8, label: "12/8（八分の十二・シャッフル）" },
 };
+// select を .selv の枠に入れる。矢印はこの枠が描き、selectmenu.js はこれを目印に一覧を出す。
+function selSlot(sel) {
+  const slot = document.createElement("span");
+  slot.className = "selv";
+  slot.appendChild(sel);
+  return slot;
+}
+
 // 連符。num 個の音符を den 個ぶんの時間に詰める（3連符 = 3個を2個ぶんの長さで）。
 // 音符の beats には「実際に鳴る長さ」を入れ、楽譜には「書かれる音価」で描く。
 //   例: 8分3連 → 書かれる音価は8分(0.5拍)、鳴る長さは 0.5 × 2/3 = 1/3 拍。3個で1拍。
@@ -169,7 +179,11 @@ function edSanitizeSong(raw) {
       : [];
     const out = { midis, beats };
     if (typeof n.label === "string") out.label = n.label.slice(0, 24);
-    if (n.tieNext) out.tieNext = true;   // タイ（次の音符へ）を保持
+    // タイ（次の音符へ延ばす音）。配列は音ごと、true は古い「全部」の書き方
+    if (Array.isArray(n.tieNext)) {
+      const t = n.tieNext.filter((m) => midis.includes(m));
+      if (t.length) out.tieNext = t;
+    } else if (n.tieNext) out.tieNext = true;
     // 表情記号。以前はここで捨てていたため、AI生成した曲を保存すると強弱・スラーが消えていた。
     if (ED_DYNAMICS.includes(n.dyn)) out.dyn = n.dyn;
     if (ED_ARTICS[n.artic]) out.artic = n.artic;
@@ -195,6 +209,8 @@ function edSanitizeSong(raw) {
         inst,
         clef: ED_CLEFS[p.clef] ? p.clef : instClef(inst),
         notes: track(p.notes),
+        // 同じ段に相乗りする下の声部。空なら持たない（1 声部の段に戻す）
+        ...(Array.isArray(p.notes2) && p.notes2.length ? { notes2: track(p.notes2) } : {}),
       };
     }).filter(Boolean);
   } else if (raw.treble || raw.chord || raw.bass) {
@@ -221,18 +237,30 @@ function edSanitizeSong(raw) {
 // 化けないよう一貫させる。過去データやリグレッションで空 midis が紛れても安全側に倒す。
 function edIsRest(n) { return !n || n.rest || !n.midis || !n.midis.length; }
 
-// 2つの音符が同じ高さ（同じ構成音）か。タイでつなげるのは同じ高さの音どうしだけ。
-function edSameMidis(a, b) {
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !a.length) return false;
-  const x = a.slice().sort((p, q) => p - q), y = b.slice().sort((p, q) => p - q);
-  return x.every((v, i) => v === y[i]);
+// note[i] を次の音符へタイでつなげられるか（同じ高さの音符が直後にある）。
+// タイは音符ぜんぶではなく音ごとに持つ。和音の内声だけを延ばす書き方（C-E-G → C-E-A で
+// C と E だけ残す）が普通に出てくるため。tieNext は延ばす音の一覧で、
+// true は「全部」＝音ごとに持つ前のデータ。
+function edTieMidis(n) {
+  if (!n || !n.tieNext) return [];
+  const midis = n.midis || [];
+  return n.tieNext === true ? midis.slice() : n.tieNext.filter((m) => midis.includes(m));
 }
 
-// note[i] を次の音符へタイでつなげられるか（同じ高さの音符が直後にある）。
-function edCanTie(arr, i) {
+// i 番目から次へ張れる音（次の音符にも同じ高さがあるもの）。
+function edTiable(arr, i) {
   const n = arr[i], m = arr[i + 1];
-  return !!(n && m && !edIsRest(n) && !edIsRest(m) && edSameMidis(n.midis, m.midis));
+  if (!n || !m || edIsRest(n) || edIsRest(m)) return [];
+  return (n.midis || []).filter((x) => (m.midis || []).includes(x));
 }
+
+// 実際につながっている音（張ってあり、かつ次にもある）。
+function edTiedMidis(arr, i) {
+  const tiable = edTiable(arr, i);
+  return edTieMidis(arr[i]).filter((m) => tiable.includes(m));
+}
+
+function edCanTie(arr, i) { return edTiable(arr, i).length > 0; }
 
 // 曲の1小節あたりの拍数（4分音符換算）。拍子が未設定の古いデータは 4/4 として扱う。
 function edBarBeats(song) {
@@ -280,14 +308,19 @@ function songToStaffSpecs(song) {
   };
   const parts = song.parts || [];
   const sum = (arr) => (arr || []).reduce((s, n) => s + (n.beats || 0), 0);
-  const lens = parts.map((p) => sum(p.notes));
+  const lens = parts.map((p) => Math.max(sum(p.notes), sum(p.notes2)));
   const total = Math.max(barBeats, Math.ceil(Math.max(0, ...lens) / barBeats) * barBeats);
   const pad = (arr, cur) => {
     const out = arr.map(toSpec);
-    // 手動タイ: note[i] に tieNext があり、次が同じ高さの音符なら、note[i+1] のスペックに
-    // 「前からタイでつなぐ」印(userTie)を付ける（描画で音符間にタイ曲線を引く）。
+    // 手動タイ: note[i] から次へ延ばす音があれば、note[i+1] のスペックに
+    // 「前からタイでつなぐ」印(userTie)を付ける。和音の一部だけを結ぶので、
+    // 符頭の位置（音を低い順に並べたときの番号）を前後ぶん渡す。
     for (let i = 0; i + 1 < arr.length; i++) {
-      if (arr[i].tieNext && edCanTie(arr, i)) out[i + 1].userTie = true;
+      const tied = edTiedMidis(arr, i);
+      if (!tied.length) continue;
+      const asc = (n) => n.midis.slice().sort((x, y) => x - y);
+      const a = asc(arr[i]), b = asc(arr[i + 1]);
+      out[i + 1].userTie = { first: tied.map((m) => a.indexOf(m)), last: tied.map((m) => b.indexOf(m)) };
     }
     let r = total - cur;
     const head = (barBeats - (cur % barBeats)) % barBeats;   // まず今の小節の残りを埋める
@@ -295,10 +328,19 @@ function songToStaffSpecs(song) {
     while (r > 0.001) { const d = Math.min(barBeats, r); out.push({ rest: true, beats: d }); r -= d; }
     return out;
   };
-  return {
-    staves: parts.map((p, i) => ({ notes: pad(p.notes || [], lens[i]), clef: p.clef || "treble", name: p.name })),
-    totalBeats: total,
-  };
+  // 段のスペック。2 声部のパートは 2 本作り、2 本目に voiceOf（乗る段の番号）を付ける。
+  const staves = [];
+  const voiceIndex = [];                 // パート → [上声部の段番号, 下声部の段番号]
+  parts.forEach((p, i) => {
+    const own = staves.length;
+    staves.push({ notes: pad(p.notes || [], sum(p.notes)), clef: p.clef || "treble", name: p.name });
+    voiceIndex[i] = [own];
+    if (p.notes2 && p.notes2.length) {
+      voiceIndex[i][1] = staves.length;
+      staves.push({ notes: pad(p.notes2, sum(p.notes2)), clef: p.clef || "treble", name: p.name, voiceOf: own });
+    }
+  });
+  return { staves, totalBeats: total, voiceIndex };
 }
 
 // 曲データをパートの数だけの段で描画して host を返す。
@@ -310,7 +352,7 @@ function renderSongStaff(song, fitWidth) {
   const staves = specs.staves.length ? specs.staves : [{ notes: [{ rest: true, beats: bb }], clef: "treble" }];
   // パート名の札のぶんだけ描画幅を減らす（札は host の左パディングに入る）
   const w = Math.max(240, (fitWidth || 600) - ED_PART_GUTTER);
-  return renderStaff(staves[0].notes, {
+  const host = renderStaff(staves[0].notes, {
     keySig: edKeySig(song),
     timeSig: song.timeSig || "4/4",
     tempo: song.bpm || 110,               // ♩ = N を楽譜の先頭に出す
@@ -319,115 +361,18 @@ function renderSongStaff(song, fitWidth) {
     fitWidth: w,
     clef: staves[0].clef,
     staveNames: staves.map((s) => s.name),
-    lower: staves.slice(1),               // 2段目以降（{notes, clef}）
+    lower: staves.slice(1),               // 2段目以降（{notes, clef, voiceOf}）
   });
+  host._voiceIndex = specs.voiceIndex;    // パート×声部 → 段番号（trackMarks が引く）
+  return host;
 }
 
 // パート番号 → その段のハイライト枠の配列（renderStaff が host に付ける）
-function trackMarks(host, part) {
+function trackMarks(host, part, voice) {
   if (!host || !host._partMarks) return null;
-  return host._partMarks[part] || null;
-}
-
-// 曲データを再生する共通ヘルパ（エディタ・自由演奏で共用）。
-// 楽譜ハイライト（各段の marks）と鍵盤ヒント（ピッチクラス発光）を追従させる。
-// 返り値: { stop() } のコントローラ。
-function playSong(piano, song, host, opts) {
-  opts = opts || {};
-  const bpm = opts.bpm || song.bpm || 110;
-  const beatMs = 60000 / bpm;
-  const startBeat = Math.max(0, opts.startBeat || 0);   // 任意の拍位置から再生（既定=先頭）
-  const timers = [];
-  const metro = piano.metronome;   // メトロノームがオンなら曲の拍に合わせてクリックを鳴らす
-  // 鍵盤ヒントは段ごとに保持して合成する（段は独立に鳴るので、まとめると消し合う）。
-  // 楽譜どおりの実音（オクターブ指定）だけを光らせる＝全オクターブは光らせない。
-  const parts = song.parts || [];
-  const state = parts.map(() => []);
-  const refresh = () => piano.setHintsMidi(state.flat());
-  const barBeats = edBarBeats(song);          // 小節の長さは拍子で決まる（4/4 固定ではない）
-  const marksOn = (marks, j) => (marks || []).forEach((m, k) => m && m.classList.toggle("on", k === j));
-  // opts.scrollEl を渡すと、再生位置の段が見えるようスクロールを追従させる（エディタ用）
-  const scrollEl = opts.scrollEl || null;
-  let scrolledRow = -1;
-  const follow = (beatPos) => {
-    if (!scrollEl || !host || !host._measureRow) return;
-    const mi = Math.floor(beatPos / barBeats);
-    const row = host._measureRow[mi];
-    if (row == null || row === scrolledRow) return;
-    scrolledRow = row;
-    const anchor = (host._rowAnchor && host._rowAnchor[row]) || (host._measureMark && host._measureMark[mi]);
-    if (!anchor) return;
-    const delta = anchor.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top - 12;
-    if (Math.abs(delta) > 2) scrollEl.scrollBy({ top: delta, behavior: "smooth" });
-  };
-  if (scrollEl) follow(startBeat);   // 開始位置の段が見えるようスクロール（先頭なら先頭へ）
-  const schedule = (pi, vel) => {
-    const part = parts[pi] || {};
-    const arr = part.notes || [];
-    const inst = part.inst || "piano";
-    const marks = trackMarks(host, pi);
-    // タイでつながった音符は1つの持続音にする：先頭の音符の長さに後続のタイぶんを足す。
-    const chainBeats = (i) => {
-      let total = arr[i].beats, j = i;
-      while (arr[j].tieNext && edCanTie(arr, j)) { total += arr[j + 1].beats; j++; }
-      return total;
-    };
-    let cur = 0;
-    arr.forEach((n, i) => {
-      const pos = cur;
-      cur += n.beats;
-      if (cur <= startBeat + 1e-6) return;                          // 開始位置より前に終わる音符は飛ばす
-      const when = Math.max(0, (pos - startBeat) * beatMs);         // 開始位置を起点にした時刻
-      // 前の音符とタイでつながっていて、その前が（開始位置以降で）鳴るなら再アタックしない＝持続
-      const isTiedCont = i > 0 && arr[i - 1] && arr[i - 1].tieNext
-        && edCanTie(arr, i - 1) && pos > startBeat + 1e-6;
-      // 鳴らす長さ = 自分＋後続タイぶん。開始位置より前は差し引く。
-      const durBeats = (pos + chainBeats(i)) - Math.max(pos, startBeat);
-      timers.push(setTimeout(() => {
-        follow(Math.max(pos, startBeat));
-        marksOn(marks, i);
-        state[pi] = edIsRest(n) ? [] : n.midis;
-        refresh();
-        // パートごとの楽器で鳴らす（複数パートが同時に、それぞれの音色で鳴る）
-        if (!edIsRest(n) && !isTiedCont) piano.playTonesOn(inst, n.midis.map(midiToName), durBeats * beatMs / 1000 * 0.93, vel);
-      }, when));
-    });
-    return cur;
-  };
-  // 先頭のパートを少し強く、以降は控えめに（主旋律が埋もれないように）
-  const ends = parts.map((_, i) => schedule(i, i === 0 ? 0.95 : 0.72));
-  const totalBeats = Math.max(0, ...ends);
-  const playBeats = totalBeats - startBeat;                         // 実際に再生する長さ（拍）
-  // メトロノーム: オンなら曲の各拍でクリック（音符と同じ「今」発音でタイミングを揃える）。
-  // フリー刻みは bindSong(true) の間だけ止める。小節頭を強拍に。開始位置以降だけ鳴らす。
-  if (metro && metro.on) {
-    metro.bindSong(true);
-    for (let k = Math.ceil(startBeat - 1e-6); k < Math.ceil(totalBeats - 0.001); k++) {
-      timers.push(setTimeout(() => piano.metronome.clickAt(piano.audioNow(0), k % barBeats === 0), (k - startBeat) * beatMs));
-    }
-  }
-  // 再生カーソル（縦線）：一定テンポなので経過時間→拍位置をそのまま毎フレーム反映（起点=startBeat）
-  let cursorRaf = 0;
-  if (host && host.setPlayCursor && playBeats > 0) {
-    const t0 = performance.now();
-    const tick = () => {
-      const b = (performance.now() - t0) / beatMs + startBeat;
-      if (b >= totalBeats) { host.setPlayCursor(-1); return; }
-      host.setPlayCursor(Math.floor(b / barBeats), (b % barBeats) / barBeats);
-      cursorRaf = requestAnimationFrame(tick);
-    };
-    cursorRaf = requestAnimationFrame(tick);
-  }
-  const finish = () => {
-    parts.forEach((_, i) => { state[i] = []; marksOn(trackMarks(host, i), -1); });
-    piano.setHints([]);
-    if (piano.releaseAllVoices) piano.releaseAllVoices();   // パート用の音源も止める
-    if (cursorRaf) { cancelAnimationFrame(cursorRaf); cursorRaf = 0; }
-    if (host && host.setPlayCursor) host.setPlayCursor(-1);
-    if (metro) metro.bindSong(false);   // フリー刻みに戻す
-  };
-  timers.push(setTimeout(() => { finish(); if (opts.onEnd) opts.onEnd(); }, Math.max(0, playBeats) * beatMs + 150));
-  return { stop() { timers.forEach(clearTimeout); finish(); } };
+  const vi = host._voiceIndex && host._voiceIndex[part];
+  const at = vi ? vi[voice || 0] : part;
+  return at == null ? null : (host._partMarks[at] || null);
 }
 
 // =================================================================
@@ -556,13 +501,11 @@ class EditorMode {
     // 「入れずに音だけ確かめたい」場面が多いので、モードではなく1つのトグルで切り替える。
     this.kbdInput = true;
     this._live = null;           // 押鍵中に作っている音符 { mode:"insert"|"edit", track, idx }
+    // パレットで光るのは「次に置くもの」1 つだけ。長さ(curBeats)と、音符か休符か(curRest)で決まる
+    this.curRest = false;
     this.track = 0;              // 入力先パートの番号
-    this._shift = false;         // Shift 押下中か（Shift＋鍵盤＝選択中の音符に重ねる）
+    this.voice = 0;              // 入力先の声部（0=上・符幹上向き / 1=下・符幹下向き）
     this.playCtl = null;
-    this.prevActive = new Set(); // 直前の押鍵集合（新規押下の検出用）
-    this.lastInsert = null;      // 直近に挿入した音符 { track, idx }（同時押しの和音まとめ用）
-    this.lastInsertAt = 0;
-    this.replacing = false;      // 置換モードで1回の押鍵中は同じスナップショットに束ねる
     this.active = false;
     this.host = null;
     this.caretEl = null;         // 入力位置キャレット（楽譜に重ねる縦線）
@@ -619,12 +562,12 @@ class EditorMode {
     const dursEl = document.getElementById("ed-durs");
     this.durBtns = ED_DURS.map(([beats, label], i) => {
       const b = document.createElement("button");
-      b.className = "seg-btn seg-icon" + (beats === this.curBeats ? " active" : "");
+      b.className = "bbtn ed-dur-btn" + (beats === this.curBeats ? " active" : "");
       b.dataset.beats = beats;
       b.innerHTML = edDurIcon(beats);
       // 並び順＝数字キーの番号。ショートカットを見つけられるように title に出す。
       b.title = `音価: ${label}音符（${beats}拍） — ${i + 1} キー`;
-      b.addEventListener("click", () => this.setDur(beats));
+      b.addEventListener("click", () => { this.curRest = false; this.setDur(beats); });
       dursEl.appendChild(b);
       return b;
     });
@@ -635,19 +578,20 @@ class EditorMode {
     // 休符も音価ごとに用意して、同じようにドラッグで置けるようにする。
     // 「今の音価の休符」1つだけだと、音価を切り替えてから置く二度手間になる。
     const restsEl = document.getElementById("ed-rests");
-    this.restBtns = restsEl ? ED_DURS.map(([beats, label]) => {
+    this.restBtns = [];
+    if (restsEl) ED_DURS.forEach(([beats, label]) => {
       const b = document.createElement("button");
-      b.className = "seg-btn seg-icon ed-rest-btn";
+      b.className = "bbtn ed-rest-btn";
       b.dataset.beats = beats;
       b.dataset.rest = "1";
       b.innerHTML = edRestIcon(beats);
       b.title = `休符: ${label}休符（${beats}拍） — 楽譜へドラッグ、またはクリックで入力位置へ（X キーでも置けます）`;
       // 休符はその音価で「置く」操作。ペンは合わせるが、直前の音符の長さは変えない。
-      b.addEventListener("click", () => { this.setDur(beats, false); this.addRest(); });
+      b.addEventListener("click", () => { this.curRest = true; this.setDur(beats, false); this.addRest(); });
       restsEl.appendChild(b);
       this.makeDurDraggable(b, true);
-      return b;
-    }) : [];
+      this.restBtns.push(b);
+    });
 
     const partAdd = document.getElementById("ed-part-add");
     if (partAdd) partAdd.addEventListener("click", () => this.addPart());
@@ -666,7 +610,7 @@ class EditorMode {
       this.tupBtns = [];
       const mk = (label, tup, title) => {
         const b = document.createElement("button");
-        b.className = "seg-btn";
+        b.className = "bbtn";
         b.textContent = label;
         b.title = title;
         b.dataset.tup = tup ? String(tup.num) : "";
@@ -680,9 +624,6 @@ class EditorMode {
 
     // コードパレット（ルート/種類選択・ダイアトニック・進行）
     this.chordOct = 4;
-    this.diaExt = "triad";       // ダイアトニックの積み方: triad / seventh / ninth
-    this.diaAlt = "none";        // ダイアトニックの5度の変化: none / b5 / s5
-    this.diaInv = 0;             // ダイアトニックの転回番号
     this.setupChordPalette();
     this.setupSelBar();
 
@@ -760,16 +701,22 @@ class EditorMode {
 
     // 楽譜の余白クリックで選択解除（音符のハイライト枠クリックは select() 側で処理）
     this.staffEl.addEventListener("click", (e) => {
+      // なぞって範囲を作った直後の click は、押した所と離した所が違うので
+      // 共通の親（SVG）に飛んでくる。余白クリック扱いにすると選択が消える。
+      if (this.skipClick) { this.skipClick = false; return; }
       if (e.target.classList && e.target.classList.contains("staff-note-hl")) return;
       if (this.sel) this.select(null);
     });
 
+    window.addEventListener("pointerup", (e) => {
+      this.dragTrack = null;
+      // 楽譜の外で離すと click が staffEl に来ないので、skipClick が残って
+      // 次の 1 クリックを食う。楽譜の中で離したときだけ立てる。
+      const inStaff = this.staffEl && e.target && this.staffEl.contains(e.target);
+      if (this.dragged) { this.dragged = false; this.skipClick = !!inStaff; }
+    });
     // キーボードショートカット（エディタ表示中のみ）
     window.addEventListener("keydown", (e) => this.onKeydown(e));
-    // Shift ＋ 鍵盤＝和音に重ねる。押鍵は piano 経由で届くので、修飾キーは別に見張る。
-    window.addEventListener("keydown", (e) => { this._shift = e.shiftKey; }, true);
-    window.addEventListener("keyup", (e) => { this._shift = e.shiftKey; }, true);
-    window.addEventListener("blur", () => { this._shift = false; });
     document.addEventListener("click", () => this.closePartPop());
   }
 
@@ -803,7 +750,6 @@ class EditorMode {
     if (snap.track) this.track = snap.track;
     this.caret = snap.caret || 0;
     this.clampCaret();
-    this.lastInsert = null;
     this.save();
     this.keySel.value = String(this.song.tonicPc || 0);
     this.render();
@@ -918,7 +864,8 @@ class EditorMode {
     });
     this.song = s;
     this.track = 0;
-    this.caret = 0; this.lastInsert = null;
+    this.voice = 0;
+    this.caret = 0;
     this.undoStack = []; this.redoStack = [];
     this.updateUndoBtns();
     this.titleInput.value = s.title || "";
@@ -1050,7 +997,7 @@ class EditorMode {
     const prevScroll = this.staffEl.scrollTop;
     this.staffEl.innerHTML = "";
     this.host = null;
-    this.refreshChordChips();   // ダイアトニックチップを現在のキーに追従
+    this.refreshChordRootMarks();   // ダイアトニックチップを現在のキーに追従
     if (!this.song) { this.renderSelBar(); this.updateStatus(); return; }
     this.setupStaffDrop();
     const host = renderSongStaff(this.song, this.staffEl.clientWidth || 700);
@@ -1058,19 +1005,29 @@ class EditorMode {
     this.host = host;
     this.staffEl.appendChild(host);
     // 音符クリックで選択。末尾パディングの休符（データ範囲外）はクリックで選択解除＝末尾入力。
-    (this.song.parts || []).forEach((pt, track) => {
-      const count = (pt.notes || []).length;
-      (trackMarks(host, track) || []).forEach((m, i) => {
+    (this.song.parts || []).forEach((pt, track) => [0, 1].forEach((voice) => {
+      const arr = voice === 1 ? pt.notes2 : pt.notes;
+      if (voice === 1 && !(arr && arr.length)) return;
+      const count = (arr || []).length;
+      (trackMarks(host, track, voice) || []).forEach((m, i) => {
         if (!m) return;
-        // 音符のクリック＝その音符を編集する（入力先のパートもここで切り替わる）。
+        // 音符のクリック＝その音符を編集する（入力先のパートと声部もここで切り替わる）。
         // 末尾パディングの休符（データ範囲外）はクリックで挿入モードに戻す。
-        m.addEventListener("click", (e) => {
+        m.addEventListener("pointerdown", (e) => {
           e.stopPropagation();
-          if (i < count) { this.select({ track, idx: i }); this.setEditing(true); }
-          else { this.setEditing(false); this.select(null); }
+          if (i >= count) { this.setEditing(false); this.select(null); return; }
+          const same = this.sel && this.sel.track === track && (this.sel.voice || 0) === voice;
+          if (e.shiftKey && same) this.extendSel(i);
+          else { this.setTrack(track, voice); this.select({ track, voice, idx: i }); this.setEditing(true); }
+          this.dragTrack = track; this.dragVoice = voice;
+        });
+        m.addEventListener("pointerenter", () => {
+          if (this.dragTrack !== track || this.dragVoice !== voice || i >= count) return;
+          this.dragged = true;
+          this.extendSel(i);
         });
       });
-    });
+    }));
     this.setStaffScroll(prevScroll);   // 直前のスクロール位置を復元（アニメーションなし）
     this.applySel();
     this.scrollSelIntoView();
@@ -1088,7 +1045,7 @@ class EditorMode {
   // 選択中の音符が #ed-staff のスクロール範囲外にあれば見える位置まで送る（アニメーションなし）
   scrollSelIntoView() {
     if (!this.host || !this.sel) return;
-    const marks = trackMarks(this.host, this.sel.track);
+    const marks = trackMarks(this.host, this.sel.track, this.voice);
     const m = marks && marks[this.sel.idx];
     if (!m) return;
     const box = this.staffEl.getBoundingClientRect();
@@ -1123,8 +1080,45 @@ class EditorMode {
     return this.notesOf(s.track)[s.idx] || null;
   }
 
+  // 段を 1 声部 / 2 声部に切り替える。2 声部にすると、同じ長さの休符 1 つで始める
+  // （空の声部だと拍が合わず、小節線が上下でずれる）。
+  setVoiceCount(track, count) {
+    const pt = this.song && this.song.parts[track];
+    if (!pt) return;
+    this.pushUndo();
+    if (count === 2) {
+      if (!pt.notes2 || !pt.notes2.length) {
+        const beats = (pt.notes || []).reduce((t, n) => t + (n.beats || 0), 0) || edBarBeats(this.song);
+        pt.notes2 = [{ rest: true, beats }];
+      }
+    } else {
+      delete pt.notes2;
+      if (this.track === track) this.voice = 0;
+      if (this.track === track && this.voice === 1) this.select(null);
+    }
+    this.save(); this.render();
+  }
+
+  // 選択の範囲（両端を含む）。selTo が無ければ選択中の 1 つ。
+  selRange() {
+    const s = this.sel;
+    if (!s) return null;
+    const to = this.selTo == null ? s.idx : this.selTo;
+    // sel は {track, idx} を計算して返すアクセサ（voice は載らない）。声部は this.voice が持つ。
+    return { track: s.track, voice: this.voice || 0, from: Math.min(s.idx, to), to: Math.max(s.idx, to) };
+  }
+
+  // ドラッグ／Shift＋クリックで範囲を伸ばす。試聴はしない（1 音ごとに鳴ると耳障りなので）。
+  extendSel(idx) {
+    if (!this.sel) return;
+    this.selTo = idx;
+    this.applySel();
+  }
+
   select(sel) {
+    if (sel && sel.voice != null) this.voice = sel.voice;   // 先に声部（sel の getter が見る）
     this.sel = sel;
+    this.selTo = null;
     // 音価（ペン）は選択で書き換えない。全音符をクリックしただけで次の入力が全音符に
     // 変わってしまう「見えない状態変化」を無くすため。
     if (sel) this.audition(this.selNote());
@@ -1133,11 +1127,17 @@ class EditorMode {
   }
 
   applySel() {
-    if (this.host) (this.song ? this.song.parts : []).forEach((pt, track) => (trackMarks(this.host, track) || []).forEach((m, i) =>
-      m && m.classList.toggle("sel", !!(this.sel && this.sel.track === track && this.sel.idx === i))));
+    const r = this.selRange();
+    if (this.host) (this.song ? this.song.parts : []).forEach((pt, track) => [0, 1].forEach((voice) =>
+      (trackMarks(this.host, track, voice) || []).forEach((m, i) =>
+        m && m.classList.toggle("sel", !!(r && r.track === track && (r.voice || 0) === voice
+          && i >= r.from && i <= r.to)))));
+    // 光るのは 16 個のうち 1 つだけ。長さ(curBeats)と、音符か休符か(curRest)の組で決まる。
+    // 以前は両方を beats だけで判定していたため、4分音符と4分休符が常に同時に光り、
+    // いま何を置くのかが画面から確定できなかった。
     const isCur = (b) => Math.abs(parseFloat(b.dataset.beats) - this.curBeats) < 0.001;
-    this.durBtns.forEach((b) => b.classList.toggle("active", isCur(b)));
-    (this.restBtns || []).forEach((b) => b.classList.toggle("active", isCur(b)));
+    this.durBtns.forEach((b) => b.classList.toggle("active", !this.curRest && isCur(b)));
+    (this.restBtns || []).forEach((b) => b.classList.toggle("active", this.curRest && isCur(b)));
     (this.tupBtns || []).forEach((b) => b.classList.toggle("active", b.dataset.tup === (this.curTup ? String(this.curTup.num) : "")));
     this.renderPartTags();
     this.renderSelBar();
@@ -1150,7 +1150,7 @@ class EditorMode {
   // 対象マークとその左右どちら側かを返す。
   caretTarget() {
     if (!this.host || !this.song) return null;
-    const marks = trackMarks(this.host, this.track);
+    const marks = trackMarks(this.host, this.track, this.voice);
     if (!marks || !marks.length) return null;                 // その段が未描画（空の伴奏段など）
     const count = this.notesOf(this.track).length;
     if (this.caret <= 0 || !count) {
@@ -1202,7 +1202,8 @@ class EditorMode {
       cell("入力位置", pos, "ed-stat-caret");
   }
 
-  // キーの選択肢を長調/短調に合わせて作り直す（主音の綴りが変わる: A♭ 長調 / G♯ 短調 など）。
+  // キーの選択肢を長調/短調に合わせて作り直す（主音の綴りが変わる: A♭ / G♯ など）。
+  // 長調・短調の語は隣の modeSel が持つ。同じ箱に並ぶので、ここで繰り返すと「C 長調 長調」になる。
   refreshKeyOptions() {
     const minor = this.song ? this.song.mode === "minor" : (this.modeSel && this.modeSel.value === "minor");
     const cur = this.keySel.value;
@@ -1210,7 +1211,7 @@ class EditorMode {
     for (let pc = 0; pc < 12; pc++) {
       const o = document.createElement("option");
       o.value = pc;
-      o.textContent = minor ? String(MINOR_KEY[pc]).replace(/m$/, "") + " 短調" : MAJOR_KEY[pc] + " 長調";
+      o.textContent = minor ? String(MINOR_KEY[pc]).replace(/m$/, "") : MAJOR_KEY[pc];
       this.keySel.appendChild(o);
     }
     this.keySel.value = cur || String((this.song && this.song.tonicPc) || 0);
@@ -1289,10 +1290,12 @@ class EditorMode {
 
   // ---- 編集操作 ----
   // 段を切り替える。キャレットはその段の末尾へ（＝続きから書ける）。
-  setTrack(track) {
+  setTrack(track, voice) {
     if (!this.song || !this.song.parts[track]) return;
-    if (this.track !== track) {
+    const v = voice == null ? this.voice || 0 : voice;
+    if (this.track !== track || (this.voice || 0) !== v) {
       this.track = track;
+      this.voice = v;                       // 声部が変わればキャレットも別の列になる
       this.caret = this.notesOf(track).length;
     }
     this.syncKeyboardInstrument();
@@ -1309,9 +1312,18 @@ class EditorMode {
   }
 
   // ---- トラック（段）の拍位置ヘルパ ----
-  // 伴奏の2段（和音・ルート）は拍位置で対応づけるので、インデックス⇄拍位置の変換が要る。
   // パート番号 → 音符列 / 名前
-  notesOf(i) { const pt = this.song && this.song.parts[i]; return (pt && pt.notes) || []; }
+  // 音符の配列。声部を省くと「いま編集している声部」。
+  // 既存の編集処理はすべてこの 1 本の配列を相手にしているので、ここだけで声部が切り替わる。
+  notesOf(i, voice) {
+    const pt = this.song && this.song.parts[i];
+    if (!pt) return [];
+    const v = voice == null ? (i === this.track ? this.voice : 0) : voice;
+    if (v === 1) { if (!pt.notes2) pt.notes2 = []; return pt.notes2; }
+    return pt.notes || [];
+  }
+  // その段が 2 声部になっているか
+  hasVoice2(i) { const pt = this.song && this.song.parts[i]; return !!(pt && pt.notes2 && pt.notes2.length); }
   partName(i) { const pt = this.song && this.song.parts[i]; return (pt && pt.name) || "—"; }
   curPart() { return (this.song && this.song.parts[this.track]) || null; }
 
@@ -1466,11 +1478,17 @@ class EditorMode {
     pop.className = "ed-part-pop";
     pop.addEventListener("click", (e) => e.stopPropagation());
 
+    // 名前はテキスト欄、楽器と音部記号はセレクト。セレクトは札を箱の中へ入れる（.selbox）ので、
+    // 上に札を積む .ed-part-pop-row とは組み立てが違う。
     const row = (label, el) => {
+      const isSel = el.tagName === "SELECT";
       const r = document.createElement("label");
-      r.className = "ed-part-pop-row";
-      const t = document.createElement("span"); t.textContent = label;
-      r.appendChild(t); r.appendChild(el);
+      r.className = isSel ? "selbox sm" : "ed-part-pop-row";
+      const t = document.createElement("span");
+      if (isSel) t.className = "selcap";
+      t.textContent = label;
+      r.appendChild(t);
+      r.appendChild(isSel ? selSlot(el) : el);
       pop.appendChild(r);
       return el;
     };
@@ -1480,7 +1498,6 @@ class EditorMode {
     row("名前", name);
 
     const inst = document.createElement("select");
-    inst.className = "ed-sel";
     PART_INSTRUMENTS.forEach((k) => {
       const o = document.createElement("option");
       o.value = k; o.textContent = instLabel(k);
@@ -1491,7 +1508,6 @@ class EditorMode {
     row("楽器", inst);
 
     const clef = document.createElement("select");
-    clef.className = "ed-sel";
     Object.entries(ED_CLEFS).forEach(([k, label]) => {
       const o = document.createElement("option");
       o.value = k; o.textContent = label;
@@ -1500,6 +1516,17 @@ class EditorMode {
     clef.value = pt.clef;
     clef.addEventListener("change", () => this.setPartProp(i, "clef", clef.value));
     row("音部記号", clef);
+
+    // 声部：長さの違う音を同じ段に書くための 2 本目。符幹の向き（上／下）で見分ける。
+    const voice = document.createElement("select");
+    [["1", "1 声部"], ["2", "2 声部（符幹の上下で分ける）"]].forEach(([v, t]) => {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = t;
+      voice.appendChild(o);
+    });
+    voice.value = this.hasVoice2(i) ? "2" : "1";
+    voice.addEventListener("change", () => this.setVoiceCount(i, parseInt(voice.value, 10)));
+    row("声部", voice);
 
     const tools = document.createElement("div");
     tools.className = "ed-part-pop-tools";
@@ -1597,8 +1624,9 @@ class EditorMode {
     const part = box.part;
 
     // 2) その段の何番目の手前か：音符の枠のうち、同じシステムで x がいちばん近いものを探す
-    const marks = trackMarks(host, part) || [];
-    const count = this.notesOf(part).length;
+    // 落とし先の段の上声部に入れる（下声部へ落とす操作はまだ無い）
+    const marks = trackMarks(host, part, 0) || [];
+    const count = this.notesOf(part, 0).length;
     let at = count, near = Infinity;
     marks.forEach((m, i) => {
       if (!m) return;
@@ -1615,13 +1643,14 @@ class EditorMode {
     const midi = edDiToMidi(di);
 
     this.pushUndo();
-    this.track = part;
+    this.setTrack(part, 0);
     this.caret = at;
     const note = drag.rest
       ? { rest: true, beats: drag.beats }
       : { midis: [Math.max(21, Math.min(108, midi))], beats: drag.beats };
-    this.applyTuplet(note, this.notesOf(part), at);
-    this.notesOf(part).splice(at, 0, note);
+    this.applyTuplet(note, this.notesOf(part, 0), at);
+    this.curRest = !!drag.rest;          // 置いたものがそのままパレットの光になる
+    this.notesOf(part, 0).splice(at, 0, note);
     this.caret = at + 1;
     this.setEditing(false);
     this.save(); this.render();
@@ -1643,16 +1672,6 @@ class EditorMode {
     return arr.slice(0, Math.max(0, Math.min(idx, arr.length))).reduce((s, n) => s + n.beats, 0);
   }
 
-  // arr で拍位置 pos に挿入するインデックス（pos が音符の途中なら、その音符の手前へ寄せる）
-  indexAtBeat(arr, pos) {
-    let acc = 0;
-    for (let i = 0; i < arr.length; i++) {
-      if (acc >= pos - 0.001) return i;
-      acc += arr[i].beats;
-    }
-    return arr.length;
-  }
-
   // ルート段（ヘ音記号）に置くための音高。A1〜G#3 のベース音域へオクターブを落とす。
   bassRegister(midi) {
     let m = midi;
@@ -1667,7 +1686,7 @@ class EditorMode {
   // 返り値: { midis:コード全体の音, info:chordInversionOf の結果 }
   chordContext() {
     const n = this.selNote();
-    if (!n || n.rest || !n.midis || !n.midis.length) return null;
+    if (edIsRest(n)) return null;
     const midis = n.midis.slice();
     // 今のラベルのルートを優先して読む（G7♭5 が転回のたびに C♯7♭5 に化けるのを防ぐ）
     return { midis, bassMidi: null, info: chordInversionOf(midis, this.labelRootPc(n.label)) };
@@ -1676,7 +1695,7 @@ class EditorMode {
   // 音符のコード名ラベルを付け直す。
   relabelAt(track, idx) {
     const n = this.notesOf(track)[idx];
-    if (!n || n.rest) return;
+    if (edIsRest(n)) return;
     const nm = this.chordNameFor(n.midis, this.song.tonicPc || 0, this.labelRootPc(n.label));
     if (nm) n.label = nm; else delete n.label;
   }
@@ -1699,6 +1718,7 @@ class EditorMode {
   // キャレットの位置に音符を挿入し、キャレットをその直後へ送る。
   // caret=0 なら先頭に入る＝「先頭に挿入できない」制約が無い。
   insertAtCaret(note) {
+    this.curRest = !!note.rest;          // 置いたものがそのままパレットの光になる
     this.setEditing(false);          // 「入れる」操作なので編集モードからは抜ける
     const arr = this.notesOf(this.track);
     this.clampCaret();
@@ -1738,7 +1758,6 @@ class EditorMode {
     const ref = [...arr.slice(0, this.caret)].reverse().find((n) => !edIsRest(n))
       || arr.find((n) => !edIsRest(n));
     const midis = ref ? ref.midis.slice() : [60 + (this.song.tonicPc || 0)];
-    this.lastInsert = null;
     this.pushUndo();
     this.insertAtCaret({ midis, beats: this.curBeats });
     this.audition(this.selNote());
@@ -1746,7 +1765,6 @@ class EditorMode {
 
   addRest() {
     if (!this.song) return;
-    this.lastInsert = null;
     this.pushUndo();
     this.insertAtCaret({ rest: true, beats: this.curBeats });
   }
@@ -1761,10 +1779,6 @@ class EditorMode {
     this.chordOctSel = document.getElementById("ed-chord-oct");
     this.chordInvSel = document.getElementById("ed-chord-inv");
     this.chordBassSel = document.getElementById("ed-chord-bass");
-    this.diaExtBtns = [...document.querySelectorAll("#ed-dia-ext .seg-btn")];
-    this.diaAltSel = document.getElementById("ed-dia-alt");
-    this.diaInvSel = document.getElementById("ed-dia-inv");
-    this.chordChipsEl = document.getElementById("ed-chord-chips");
     this.chordAddBtn = document.getElementById("ed-chord-add");
     this.progSel = document.getElementById("ed-prog");
     this.progAddBtn = document.getElementById("ed-prog-add");
@@ -1773,6 +1787,7 @@ class EditorMode {
     for (let pc = 0; pc < 12; pc++) {
       const o = document.createElement("option");
       o.value = pc; o.textContent = NOTE_NAMES[pc];
+      o.dataset.name = NOTE_NAMES[pc];
       this.chordRootSel.appendChild(o);
     }
     // ベース音（分数コード。「—」でルート）
@@ -1812,7 +1827,9 @@ class EditorMode {
       g.label = cat;
       entries.forEach(([k, p]) => {
         const o = document.createElement("option");
-        o.value = k; o.textContent = p.label; o.title = p.desc || "";
+        o.value = k; o.textContent = progLabel(p); o.title = p.desc || "";
+        o.dataset.name = p.name || p.roman;
+        o.dataset.deg = p.name ? p.roman : "";
         g.appendChild(o);
       });
       this.progSel.appendChild(g);
@@ -1820,40 +1837,15 @@ class EditorMode {
 
     this.chordOctSel.addEventListener("change", () => {
       this.chordOct = parseInt(this.chordOctSel.value, 10) || 4;
-      this.refreshChordChips();
+      this.refreshChordRootMarks();
     });
     // 転回形の選択肢は構成音数（トライアド=3, 7th=4, 9th=5）とコード名で変わるので都度組み直す
     this.chordTypeSel.addEventListener("change", () => this.refreshChordInvOptions());
     this.chordRootSel.addEventListener("change", () => this.refreshChordInvOptions());
     this.refreshChordInvOptions();
-    this.diaExtBtns.forEach((b) => b.addEventListener("click", () => this.setDiaExt(b.dataset.ext)));
-    this.diaAltSel.addEventListener("change", () => {
-      this.diaAlt = this.diaAltSel.value;
-      this.refreshChordChips();
-    });
-    this.diaInvSel.addEventListener("change", () => {
-      this.diaInv = parseInt(this.diaInvSel.value, 10) || 0;
-      this.refreshChordChips();
-    });
-    this.setDiaExt(this.diaExt);
     this.chordAddBtn.addEventListener("click", () => this.addBuiltChord());
     this.progAddBtn.addEventListener("click", () => this.insertProgression(this.progSel.value));
 
-    // 「詳細」（5度の変化・転回形・オクターブ・分数コード）の開閉。
-    // 普段は使わない指定だけをここにまとめ、コード入力そのものは常設・1階層にした。
-    this.buildAdvBtn = document.getElementById("ed-build-adv-btn");
-    this.buildAdvEl = document.getElementById("ed-build-adv");
-    if (this.buildAdvBtn && this.buildAdvEl) {
-      const setAdv = (open) => {
-        this.buildAdvEl.hidden = !open;
-        this.buildAdvBtn.classList.toggle("active", open);
-        this.buildAdvBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      };
-      this.buildAdvBtn.addEventListener("click", (e) => { e.stopPropagation(); setAdv(this.buildAdvEl.hidden); });
-      this.buildAdvEl.addEventListener("click", (e) => e.stopPropagation());
-      document.addEventListener("click", () => setAdv(false));
-      window.addEventListener("keydown", (e) => { if (e.key === "Escape") setAdv(false); });
-    }
   }
 
   // ルート/タイプと転回番号から、オンコード表記のコード名を作る（第1転回形の C なら "C/E"）。
@@ -1885,17 +1877,6 @@ class EditorMode {
       { rootPc: parseInt(this.chordRootSel.value, 10) || 0, typeKey });
   }
 
-  // ダイアトニックの積み方（3和音 / 7th / 9th）を切り替える。
-  setDiaExt(ext) {
-    if (!DIATONIC_EXT[ext]) return;
-    this.diaExt = ext;
-    this.diaExtBtns.forEach((b) => b.classList.toggle("active", b.dataset.ext === ext));
-    // 度数ごとに構成音数が違う（9th でも iii・vii は7th のまま）ので、最も多い構成音数に合わせる。
-    // 構成音数を超える転回番号は chordVoicing 側で丸められる。
-    this.fillInvOptions(this.diaInvSel, { triad: 3, seventh: 4, ninth: 5 }[ext]);
-    this.diaInv = parseInt(this.diaInvSel.value, 10) || 0;
-    this.refreshChordChips();
-  }
 
   // 現在のキー・オクターブでの度数コード（0=I 〜 6=vii）を組み立てる。
   //   ext … 積み方 "triad"|"seventh"|"ninth"、alt … 5度の変化 "none"|"b5"|"s5"
@@ -1925,22 +1906,22 @@ class EditorMode {
     return { roman, typeKey, rootMidi, rootName, midis, bassMidi: this.bassRegister(midis[0]), label };
   }
 
-  // ダイアトニックコードのチップ列を、キー・積み方・変化・転回・オクターブに合わせて作り直す。
-  refreshChordChips() {
-    if (!this.chordChipsEl) return;
+  // ルートのセレクトに、このキーでの度数（I・ii…）を書き添える。
+  // チップを 7 個並べる代わりに、どの音がキーに合うかをセレクトの中で示す
+  // ＝「キーのコード」と「ほかのコード」を 1 つの操作にまとめるための仕掛け。
+  refreshChordRootMarks() {
     const disabled = !this.song;
-    this.chordChipsEl.innerHTML = "";
-    for (let deg = 0; deg < 7; deg++) {
-      const c = this.diatonicChord(deg, this.diaExt, this.diaAlt, this.diaInv);
-      const b = document.createElement("button");
-      b.className = "ed-chord-chip";
-      b.disabled = disabled;
-      b.title = `${c.label}（${inversionName(this.diaInv)}）を追加`;
-      b.innerHTML = `<span class="ed-chip-roman"></span><span class="ed-chip-name"></span>`;
-      b.querySelector(".ed-chip-roman").textContent = c.roman;
-      b.querySelector(".ed-chip-name").textContent = c.label;
-      b.addEventListener("click", () => this.insertChordNote(c.midis, c.label, c.bassMidi));
-      this.chordChipsEl.appendChild(b);
+    if (this.chordRootSel && this.song) {
+      const mark = {};
+      for (let deg = 0; deg < 7; deg++) {
+        const c = this.diatonicChord(deg, "triad", "none", 0);
+        mark[pitchClass(c.rootMidi)] = c.roman;
+      }
+      [...this.chordRootSel.options].forEach((o) => {
+        const pc = parseInt(o.value, 10);
+        o.textContent = NOTE_NAMES[pc] + (mark[pc] ? "  ・" + mark[pc] : "");
+        o.dataset.deg = mark[pc] || "";
+      });
     }
     if (this.chordAddBtn) this.chordAddBtn.disabled = disabled;
     if (this.progAddBtn) this.progAddBtn.disabled = disabled;
@@ -1950,7 +1931,6 @@ class EditorMode {
   // メロディ段は和音1つとしてそのまま、伴奏段は和音（2段目）とルート（3段目）に分けて置く。
   insertChordNote(midis, label, bassMidi) {
     if (!this.song) return;
-    this.lastInsert = null;
     this.pushUndo();
     // 和音は1つの音符に全部入れる（以前は「和音の段」と「ルートの段」に分けて
     // 2段へ書いていたが、パート制になって役割固定をやめたので分ける理由が無い）。
@@ -1974,19 +1954,7 @@ class EditorMode {
     const plain = makeChordName(rootName, typeKey);
     const named = (pc) => pc === rootPc ? plain : plain + "/" + this.pcNameInKey(pc, tonic);
     const bv = this.chordBassSel ? this.chordBassSel.value : "";
-    if (this.track === "treble") {
-      // メロディ段は和音1つで完結するので、分数のベース音はその和音の中へ足す
-      const note = { midis, beats: this.curBeats, label: plain };
-      if (bv !== "") this.applySlash(note, parseInt(bv, 10), tonic);   // ラベルは applySlash が付け直す
-      else note.label = named(pitchClass(midis[0]));                   // 転回形＝オンコード
-      this.lastInsert = null;
-      this.pushUndo();
-      note.midis = [...new Set(note.midis)].sort((a, b) => a - b);
-      this.insertAtCaret(note);
-      this.audition(this.selNote());
-      return;
-    }
-    // 伴奏はルート段がベースを受け持つ。分数指定があればそれを、無ければ転回形の最低音をベースに。
+    // ベースは和音とは別の音符として置く。分数指定があればそれを、無ければ転回形の最低音を使う。
     const bassPc = bv === "" ? pitchClass(midis[0]) : parseInt(bv, 10);
     this.insertChordNote(midis, named(bassPc), this.bassRegister(12 * (this.chordOct + 1) + bassPc));
   }
@@ -2027,26 +1995,6 @@ class EditorMode {
     return null;
   }
 
-  // 編集後の和音にコード名ラベルを付け直す（単音・該当なしはラベルを外す）。
-  relabel(note, tonic) {
-    if (!note || note.rest) return;
-    const nm = this.chordNameFor(note.midis, tonic);
-    if (nm) note.label = nm; else delete note.label;
-  }
-
-  // 和音の下にベース音を足して分数コードにする（メロディ段は1つの音符で完結するため）。
-  // ベース音がコード構成音なら、それは転回形＝オンコードそのものになる。
-  applySlash(note, bassPc, tonic) {
-    const core = note.midis.slice().sort((a, b) => a - b);
-    const minCore = core[0];
-    let bm = ((bassPc % 12) + 12) % 12;
-    while (bm + 12 < minCore) bm += 12;                      // コアの直下のオクターブへ
-    if (bm >= minCore) bm -= 12;
-    if (bm < 21) bm += 12;
-    note.midis = [...new Set([bm, ...core])].sort((a, b) => a - b);
-    this.relabel(note, tonic);
-  }
-
   // コード進行をまとめて挿入する。
   // 進行データは「主音からの半音数＋和音の質＋長さ」を持つので、ダイアトニックの外にある
   // 借用和音・セカンダリードミナント・裏コードもそのまま置ける（度数インデックスでは書けなかった）。
@@ -2059,7 +2007,6 @@ class EditorMode {
     const keyName = (typeof MAJOR_KEY !== "undefined" && MAJOR_KEY[tonic]) || NOTE_NAMES[tonic];
     const built = buildProgression(keyName, progKey);
     if (!built.length) return;
-    this.lastInsert = null;
     this.pushUndo();
     const oct = this.chordOct || 4;
     const chords = built.map((c) => {
@@ -2085,37 +2032,78 @@ class EditorMode {
     this.selWhatEl = document.getElementById("ed-sel-what");
     this.selInvSel = document.getElementById("ed-sel-inv");
     this.selHeroEl = document.getElementById("ed-sel-hero");
+    this.selRangeEl = document.getElementById("ed-sel-range");
+    this.selTailEl = document.getElementById("ed-sel-tail");
     this.tieBtn = document.getElementById("ed-tie");
     this.restToggleBtn = document.getElementById("ed-rest-toggle");
+    [["ed-copy", () => this.copySel(false)], ["ed-cut", () => this.copySel(true)],
+     ["ed-range-del", () => this.deleteRange()]].forEach(([id, fn]) => {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener("click", fn);
+    });
     if (this.restToggleBtn) this.restToggleBtn.addEventListener("click", () => this.toggleRest());
     if (this.tieBtn) this.tieBtn.addEventListener("click", () => this.toggleTie());
     if (!this.selInvSel) return;
     this.selInvSel.addEventListener("change", () => this.onSelInvChange());
   }
 
-  // 選択音符のタイ（次の同じ高さの音符とつなぐ）を切り替える。
+  // タイのボタンは「張れる音を全部つなぐ / 全部外す」。
+  // 一部の音だけを選ぶのは構成音のチップ側（toggleToneTie）。
   toggleTie() {
     const n = this.selNote();
     if (!n || edIsRest(n)) return;
     const arr = this.notesOf(this.sel.track);
-    if (n.tieNext) { this.pushUndo(); delete n.tieNext; }
-    else {
-      if (!edCanTie(arr, this.sel.idx)) return;   // 次が同じ高さの音符でなければ不可
-      this.pushUndo(); n.tieNext = true;
-    }
+    const tiable = edTiable(arr, this.sel.idx);
+    if (!tiable.length && !n.tieNext) return;
+    this.pushUndo();
+    if (edTiedMidis(arr, this.sel.idx).length === tiable.length) delete n.tieNext;
+    else n.tieNext = tiable.slice();
     this.save(); this.render();
   }
 
-  // 選択中の音符に合わせて編集バーを描き直す。
-  // 未選択では隠し、休符では「削除」だけを残す（音高・転回・分数は休符に効かないため）。
+  // 構成音 1 つぶんのタイを切り替える（和音の内声だけを延ばす書き方のため）。
+  toggleToneTie(midi) {
+    if (!this.sel) return;
+    const arr = this.notesOf(this.sel.track);
+    const i = this.sel.idx;
+    if (!edTiable(arr, i).includes(midi)) return;
+    this.pushUndo();
+    const now = edTiedMidis(arr, i);
+    const next = now.includes(midi) ? now.filter((m) => m !== midi) : now.concat(midi);
+    if (next.length) arr[i].tieNext = next; else delete arr[i].tieNext;
+    this.save(); this.render();
+  }
+
+  // 中身を作り直したあと、選択中の音符の位置へポップアップを付け直す。
+  // 中身側には抜ける道が複数あるので、位置合わせはここに 1 か所だけ置く。
   renderSelBar() {
+    this.fillSelBar();
+    // 選択中は「いま鳴っている和音」の帯を出さない。試聴で鳴るのは選んだ音符そのもので、
+    // 同じ和音がポップアップと帯の 2 か所に出てしまう（重なりもする）。
+    document.body.classList.toggle("note-selected", !this.selBarEl.hidden);
+    NotePop.sync();
+  }
+
+  // 選択中の音符に合わせてポップアップの中身を作る。
+  // 未選択では隠し、休符では「削除」だけを残す（音高・転回・分数は休符に効かないため）。
+  fillSelBar() {
     if (!this.selBarEl) return;
     const n = this.selNote();
-    // インスペクタの「何も無い」状態は専用の一文に任せる（空の枠だけが残らないように）
-    const emptyEl = document.getElementById("insp-empty");
-    if (emptyEl) emptyEl.hidden = !!n;
     if (!n) { this.selBarEl.hidden = true; return; }
     this.selBarEl.hidden = false;
+    // 複数選んでいるときは、範囲に効く操作だけを出す（音高・転回・記号は 1 つにしか効かない）
+    const r = this.selRange();
+    const many = r.to > r.from;
+    this.selRangeEl.hidden = !many;
+    this.selTailEl.hidden = many;
+    if (many) {
+      this.selNoteEl.hidden = true;
+      this.selWhatEl.textContent = `${this.partName(r.track)} ${r.from + 1}〜${r.to + 1}番目`;
+      this.selHeroEl.querySelector(".ed-hero-name").textContent = `${r.to - r.from + 1} 個`;
+      this.selHeroEl.querySelector(".ed-hero-notes").textContent = "";
+      this.selHeroEl.querySelector(".ed-hero-degrees").innerHTML = "";
+      return;
+    }
     const s = this.sel;
     const where = this.partName(s.track);
     const isNote = !edIsRest(n);
@@ -2130,11 +2118,21 @@ class EditorMode {
     const tonic = this.song.tonicPc || 0;
     const sorted = n.midis.slice().sort((a, b) => a - b);
     this.toneChipsEl.innerHTML = "";
+    const arr = this.notesOf(s.track);
+    const tiable = edTiable(arr, s.idx);
+    const tied = edTiedMidis(arr, s.idx);
     sorted.forEach((m) => {
       const chip = document.createElement("span");
       chip.className = "ed-tone-chip";
       const nm = document.createElement("span");
       nm.textContent = spellInKey(m, tonic);
+      // 次の音符にも同じ高さがある音は、クリックでその音だけタイを張れる
+      if (tiable.includes(m)) {
+        chip.classList.add("tiable");
+        chip.classList.toggle("tied", tied.includes(m));
+        nm.title = tied.includes(m) ? "この音のタイを解除" : "この音だけ次の音符へつなぐ";
+        nm.addEventListener("click", (e) => { e.stopPropagation(); this.toggleToneTie(m); });
+      }
       const x = document.createElement("button");
       x.className = "ed-tone-x";
       x.textContent = "×";
@@ -2149,7 +2147,6 @@ class EditorMode {
     const addWrap = document.createElement("span");
     addWrap.className = "ed-tone-add";
     const addSel = document.createElement("select");
-    addSel.className = "ed-sel";
     addSel.title = "この和音に音を足す";
     addSel.innerHTML = '<option value="">＋ 音を足す</option>';
     const top = sorted[sorted.length - 1];
@@ -2170,7 +2167,10 @@ class EditorMode {
       addSel.value = "";
       if (isFinite(m)) this.addTone(m);
     });
-    addWrap.appendChild(addSel);
+    const addBox = document.createElement("span");
+    addBox.className = "selbox sm";
+    addBox.appendChild(selSlot(addSel));
+    addWrap.appendChild(addBox);
     this.toneChipsEl.appendChild(addWrap);
     // 転回形＝オンコード＝「最低音を何にするか」。伴奏では最低音＝ルート段の音なので、
     // ルート段と合わせて1つのコードとして判定し、転回を変えるとルート段の音も変わる。
@@ -2192,14 +2192,15 @@ class EditorMode {
     // タイ: 次に同じ高さの音符があるときだけ有効。設定中は active 表示。
     if (this.tieBtn) {
       const arr = this.notesOf(this.sel.track);
-      const canTie = edCanTie(arr, this.sel.idx);
-      const tied = !!n.tieNext && canTie;
-      this.tieBtn.classList.toggle("active", tied);
-      this.tieBtn.disabled = !canTie && !n.tieNext;
-      this.tieBtn.setAttribute("aria-pressed", tied ? "true" : "false");
-      this.tieBtn.title = tied ? "タイを解除する"
-        : canTie ? "次の同じ高さの音符とタイでつなぐ（持続音にする）"
-        : "次に同じ高さの音符があるときにタイでつなげます";
+      const tiable = edTiable(arr, this.sel.idx);
+      const tied = edTiedMidis(arr, this.sel.idx);
+      const all = tiable.length > 0 && tied.length === tiable.length;
+      this.tieBtn.classList.toggle("active", tied.length > 0);
+      this.tieBtn.disabled = !tiable.length && !n.tieNext;
+      this.tieBtn.setAttribute("aria-pressed", all ? "true" : "false");
+      this.tieBtn.title = all ? "タイを解除する"
+        : tiable.length ? `次の音符へつなぐ（${tiable.length} 音）。1 音ずつは構成音をクリック`
+        : "次に同じ高さの音があるときにタイでつなげます";
     }
   }
 
@@ -2237,7 +2238,7 @@ class EditorMode {
 
   removeTone(midi) {
     const n = this.selNote();
-    if (!n || n.rest || !n.midis || n.midis.length <= 1) return;
+    if (edIsRest(n) || n.midis.length <= 1) return;
     const at = n.midis.indexOf(midi);
     if (at < 0) return;
     this.pushUndo();
@@ -2248,12 +2249,56 @@ class EditorMode {
   }
 
   // キャレットの左を消す（Backspace＝直前の入力を取り消す感覚）。編集バーの削除もこれ。
+  isRange() { const r = this.selRange(); return !!r && r.to > r.from; }
+
   deleteSel() { this.deleteAt(this.caret - 1, true); }
 
   // キャレットの右を消す（Delete）。キャレットは動かない。
   deleteForward() { this.deleteAt(this.caret, false); }
 
   // idx の音符を消す。
+  // 選んだ範囲をこのアプリの中に控える。OS のクリップボードは使わない（外に貼れる形が無い）。
+  copySel(cut) {
+    const r = this.selRange();
+    if (!r) return;
+    this.clip = this.notesOf(r.track).slice(r.from, r.to + 1).map((n) => JSON.parse(JSON.stringify(n)));
+    if (cut) this.deleteRange();
+  }
+
+  deleteRange() {
+    const r = this.selRange();
+    if (!r || !this.song) return;
+    this.pushUndo();
+    this.notesOf(r.track).splice(r.from, r.to - r.from + 1);
+    this.caret = r.from;
+    this.select(null);
+    this.clampCaret();
+    this.save(); this.render();
+  }
+
+  // 控えた音符をキャレット位置へ入れ、入れたぶんを選び直す（続けて動かせるように）。
+  // 連符の gid は振り直す。元のまとまりの id のまま入れると、貼り先の連符と混ざって括りが壊れる。
+  paste() {
+    if (!this.song || !this.clip || !this.clip.length) return;
+    const gids = {};
+    const notes = this.clip.map((n) => {
+      const c = JSON.parse(JSON.stringify(n));
+      if (c.tup) {
+        if (!gids[c.tup.gid]) gids[c.tup.gid] = "t" + Date.now().toString(36) + (_edPartSeq++).toString(36);
+        c.tup.gid = gids[c.tup.gid];
+      }
+      return c;
+    });
+    this.pushUndo();
+    this.clampCaret();
+    const at = this.caret;
+    this.notesOf(this.track).splice(at, 0, ...notes);
+    this.caret = at + notes.length;
+    this.sel = { track: this.track, idx: at };            // 声部は this.voice のまま変わらない
+    this.selTo = at + notes.length - 1;
+    this.save(); this.render();
+  }
+
   deleteAt(idx, back) {
     if (!this.song) return;
     const track = this.track;
@@ -2263,7 +2308,6 @@ class EditorMode {
     arr.splice(idx, 1);
     if (back) this.caret = idx;
     this.clampCaret();
-    this.lastInsert = null;
     this.save(); this.render();
   }
 
@@ -2288,7 +2332,7 @@ class EditorMode {
 
   transposeSel(d) {
     const n = this.selNote();
-    if (!n || n.rest) return;
+    if (edIsRest(n)) return;
     this.pushUndo();
     n.midis = [...new Set(n.midis.map((m) => Math.max(21, Math.min(108, m + d))))].sort((a, b) => a - b);
     this.relabelAt(this.sel.track, this.sel.idx);   // 移調に合わせてコード名ラベルを付け直す
@@ -2321,21 +2365,26 @@ class EditorMode {
     if (!this.active) return;
     const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
     if (["input", "select", "textarea"].includes(tag)) return;
+    // セレクトの一覧は自前の div なので tag では弾けない。開いている間は譲る。
+    if (typeof SelectMenu !== "undefined" && SelectMenu.isOpen()) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === "z" || e.key === "Z")) { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
     else if (mod && (e.key === "y" || e.key === "Y")) { e.preventDefault(); this.redo(); }
+    else if (mod && (e.key === "c" || e.key === "C")) { e.preventDefault(); this.copySel(false); }
+    else if (mod && (e.key === "x" || e.key === "X")) { e.preventDefault(); this.copySel(true); }
+    else if (mod && (e.key === "v" || e.key === "V")) { e.preventDefault(); this.paste(); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); this.move(-1); }
     else if (e.key === "ArrowRight") { e.preventDefault(); this.move(1); }
     else if (e.key === "Home") { e.preventDefault(); this.moveEnd(false); }
     else if (e.key === "End") { e.preventDefault(); this.moveEnd(true); }
     // ↑↓ = 選択音符を半音（Shift でオクターブ）移調。未選択時は preventDefault せず、
     // main.js 側のオクターブ変更に委ねる。
-    else if (e.key === "ArrowUp" && this.selNote() && !this.selNote().rest) { e.preventDefault(); this.transposeSel(e.shiftKey ? 12 : 1); }
-    else if (e.key === "ArrowDown" && this.selNote() && !this.selNote().rest) { e.preventDefault(); this.transposeSel(e.shiftKey ? -12 : -1); }
+    else if (e.key === "ArrowUp" && !edIsRest(this.selNote())) { e.preventDefault(); this.transposeSel(e.shiftKey ? 12 : 1); }
+    else if (e.key === "ArrowDown" && !edIsRest(this.selNote())) { e.preventDefault(); this.transposeSel(e.shiftKey ? -12 : -1); }
     // Enter = キャレットの左の音符を編集する（もう一度で挿入モードに戻る）
     else if (e.key === "Enter") { e.preventDefault(); this.setEditing(!this.editing); }
     // Backspace = キャレットの左を消す / Delete = 右を消す（テキスト編集と同じ）
-    else if (e.key === "Backspace") { e.preventDefault(); this.deleteSel(); }
+    else if (e.key === "Backspace") { e.preventDefault(); this.isRange() ? this.deleteRange() : this.deleteSel(); }
     else if (e.key === "Delete") { e.preventDefault(); this.deleteForward(); }
     // 1〜8 = 音価を選ぶ（ペン）、R = 休符を置く、T = 音符⇄休符の切り替え
     else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); this.setDur(ED_DURS[parseInt(e.key, 10) - 1][0]); }
@@ -2376,9 +2425,8 @@ class EditorMode {
   // 押した瞬間だけを見て積み増していた頃は「200ms 以内の同時押しだけ和音」という
   // 見えない時間の窓があり、離しても音が抜けなかった。今は常に「今押している音」に一致する。
   update(notes) {
-    this.prevActive = new Set(notes);
     // 再生中は入力しない（弾いても曲を壊さない）。試し弾きのときも入れない。
-    // どちらの場合も音は piano 側で鳴っていて、インスペクタにも和音が出る。
+    // どちらの場合も音は piano 側で鳴っていて、鍵盤の上にも和音が出る。
     if (!this.song || this.playCtl || !this.kbdInput) {
       this._live = null; return;
     }
@@ -2395,7 +2443,7 @@ class EditorMode {
         const liftOff = performance.now() - L.at < ED_LIFT_MS;
         if (liftOff && L.stable && L.stable.length > L.set.length) {
           const note = this.notesOf(L.track)[L.idx];
-          if (note && !note.rest) {
+          if (!edIsRest(note)) {
             note.midis = L.stable.slice();
             this.relabelAt(L.track, L.idx);
             this.save(); this.render();
@@ -2404,7 +2452,6 @@ class EditorMode {
         if (L.mode === "insert") this.caret = L.idx + 1;
       }
       this._live = null;
-      this.lastInsert = null;
       this.applySel();
       return;
     }
@@ -2424,6 +2471,7 @@ class EditorMode {
         const at = this.caret;
         this.applyTuplet(note, this.notesOf(this.track), at);
         this.notesOf(this.track).splice(at, 0, note);
+        this.curRest = false;            // 鍵盤で置いたのは音符。パレットの光を音価へ戻す
         this._live = { mode: "insert", track: this.track, idx: at, set: null, at: 0, stable: null };
       }
     }
@@ -2499,7 +2547,6 @@ class EditorMode {
 
   enter() {
     this.active = true;
-    this.prevActive = new Set();
     if (!this.song) {
       const first = ScoreLibrary.list()[0];
       if (first) this.loadSong(first.id); else this.newSong();
