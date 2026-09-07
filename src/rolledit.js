@@ -18,6 +18,7 @@ const ROLL_BLACK = [1, 3, 6, 8, 10];
 class RollEditor {
   constructor(el, ed) {
     this.el = el;
+    this._scrolled = false;
     this.ed = ed;
     this.grid = 0.25;             // スナップ（16分）
     this.sel = new Set();         // 選んでいる音（roll の要素そのもの）
@@ -102,6 +103,11 @@ class RollEditor {
       (pt.roll || []).forEach((n) => grid.appendChild(this.noteEl(n, pi)));
     });
 
+    const caret = document.createElement("div");
+    caret.className = "roll-caret";
+    caret.style.left = this.xOf(this.at) + "px";
+    grid.appendChild(caret);
+
     const band = document.createElement("div");
     band.className = "roll-band";
     band.hidden = true;
@@ -115,6 +121,14 @@ class RollEditor {
     wrap.appendChild(grid);
     this.el.appendChild(wrap);
     this.gridEl = grid;
+    this.caretEl = caret;
+    // 初回だけ真ん中（C4 あたり）へ寄せる。上端は C8 で、まず使わない高さなので。
+    // 呼び出し側がスクロール位置を戻すので、初回かどうかを渡せるようにしておく。
+    this.first = !this._scrolled;
+    if (this.first) {
+      this._scrolled = true;
+      this.el.scrollTop = Math.max(0, this.yOf(72) - this.el.clientHeight / 2);
+    }
     this.bandEl = band;
     this.headEl = head;
   }
@@ -139,7 +153,7 @@ class RollEditor {
     if (!this.gridEl || !this.gridEl.contains(e.target)) return;
     const hit = e.target.closest && e.target.closest(".roll-note");
     const at = this.spot(e);
-    this.at = this.beatAt(at.x);
+    this.setAt(this.beatAt(at.x));
     if (hit && hit._part === this.ed.track) {
       const n = hit._note;
       if (e.shiftKey) { this.sel.has(n) ? this.sel.delete(n) : this.sel.add(n); this.paint(); return; }
@@ -223,7 +237,6 @@ class RollEditor {
   // 置いた／動かした結果をロールに反映して描き直す（保存は指を離したときだけ）
   commit() {
     this.rollOf(this.ed.track).sort((a, b) => a.at - b.at || a.midi - b.midi);
-    this.ed.markRollDirty();
     this.draw();
   }
 
@@ -237,6 +250,76 @@ class RollEditor {
     });
   }
 
+  // ---- 入力位置 ----
+  // 鍵盤・コード・進行は、ここへ置かれて長さぶん進む。
+  setAt(beat) {
+    this.at = Math.max(0, this.snap(beat));
+    if (this.caretEl) this.caretEl.style.left = this.xOf(this.at) + "px";
+  }
+  moveAt(step) { this.setAt(this.at + step * this.grid); }
+
+  // 音をまとめて置く（和音は同じ拍に並べる）。extra は強弱などの添え物。
+  insert(midis, beats, extra) {
+    if (!this.ed.song) return;
+    const arr = this.rollOf(this.ed.track);
+    const dur = beats > 0 ? beats : (this.ed.curBeats || 1);
+    (midis || []).forEach((m) => arr.push({ midi: m, at: this.at, dur, ...(extra || {}) }));
+    this.setAt(this.at + dur);
+    this.ed.save();
+    this.ed.render();
+  }
+
+  // ---- 鍵盤で書く ----
+  // 押している間は、その和音の音をロールに置いたまま増減させる。
+  // 和音は 3 つの鍵盤を物理的に同時には離せないので、短時間に続く離鍵は
+  // 「指を離す動作」とみなし、直前に安定していた集合へ戻す。
+  live(held) {
+    if (!held || !held.length) return this.liveEnd();
+    if (!this.rec) {
+      this.ed.pushUndo();
+      this.rec = { at: this.at, dur: this.ed.curBeats || 1, map: new Map(), set: [], t: 0, stable: null };
+    }
+    const L = this.rec;
+    const now = performance.now();
+    if (L.set.length && now - L.t >= ED_LIFT_MS) L.stable = L.set;
+    L.set = held.slice();
+    L.t = now;
+    this.applyLive(held);
+  }
+
+  applyLive(midis) {
+    const L = this.rec;
+    if (!L) return;
+    const arr = this.rollOf(this.ed.track);
+    [...L.map.keys()].forEach((m) => {
+      if (midis.includes(m)) return;
+      const i = arr.indexOf(L.map.get(m));
+      if (i >= 0) arr.splice(i, 1);
+      L.map.delete(m);
+    });
+    midis.forEach((m) => {
+      if (L.map.has(m)) return;
+      const n = { midi: m, at: L.at, dur: L.dur };
+      arr.push(n);
+      L.map.set(m, n);
+    });
+    this.commit();
+  }
+
+  liveEnd() {
+    const L = this.rec;
+    if (!L) return;
+    this.rec = null;
+    if (L.stable && L.stable.length > L.set.length && performance.now() - L.t < ED_LIFT_MS) {
+      this.rec = L;
+      this.applyLive(L.stable);
+      this.rec = null;
+    }
+    if (L.map.size) this.setAt(L.at + L.dur);
+    this.ed.save();
+    this.ed.render();
+  }
+
   // ---- 消す・控える・貼る ----
   removeSel() {
     if (!this.sel.size) return;
@@ -244,7 +327,6 @@ class RollEditor {
     this.ed.pushUndo();
     [...this.sel].forEach((n) => { const i = arr.indexOf(n); if (i >= 0) arr.splice(i, 1); });
     this.sel = new Set();
-    this.ed.markRollDirty();
     this.ed.save();
     this.ed.render();
   }
@@ -264,7 +346,6 @@ class RollEditor {
     const put = this.clip.map((n) => ({ ...n, at: this.snap(this.at + n.at) }));
     arr.push(...put);
     this.sel = new Set(put);
-    this.ed.markRollDirty();
     this.ed.save();
     this.ed.render();
   }
