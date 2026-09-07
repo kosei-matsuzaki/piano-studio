@@ -13,5 +13,7 @@ README の `<!-- portfolio:begin -->` 〜 `<!-- portfolio:end -->` の内側は�
 | [curriculum.md](curriculum.md) | 音楽 Tips 全 52 パートの正本（解説テキスト・スライド構成・出典） |
 | [curriculum-authoring.md](curriculum-authoring.md) | 音楽 Tips を直す手順と `curriculum.js` のスキーマ |
 | [data-pipeline.md](data-pipeline.md) | AI 作曲モデルのデータ取得〜前処理〜学習の全手順 |
-| [design-review.md](design-review.md) | 配色・書体・情報設計のデザインレビューと改善指示 |
+| [design.md](design.md) | 見た目の規定。配色・書体・余白・アイコン。画面はここの値だけを使う |
+| [../tools/README.md](../tools/README.md) | 学習ツール一式の入口。3 ブロックの構成と学習の流れ |
+| [archive/](archive/README.md) | 記録。いまの仕様として読まない。[design-review.md](archive/design-review.md) はここへ移した |
 | `portfolio/` | 直下の README が参照する図版（自動生成。手で置かない） |
