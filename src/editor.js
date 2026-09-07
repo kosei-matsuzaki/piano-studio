@@ -6,9 +6,11 @@
 //
 // 曲データ:
 //   { id, title, tonicPc, mode, timeSig, bpm, parts:[part...], updatedAt }
-//   part = { id, name, inst, clef, notes:[note...], notes2?:[note...] }
-//   notes2 は「同じ段に相乗りする下の声部」。長さの違う音を 1 つの段に書くための声部で、
-//   符幹の向き（上＝notes / 下＝notes2）で見分ける。無ければ 1 声部の段。
+//   part = { id, name, inst, clef, roll:[rollNote...] }
+//   rollNote = { midi, at, dur, vel?, dyn?, artic?, label?, tup? }  … src/roll.js
+//
+// 正本はロール（絶対時刻）。楽譜は rollToNotes で毎回組み立てる見る専用の表示で、
+// 声部の割り振りもタイも、そこで決まる（保存はしない）。
 //   note = { midis:[MIDI...], beats, label?, tieNext?, dyn?, artic?, tup? }
 //          または { rest:true, beats }
 //
@@ -33,7 +35,7 @@ function edNewPart(inst, name) {
     name: name || instLabel(key),
     inst: key,
     clef: instClef(key),
-    notes: [],
+    roll: [],
   };
 }
 
@@ -197,6 +199,33 @@ function edSanitizeSong(raw) {
   };
   const track = (a) => (Array.isArray(a) ? a.map(note).filter(Boolean) : []);
 
+  // ロールの 1 音。
+  const rollNote = (n) => {
+    if (!n || typeof n !== "object") return null;
+    const midi = Math.round(num(n.midi, -1, 0, 127));
+    if (!Number.isFinite(midi) || n.midi == null) return null;
+    const out = { midi, at: num(n.at, 0, 0, 100000), dur: num(n.dur, 1, 0.0625, 64) };
+    if (Number.isFinite(n.vel)) out.vel = num(n.vel, 0.8, 0, 1);
+    if (ED_DYNAMICS.includes(n.dyn)) out.dyn = n.dyn;
+    if (ED_ARTICS[n.artic]) out.artic = n.artic;
+    if (typeof n.label === "string") out.label = n.label.slice(0, 24);
+    if (n.slurNext) out.slurNext = true;
+    if (typeof n.mark === "string") out.mark = n.mark.slice(0, 16);
+    if (n.tup && ED_TUPLETS.some((t) => t.num === n.tup.num)) {
+      out.tup = { num: Math.round(n.tup.num), den: Math.round(n.tup.den) || 2, gid: String(n.tup.gid || "").slice(0, 24) };
+    }
+    return out;
+  };
+  const byTime = (a, b) => a.at - b.at || a.midi - b.midi;
+  // ロールがあればそれを、無ければ記譜の形（notes / notes2）から移す。
+  // タイは長さに畳まれ、声部は 1 本の列に混ざる（どちらも楽譜側で組み直される）。
+  const rollOf = (p) => {
+    if (Array.isArray(p.roll)) return p.roll.map(rollNote).filter(Boolean).sort(byTime);
+    const v0 = rollFromNotesTied(track(p.notes), edTiedMidis);
+    const v1 = rollFromNotesTied(track(p.notes2), edTiedMidis);
+    return v0.concat(v1).map(rollNote).filter(Boolean).sort(byTime);
+  };
+
   // パート。新形式（parts）があればそれを、無ければ旧形式（treble/chord/bass）から移行する。
   let parts = [];
   if (Array.isArray(raw.parts) && raw.parts.length) {
@@ -208,17 +237,16 @@ function edSanitizeSong(raw) {
         name: (typeof p.name === "string" && p.name.trim()) ? p.name.trim().slice(0, 24) : instLabel(inst),
         inst,
         clef: ED_CLEFS[p.clef] ? p.clef : instClef(inst),
-        notes: track(p.notes),
-        // 同じ段に相乗りする下の声部。空なら持たない（1 声部の段に戻す）
-        ...(Array.isArray(p.notes2) && p.notes2.length ? { notes2: track(p.notes2) } : {}),
+        roll: rollOf(p),
       };
     }).filter(Boolean);
   } else if (raw.treble || raw.chord || raw.bass) {
     // 旧形式からの移行。和音の段とルートの段は1つのパートにまとめる（役割固定をやめたため）。
     const mel = track(raw.treble);
     const accomp = edMergeNoteArrays(track(raw.chord), track(raw.bass));
-    if (mel.length) parts.push({ ...edNewPart("piano", "メロディ"), clef: "treble", notes: mel });
-    if (accomp.length) parts.push({ ...edNewPart("piano", "伴奏"), clef: "bass", notes: accomp });
+    const toRoll = (arr) => rollFromNotesTied(arr, edTiedMidis).map(rollNote).filter(Boolean).sort(byTime);
+    if (mel.length) parts.push({ ...edNewPart("piano", "メロディ"), clef: "treble", roll: toRoll(mel) });
+    if (accomp.length) parts.push({ ...edNewPart("piano", "伴奏"), clef: "bass", roll: toRoll(accomp) });
   }
   if (!parts.length) return null;                    // 中身が全く無いものは無効
 
@@ -307,9 +335,12 @@ function songToStaffSpecs(song) {
     return spec;
   };
   const parts = song.parts || [];
+  // ロールが正本。楽譜はここで組み立てる（声部の割り振りとタイは rollToNotes が決める）。
   const sum = (arr) => (arr || []).reduce((s, n) => s + (n.beats || 0), 0);
-  const lens = parts.map((p) => Math.max(sum(p.notes), sum(p.notes2)));
+  const rollEnd = (r) => (r || []).reduce((m, n) => Math.max(m, n.at + n.dur), 0);
+  const lens = parts.map((p) => rollEnd(p.roll));
   const total = Math.max(barBeats, Math.ceil(Math.max(0, ...lens) / barBeats) * barBeats);
+  const derived = parts.map((p) => rollToNotes(p.roll || [], { totalBeats: total }));
   const pad = (arr, cur) => {
     const out = arr.map(toSpec);
     // 手動タイ: note[i] から次へ延ばす音があれば、note[i+1] のスペックに
@@ -333,11 +364,12 @@ function songToStaffSpecs(song) {
   const voiceIndex = [];                 // パート → [上声部の段番号, 下声部の段番号]
   parts.forEach((p, i) => {
     const own = staves.length;
-    staves.push({ notes: pad(p.notes || [], sum(p.notes)), clef: p.clef || "treble", name: p.name });
+    const d = derived[i];
+    staves.push({ notes: pad(d.notes, sum(d.notes)), clef: p.clef || "treble", name: p.name });
     voiceIndex[i] = [own];
-    if (p.notes2 && p.notes2.length) {
+    if (d.notes2 && d.notes2.length) {
       voiceIndex[i][1] = staves.length;
-      staves.push({ notes: pad(p.notes2, sum(p.notes2)), clef: p.clef || "treble", name: p.name, voiceOf: own });
+      staves.push({ notes: pad(d.notes2, sum(d.notes2)), clef: p.clef || "treble", name: p.name, voiceOf: own });
     }
   });
   return { staves, totalBeats: total, voiceIndex };
@@ -522,6 +554,11 @@ class EditorMode {
     this.modeSel = document.getElementById("ed-mode");       // 長調 / 短調
     this.timeSigSel = document.getElementById("ed-timesig");  // 拍子
     this.staffEl = document.getElementById("ed-staff");
+    this.rollEl = document.getElementById("ed-roll");
+    // ロール表示ではパート札（楽譜の中）に手が届かないので、入力先はここから選ぶ
+    this.partSel = document.getElementById("ed-part-sel");
+    if (this.partSel) this.partSel.addEventListener("change", () => this.setTrack(parseInt(this.partSel.value, 10) || 0));
+    this.view = "roll";                  // 編集はロール、楽譜は見るだけ
     this.statusEl = document.getElementById("ed-status");
 
     // キー（調号）の選択肢。長調/短調は別セレクトなので、ここは主音だけ。
@@ -712,8 +749,14 @@ class EditorMode {
       this.dragTrack = null;
       // 楽譜の外で離すと click が staffEl に来ないので、skipClick が残って
       // 次の 1 クリックを食う。楽譜の中で離したときだけ立てる。
-      const inStaff = this.staffEl && e.target && this.staffEl.contains(e.target);
+      // e.target は要素とは限らない（window で離すこともある）ので、Node か確かめてから渡す
+      const inStaff = this.staffEl && e.target instanceof Node && this.staffEl.contains(e.target);
       if (this.dragged) { this.dragged = false; this.skipClick = !!inStaff; }
+    });
+    // 表示の切り替え。編集はロール側だけで、楽譜は組み上がりを見るためのもの。
+    [["ed-view-roll", "roll"], ["ed-view-score", "score"]].forEach(([id, v]) => {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener("click", () => this.setView(v));
     });
     // キーボードショートカット（エディタ表示中のみ）
     window.addEventListener("keydown", (e) => this.onKeydown(e));
@@ -726,7 +769,48 @@ class EditorMode {
   }
 
   // ---- 曲の管理 ----
-  save() { if (this.song) ScoreLibrary.save(this.song); }
+  // ---- ロールと記譜のつなぎ ----
+  // 正本はロールだが、編集はまだ楽譜側（記譜の列）で行っている。
+  // ロールの編集画面ができるまでのつなぎとして、保存の直前に書き戻す。
+  //
+  // notesOf が返すのはロールから組み直した列で、編集はそこへ入る。
+  // render のたびに捨てて組み直すので、ロールが常に唯一の持ち主になる。
+  ensureDerived() {
+    if (this._derived) return this._derived;
+    this._lossy = [];
+    this._derived = (this.song ? this.song.parts : []).map((pt, i) => {
+      const d = rollToNotes(pt.roll || []);
+      // 記譜は声部 2 本までなので、同じ拍に 3 通り以上の長さが始まるロールは
+      // 書き切れず、3 つ目以降が落ちる。落ちた形を書き戻すと音が消えるので、
+      // そのパートは書き戻しを止める（楽譜側の編集が効かないだけで、データは減らない）。
+      const kept = (d.notes || []).concat(d.notes2 || [])
+        .reduce((n, x) => n + (x.midis ? x.midis.length : 0), 0);
+      this._lossy[i] = kept < (pt.roll || []).length;
+      return [d.notes, d.notes2 || []];
+    });
+    return this._derived;
+  }
+
+  // 楽譜側の編集をロールへ書き戻す。ロールの編集画面ができるまでのつなぎで、
+  // 記譜に書き切れたパートだけが対象。
+  syncRoll() {
+    if (!this.song || !this._derived) return;
+    (this.song.parts || []).forEach((pt, i) => {
+      const d = this._derived[i];
+      if (!d || (this._lossy && this._lossy[i])) return;
+      const a = rollFromNotesTied(d[0] || [], edTiedMidis);
+      const b = rollFromNotesTied(d[1] || [], edTiedMidis);
+      pt.roll = a.concat(b).sort((x, y) => x.at - y.at || x.midi - y.midi);
+    });
+  }
+
+  // このパートの楽譜が、ロールを書き切れているか（書き切れないと楽譜側では編集できない）
+  scoreEditable(i) { this.ensureDerived(); return !(this._lossy && this._lossy[i == null ? this.track : i]); }
+
+  // ロール側を直接いじったときは、記譜のつなぎを捨てて書き戻しを止める
+  markRollDirty() { this._derived = null; }
+
+  save() { this.syncRoll(); if (this.song) ScoreLibrary.save(this.song); }
 
   // ---- アンドゥ/リドゥ ----
   // 編集操作の直前に snapshot を積む。タイトル・テンポの変更は対象外
@@ -747,6 +831,10 @@ class EditorMode {
     snap.song.title = this.song.title;
     snap.song.bpm = this.song.bpm;
     this.song = snap.song;
+    // 戻す前の記譜のキャッシュを捨てる。残したまま save すると、それをロールへ
+    // 書き戻してしまい、undo が打ち消される。ロールの選択も別物になるので外す。
+    this._derived = null;
+    if (this.roll) this.roll.sel = new Set();
     if (snap.track) this.track = snap.track;
     this.caret = snap.caret || 0;
     this.clampCaret();
@@ -803,7 +891,8 @@ class EditorMode {
       const t = document.createElement("span");
       t.className = "ed-song-title";
       t.textContent = s.title || "無題の楽譜";
-      const bars = Math.max(1, Math.ceil(Math.max(0, ...(s.parts || []).map((pt) => sum(pt.notes))) / edBarBeats(s)));
+      const end = (pt) => (pt.roll || []).reduce((m, n) => Math.max(m, n.at + n.dur), 0);
+      const bars = Math.max(1, Math.ceil(Math.max(0, ...(s.parts || []).map(end)) / edBarBeats(s)));
       const d = new Date(s.updatedAt || Date.now());
       const m = document.createElement("span");
       m.className = "ed-song-meta";
@@ -835,7 +924,7 @@ class EditorMode {
   cleanupIfEmpty(song) {
     if (!song) return false;
     const untitled = !song.title || song.title === "無題の楽譜";
-    if (!untitled || (song.parts || []).some((pt) => pt.notes && pt.notes.length)) return false;
+    if (!untitled || (song.parts || []).some((pt) => pt.roll && pt.roll.length)) return false;
     ScoreLibrary.remove(song.id);
     return true;
   }
@@ -845,24 +934,16 @@ class EditorMode {
     const s = ScoreLibrary.get(id);
     if (!s) return;
     if (this.song && this.song.id !== s.id) this.cleanupIfEmpty(this.song);
-    // 旧形式（treble/chord/bass）の曲はここでパート形式へ移行する。
-    if (!Array.isArray(s.parts) || !s.parts.length) {
-      const migrated = edSanitizeSong(s);
-      s.parts = migrated ? migrated.parts : [edNewPart("piano", "パート 1")];
-      delete s.treble; delete s.chord; delete s.bass;
-      ScoreLibrary.save(s);
-    }
-    // 壊れた音符（非休符なのに midis が空/欠落）を休符に正規化して読み込む。
-    // 拍(beats)は保ってタイミングと段の小節割りを崩さない。過去データやリグレッションで
-    // 空 midis が紛れても、以降の編集・保存・再生・描画が一貫した状態から始まる。
-    s.parts.forEach((pt) => {
-      pt.notes = (pt.notes || []).map((n) => (n && !n.rest && (!n.midis || !n.midis.length))
-        ? { rest: true, beats: n.beats || 1 }
-        : n);
-      if (!INSTRUMENTS[pt.inst]) pt.inst = "piano";
-      if (!ED_CLEFS[pt.clef]) pt.clef = instClef(pt.inst);
-    });
-    this.song = s;
+    // 読み込みは必ず edSanitizeSong を通す。旧形式（treble/chord/bass）のパート化も、
+    // 記譜の形（notes / notes2）からロールへの移行も、壊れた音符の正規化もそこが持つ。
+    // 移行した形はそのまま保存し直す（次からは移行が走らない）。
+    const clean = edSanitizeSong(s);
+    const migrated = !clean || !Array.isArray(s.parts) || s.parts.some((pt) => pt && !Array.isArray(pt.roll));
+    if (clean) { clean.id = s.id; clean.updatedAt = s.updatedAt; }
+    const song = clean || { ...s, parts: [edNewPart("piano", "パート 1")] };
+    delete song.treble; delete song.chord; delete song.bass;
+    if (migrated) ScoreLibrary.save(song);
+    this.song = song;
     this.track = 0;
     this.voice = 0;
     this.caret = 0;
@@ -989,16 +1070,35 @@ class EditorMode {
     this.loadSong(s.id);
   }
 
+  // ロールを見ていて、操作できる状態か
+  onRoll() { return this.view === "roll" && !!this.roll; }
+
+  // 編集はロール、楽譜は組み上がりを見るだけ。切り替えても持っているデータは 1 つ。
+  setView(v) {
+    this.view = v === "score" ? "score" : "roll";
+    const roll = this.view === "roll";
+    if (this.rollEl) this.rollEl.hidden = !roll;
+    if (this.staffEl) this.staffEl.hidden = roll;
+    const btn = (id, on) => {
+      const b = document.getElementById(id);
+      if (b) { b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+    };
+    btn("ed-view-roll", roll);
+    btn("ed-view-score", !roll);
+    this.render();
+  }
+
   // ---- 描画 ----
   render() {
     this.stopPlay();
     // 音符を1つ足すたびに楽譜を作り直すが、スクロール位置は保つ（作り直しで先頭へ戻ると
     // 「上からスクロールし直す」ちらつきになるため）。作り直し前の位置を控えて即座に復元する。
     const prevScroll = this.staffEl.scrollTop;
+    this._derived = null;               // ロールから組み直す（正本はロール）
     this.staffEl.innerHTML = "";
     this.host = null;
     this.refreshChordRootMarks();   // ダイアトニックチップを現在のキーに追従
-    if (!this.song) { this.renderSelBar(); this.updateStatus(); return; }
+    if (!this.song) { this.renderRoll(); this.renderSelBar(); this.updateStatus(); return; }
     this.setupStaffDrop();
     const host = renderSongStaff(this.song, this.staffEl.clientWidth || 700);
     host.classList.add("editable");
@@ -1006,9 +1106,9 @@ class EditorMode {
     this.staffEl.appendChild(host);
     // 音符クリックで選択。末尾パディングの休符（データ範囲外）はクリックで選択解除＝末尾入力。
     (this.song.parts || []).forEach((pt, track) => [0, 1].forEach((voice) => {
-      const arr = voice === 1 ? pt.notes2 : pt.notes;
-      if (voice === 1 && !(arr && arr.length)) return;
-      const count = (arr || []).length;
+      const arr = this.notesOf(track, voice);       // ロールから組み直した列
+      if (voice === 1 && !arr.length) return;
+      const count = arr.length;
       (trackMarks(host, track, voice) || []).forEach((m, i) => {
         if (!m) return;
         // 音符のクリック＝その音符を編集する（入力先のパートと声部もここで切り替わる）。
@@ -1029,8 +1129,31 @@ class EditorMode {
       });
     }));
     this.setStaffScroll(prevScroll);   // 直前のスクロール位置を復元（アニメーションなし）
+    this.renderRoll();
     this.applySel();
     this.scrollSelIntoView();
+  }
+
+  // 入力先パートの選択肢を、いまの曲に合わせて作り直す。
+  refreshPartSel() {
+    if (!this.partSel || !this.song) return;
+    const parts = this.song.parts || [];
+    this.partSel.innerHTML = "";
+    parts.forEach((pt, i) => {
+      const o = document.createElement("option");
+      o.value = i; o.textContent = pt.name || ("パート " + (i + 1));
+      this.partSel.appendChild(o);
+    });
+    this.partSel.value = String(Math.min(this.track, parts.length - 1));
+  }
+
+  // ロールを描き直す（表示していないときは触らない）。
+  renderRoll() {
+    if (!this.rollEl || this.view !== "roll") return;
+    if (!this.roll) this.roll = new RollEditor(this.rollEl, this);
+    const left = this.rollEl.scrollLeft, top = this.rollEl.scrollTop;
+    this.roll.render();
+    this.rollEl.scrollLeft = left; this.rollEl.scrollTop = top;
   }
 
   // #ed-staff のスクロール位置を「アニメーションなし」で設定する。
@@ -1080,25 +1203,6 @@ class EditorMode {
     return this.notesOf(s.track)[s.idx] || null;
   }
 
-  // 段を 1 声部 / 2 声部に切り替える。2 声部にすると、同じ長さの休符 1 つで始める
-  // （空の声部だと拍が合わず、小節線が上下でずれる）。
-  setVoiceCount(track, count) {
-    const pt = this.song && this.song.parts[track];
-    if (!pt) return;
-    this.pushUndo();
-    if (count === 2) {
-      if (!pt.notes2 || !pt.notes2.length) {
-        const beats = (pt.notes || []).reduce((t, n) => t + (n.beats || 0), 0) || edBarBeats(this.song);
-        pt.notes2 = [{ rest: true, beats }];
-      }
-    } else {
-      delete pt.notes2;
-      if (this.track === track) this.voice = 0;
-      if (this.track === track && this.voice === 1) this.select(null);
-    }
-    this.save(); this.render();
-  }
-
   // 選択の範囲（両端を含む）。selTo が無ければ選択中の 1 つ。
   selRange() {
     const s = this.sel;
@@ -1140,6 +1244,7 @@ class EditorMode {
     (this.restBtns || []).forEach((b) => b.classList.toggle("active", this.curRest && isCur(b)));
     (this.tupBtns || []).forEach((b) => b.classList.toggle("active", b.dataset.tup === (this.curTup ? String(this.curTup.num) : "")));
     this.renderPartTags();
+    this.refreshPartSel();
     this.renderSelBar();
     this.updateStatus();
     this.renderCaret();
@@ -1316,14 +1421,11 @@ class EditorMode {
   // 音符の配列。声部を省くと「いま編集している声部」。
   // 既存の編集処理はすべてこの 1 本の配列を相手にしているので、ここだけで声部が切り替わる。
   notesOf(i, voice) {
-    const pt = this.song && this.song.parts[i];
-    if (!pt) return [];
+    const d = this.ensureDerived()[i];
+    if (!d) return [];
     const v = voice == null ? (i === this.track ? this.voice : 0) : voice;
-    if (v === 1) { if (!pt.notes2) pt.notes2 = []; return pt.notes2; }
-    return pt.notes || [];
+    return d[v === 1 ? 1 : 0];
   }
-  // その段が 2 声部になっているか
-  hasVoice2(i) { const pt = this.song && this.song.parts[i]; return !!(pt && pt.notes2 && pt.notes2.length); }
   partName(i) { const pt = this.song && this.song.parts[i]; return (pt && pt.name) || "—"; }
   curPart() { return (this.song && this.song.parts[this.track]) || null; }
 
@@ -1517,16 +1619,6 @@ class EditorMode {
     clef.addEventListener("change", () => this.setPartProp(i, "clef", clef.value));
     row("音部記号", clef);
 
-    // 声部：長さの違う音を同じ段に書くための 2 本目。符幹の向き（上／下）で見分ける。
-    const voice = document.createElement("select");
-    [["1", "1 声部"], ["2", "2 声部（符幹の上下で分ける）"]].forEach(([v, t]) => {
-      const o = document.createElement("option");
-      o.value = v; o.textContent = t;
-      voice.appendChild(o);
-    });
-    voice.value = this.hasVoice2(i) ? "2" : "1";
-    voice.addEventListener("change", () => this.setVoiceCount(i, parseInt(voice.value, 10)));
-    row("声部", voice);
 
     const tools = document.createElement("div");
     tools.className = "ed-part-pop-tools";
@@ -2088,12 +2180,18 @@ class EditorMode {
   // 未選択では隠し、休符では「削除」だけを残す（音高・転回・分数は休符に効かないため）。
   fillSelBar() {
     if (!this.selBarEl) return;
-    const n = this.selNote();
+    // 「選択中の音符」は楽譜側のパネル。ロールを見ている間は出さない
+    // （楽譜の枠は hidden でも DOM に残るので、位置が全部 0 になって画面の隅に貼り付く）。
+    const n = this.view === "score" ? this.selNote() : null;
     if (!n) { this.selBarEl.hidden = true; return; }
     this.selBarEl.hidden = false;
     // 複数選んでいるときは、範囲に効く操作だけを出す（音高・転回・記号は 1 つにしか効かない）
     const r = this.selRange();
     const many = r.to > r.from;
+    // 記譜に書き切れないロール（同じ拍に 3 通り以上の長さ）は書き戻せない。
+    // 黙って元に戻ると理由が分からないので、編集できないことを出す。
+    const editable = this.scoreEditable(r.track);
+    this.selBarEl.classList.toggle("readonly", !editable);
     this.selRangeEl.hidden = !many;
     this.selTailEl.hidden = many;
     if (many) {
@@ -2370,9 +2468,14 @@ class EditorMode {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === "z" || e.key === "Z")) { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
     else if (mod && (e.key === "y" || e.key === "Y")) { e.preventDefault(); this.redo(); }
-    else if (mod && (e.key === "c" || e.key === "C")) { e.preventDefault(); this.copySel(false); }
-    else if (mod && (e.key === "x" || e.key === "X")) { e.preventDefault(); this.copySel(true); }
-    else if (mod && (e.key === "v" || e.key === "V")) { e.preventDefault(); this.paste(); }
+    // コピー・切り取り・貼り付け・全選択は、いま見ている側で効かせる
+    else if (mod && (e.key === "c" || e.key === "C")) { e.preventDefault(); this.onRoll() ? this.roll.copySel(false) : this.copySel(false); }
+    else if (mod && (e.key === "x" || e.key === "X")) { e.preventDefault(); this.onRoll() ? this.roll.copySel(true) : this.copySel(true); }
+    else if (mod && (e.key === "v" || e.key === "V")) { e.preventDefault(); this.onRoll() ? this.roll.paste() : this.paste(); }
+    else if (mod && (e.key === "a" || e.key === "A") && this.onRoll()) { e.preventDefault(); this.roll.selectAll(); }
+    // ←→ Home End Enter ↑↓ X C は楽譜側の編集操作。ロールを見ている間は通さない
+    else if (this.onRoll() && ["ArrowLeft", "ArrowRight", "Home", "End", "Enter",
+      "ArrowUp", "ArrowDown", "x", "X", "c", "C"].includes(e.key)) { return; }
     else if (e.key === "ArrowLeft") { e.preventDefault(); this.move(-1); }
     else if (e.key === "ArrowRight") { e.preventDefault(); this.move(1); }
     else if (e.key === "Home") { e.preventDefault(); this.moveEnd(false); }
@@ -2384,8 +2487,12 @@ class EditorMode {
     // Enter = キャレットの左の音符を編集する（もう一度で挿入モードに戻る）
     else if (e.key === "Enter") { e.preventDefault(); this.setEditing(!this.editing); }
     // Backspace = キャレットの左を消す / Delete = 右を消す（テキスト編集と同じ）
-    else if (e.key === "Backspace") { e.preventDefault(); this.isRange() ? this.deleteRange() : this.deleteSel(); }
-    else if (e.key === "Delete") { e.preventDefault(); this.deleteForward(); }
+    else if (e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      if (this.onRoll()) this.roll.removeSel();
+      else if (e.key === "Delete") this.deleteForward();
+      else this.isRange() ? this.deleteRange() : this.deleteSel();
+    }
     // 1〜8 = 音価を選ぶ（ペン）、R = 休符を置く、T = 音符⇄休符の切り替え
     else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); this.setDur(ED_DURS[parseInt(e.key, 10) - 1][0]); }
     // , / . = 音価を1段長く / 短く。音価パレットは左ほど長い並びなので、
@@ -2537,7 +2644,8 @@ class EditorMode {
       bpm,
       startBeat,
       scrollEl: this.staffEl,
-      onEnd: () => { this.playCtl = null; },
+      onEnd: () => { this.playCtl = null; if (this.roll) this.roll.setPlayhead(null); },
+      onBeat: (b) => { if (this.roll) this.roll.setPlayhead(b); },
     });
   }
 

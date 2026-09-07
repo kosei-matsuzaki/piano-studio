@@ -37,41 +37,27 @@ function playSong(piano, song, host, opts) {
     if (Math.abs(delta) > 2) scrollEl.scrollBy({ top: delta, behavior: "smooth" });
   };
   if (scrollEl) follow(startBeat);   // 開始位置の段が見えるようスクロール（先頭なら先頭へ）
+  // 楽譜と同じ組み立て方でロールを記譜の形へ直す。ハイライトの枠は
+  // その並びに付いているので、鳴らす側も同じ並びを歩く必要がある。
+  const scored = parts.map((p) => rollToNotes((p && p.roll) || []));
   const schedule = (pi, vel, voice) => {
     const part = parts[pi] || {};
-    const arr = (voice === 1 ? part.notes2 : part.notes) || [];
+    const arr = (voice === 1 ? scored[pi].notes2 : scored[pi].notes) || [];
     const inst = part.inst || "piano";
     const marks = trackMarks(host, pi, voice || 0);
-    // タイは音ごとなので、和音の中で音によって長さが違う。
-    // i 番目から音 m がタイで延びる長さ（拍）。
-    const chainFrom = (i, m) => {
-      let beats = arr[i].beats, j = i;
-      while (edTiedMidis(arr, j).includes(m)) { beats += arr[j + 1].beats; j++; }
-      return beats;
-    };
-    // この音符で鳴り始める音（前からタイで延びている音は鳴らし直さない＝内声だけの保持が鳴る）。
-    const starts = arr.map((n, i) => {
-      if (edIsRest(n)) return [];
-      const carried = i > 0 ? edTiedMidis(arr, i - 1) : [];
-      return (n.midis || []).filter((m) => !carried.includes(m))
-        .map((m) => ({ midi: m, beats: chainFrom(i, m) }));
-    });
     let cur = 0;
     arr.forEach((n, i) => {
       const pos = cur;
       cur += n.beats;
       if (cur <= startBeat + 1e-6) return;                          // 開始位置より前に終わる音符は飛ばす
       const when = Math.max(0, (pos - startBeat) * beatMs);         // 開始位置を起点にした時刻
-      // 開始位置をまたぐ音符は、タイの途中の音も鳴らし直す（張り始めが再生されないため）
-      const heads = pos > startBeat + 1e-6 ? starts[i]
-        : (n.midis || []).map((m) => ({ midi: m, beats: chainFrom(i, m) }));
+      const heads = (n.midis || []).map((m) => ({ midi: m, beats: n.beats }));
       timers.push(setTimeout(() => {
         follow(Math.max(pos, startBeat));
         marksOn(marks, i);
         state[pi + "." + (voice || 0)] = edIsRest(n) ? [] : n.midis;
         refresh();
-        // パートごとの楽器で鳴らす（複数パートが同時に、それぞれの音色で鳴る）。
-        // 音ごとに長さが違いうるので 1 音ずつ渡す。
+        // パートごとの楽器で鳴らす（複数パートが同時に、それぞれの音色で鳴る）
         if (!edIsRest(n)) heads.forEach(({ midi, beats }) => {
           const dur = (pos + beats) - Math.max(pos, startBeat);
           if (dur > 0) piano.playTonesOn(inst, [midiToName(midi)], dur * beatMs / 1000 * 0.93, vel);
@@ -85,7 +71,7 @@ function playSong(piano, song, host, opts) {
   const ends = parts.flatMap((p, i) => {
     const vel = i === 0 ? 0.95 : 0.72;
     const out = [schedule(i, vel, 0)];
-    if (p && p.notes2 && p.notes2.length) out.push(schedule(i, vel, 1));
+    if (scored[i].notes2 && scored[i].notes2.length) out.push(schedule(i, vel, 1));
     return out;
   });
   const totalBeats = Math.max(0, ...ends);
@@ -104,13 +90,15 @@ function playSong(piano, song, host, opts) {
     const t0 = performance.now();
     const tick = () => {
       const b = (performance.now() - t0) / beatMs + startBeat;
-      if (b >= totalBeats) { host.setPlayCursor(-1); return; }
+      if (b >= totalBeats) { host.setPlayCursor(-1); if (opts.onBeat) opts.onBeat(null); return; }
       host.setPlayCursor(Math.floor(b / barBeats), (b % barBeats) / barBeats);
+      if (opts.onBeat) opts.onBeat(b);
       cursorRaf = requestAnimationFrame(tick);
     };
     cursorRaf = requestAnimationFrame(tick);
   }
   const finish = () => {
+    if (opts.onBeat) opts.onBeat(null);          // 再生ヘッドを消す（停止でも通る道）
     Object.keys(state).forEach((k) => { state[k] = []; });
     parts.forEach((_, i) => [0, 1].forEach((v) => marksOn(trackMarks(host, i, v), -1)));
     piano.setHints([]);

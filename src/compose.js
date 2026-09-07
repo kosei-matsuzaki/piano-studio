@@ -285,8 +285,10 @@ class ComposeMode {
       : `${MAJOR_KEY[this.tonicPc]}メジャー`;
     const t = new Date();
     // パート形式で書き出す。メロディと伴奏をそれぞれ1パート（どちらもピアノ）にする。
-    const parts = [{ ...edNewPart("piano", "メロディ"), clef: "treble", notes: treble }];
-    if (bass.length) parts.push({ ...edNewPart("piano", "伴奏"), clef: "bass", notes: bass });
+    // 保存の正本はロール（絶対時刻）。記譜の列をそのまま渡すと roll:[] に負けて空になる。
+    const toRoll = (arr) => rollFromNotesTied(arr, () => []);
+    const parts = [{ ...edNewPart("piano", "メロディ"), clef: "treble", roll: toRoll(treble) }];
+    if (bass.length) parts.push({ ...edNewPart("piano", "伴奏"), clef: "bass", roll: toRoll(bass) });
     const song = ScoreLibrary.save({
       title: `AI生成 ${keyName} ${this.bars.length}小節 (${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")})`,
       tonicPc: this.tonicPc,
