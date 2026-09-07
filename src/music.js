@@ -144,105 +144,109 @@ const ROMAN = ["I", "ii", "iii", "IV", "V", "vi", "vii°"];
 //   beats … 長さ（拍）。省略時は4拍＝1小節。
 // minor:true の進行は主音を短調のトニックとして解釈する（roman も短調表記）。
 // cat は選択UIのグループ分けに使う。
+// 進行の表示名。name を持たない進行（度数だけで呼ばれるもの）は、度数がそのまま名前になる。
+function progLabel(p) {
+  return p.name ? (p.roman ? p.name + " " + p.roman : p.name) : p.roman;
+}
 const PROGRESSION_CATS = ["基本", "J-POP", "ジャズ", "ブルース", "マイナー", "モーダル", "クラシック"];
 const PROGRESSIONS = {
   // ---- 基本 ----
-  basic:    { cat: "基本", label: "基本進行 I–IV–V–I", desc: "最も基本的なスリーコード。多くの曲の土台。",
+  basic:    { cat: "基本", name: "基本進行", roman: "I–IV–V–I", desc: "最も基本的なスリーコード。多くの曲の土台。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "maj", roman: "I" }] },
-  plagal:   { cat: "基本", label: "アーメン終止 IV–I", desc: "教会終止。おだやかに閉じる。",
+  plagal:   { cat: "基本", name: "アーメン終止", roman: "IV–I", desc: "教会終止。おだやかに閉じる。",
     chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 0, type: "maj", roman: "I" }] },
-  deceptive:{ cat: "基本", label: "偽終止 V–vi", desc: "I へ行くと見せて vi へ。話がまだ続く感じになる。",
+  deceptive:{ cat: "基本", name: "偽終止", roman: "V–vi", desc: "I へ行くと見せて vi へ。話がまだ続く感じになる。",
     chords: [{ semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }] },
-  half:     { cat: "基本", label: "半終止 I–IV–V", desc: "V で止めて宙吊りにする。Aメロの終わりなどに。",
+  half:     { cat: "基本", name: "半終止", roman: "I–IV–V", desc: "V で止めて宙吊りにする。Aメロの終わりなどに。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }] },
 
   // ---- J-POP ----
-  ohdo:     { cat: "J-POP", label: "王道進行 I–V–vi–IV", desc: "J-POPで最頻出。明るさと切なさが同居する。",
+  ohdo:     { cat: "J-POP", name: "王道進行", roman: "I–V–vi–IV", desc: "J-POPで最頻出。明るさと切なさが同居する。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }] },
-  komuro:   { cat: "J-POP", label: "小室進行 vi–IV–V–I", desc: "マイナーで始まり高揚していく。90年代J-POPの定番。",
+  komuro:   { cat: "J-POP", name: "小室進行", roman: "vi–IV–V–I", desc: "マイナーで始まり高揚していく。90年代J-POPの定番。",
     chords: [{ semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "maj", roman: "I" }] },
-  yonrokugo:{ cat: "J-POP", label: "4536進行 IV–V–iii–vi", desc: "J-POPのサビで頻出。浮遊感のある切なさ。",
+  yonrokugo:{ cat: "J-POP", name: "4536進行", roman: "IV–V–iii–vi", desc: "J-POPのサビで頻出。浮遊感のある切なさ。",
     chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 4, type: "min", roman: "iii" }, { semi: 9, type: "min", roman: "vi" }] },
-  rokuyongo:{ cat: "J-POP", label: "6451進行 vi–IV–V–I", desc: "小室進行の別名でも呼ばれる王道ループ。",
+  rokuyongo:{ cat: "J-POP", name: "6451進行", roman: "vi–IV–V–I", desc: "小室進行の別名でも呼ばれる王道ループ。",
     chords: [{ semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "maj", roman: "I" }] },
-  marunouchi:{ cat: "J-POP", label: "丸の内進行 IVmaj7–III7–vim7–I7", desc: "「Just the Two of Us」進行。シティポップの代表格。",
+  marunouchi:{ cat: "J-POP", name: "丸の内進行", roman: "IVmaj7–III7–vim7–I7", desc: "「Just the Two of Us」進行。シティポップの代表格。",
     chords: [{ semi: 5, type: "maj7", roman: "IVmaj7" }, { semi: 4, type: "dom7", roman: "III7" }, { semi: 9, type: "min7", roman: "vim7" }, { semi: 0, type: "dom7", roman: "I7" }] },
-  kirimoji: { cat: "J-POP", label: "切ない進行 IV–V–vi", desc: "サビ頭でよく使う。ぐっと持ち上がる。",
+  kirimoji: { cat: "J-POP", name: "切ない進行", roman: "IV–V–vi", desc: "サビ頭でよく使う。ぐっと持ち上がる。",
     chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi", beats: 8 }] },
-  subdomMinor:{ cat: "J-POP", label: "サブドミナントマイナー IV–IVm–I", desc: "IVm の陰りが効く定番。ぐっと泣かせる。",
+  subdomMinor:{ cat: "J-POP", name: "サブドミナントマイナー", roman: "IV–IVm–I", desc: "IVm の陰りが効く定番。ぐっと泣かせる。",
     chords: [{ semi: 5, type: "maj", roman: "IV" }, { semi: 5, type: "min", roman: "IVm" }, { semi: 0, type: "maj", roman: "I" }] },
-  clicheMaj:{ cat: "J-POP", label: "クリシェ I–Imaj7–I7–IV", desc: "内声が B→B♭→A と半音で下りる。",
+  clicheMaj:{ cat: "J-POP", name: "クリシェ", roman: "I–Imaj7–I7–IV", desc: "内声が B→B♭→A と半音で下りる。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 0, type: "maj7", roman: "Imaj7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 5, type: "maj", roman: "IV" }] },
-  fifties:  { cat: "J-POP", label: "50s進行 I–vi–IV–V", desc: "オールディーズの定番。優しく懐かしい。",
+  fifties:  { cat: "J-POP", name: "50s進行", roman: "I–vi–IV–V", desc: "オールディーズの定番。優しく懐かしい。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 9, type: "min", roman: "vi" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }] },
 
   // ---- ジャズ ----
-  twofive:  { cat: "ジャズ", label: "ツーファイブワン ii7–V7–Imaj7", desc: "ジャズの最重要進行。強い解決感。",
+  twofive:  { cat: "ジャズ", name: "ツーファイブワン", roman: "ii7–V7–Imaj7", desc: "ジャズの最重要進行。強い解決感。",
     chords: [{ semi: 2, type: "min7", roman: "ii7" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "maj7", roman: "Imaj7", beats: 8 }] },
-  twofiveMin:{ cat: "ジャズ", label: "マイナー・ツーファイブ iiø7–V7♭9–i", minor: true, desc: "短調のツーファイブ。V7 に♭9 で緊張を足す。",
+  twofiveMin:{ cat: "ジャズ", name: "マイナー・ツーファイブ", roman: "iiø7–V7♭9–i", minor: true, desc: "短調のツーファイブ。V7 に♭9 で緊張を足す。",
     chords: [{ semi: 2, type: "m7b5", roman: "iiø7" }, { semi: 7, type: "dom7b9", roman: "V7♭9" }, { semi: 0, type: "mM7", roman: "imM7", beats: 8 }] },
-  tritoneSub:{ cat: "ジャズ", label: "裏コード ii7–♭II7–Imaj7", desc: "V7 を半音上の♭II7 に置換。ベースが半音で下りる。",
+  tritoneSub:{ cat: "ジャズ", name: "裏コード", roman: "ii7–♭II7–Imaj7", desc: "V7 を半音上の♭II7 に置換。ベースが半音で下りる。",
     chords: [{ semi: 2, type: "min7", roman: "ii7" }, { semi: 1, type: "dom7", roman: "♭II7" }, { semi: 0, type: "maj7", roman: "Imaj7", beats: 8 }] },
-  backdoor: { cat: "ジャズ", label: "バックドア iv7–♭VII7–Imaj7", desc: "裏口から I へ。ミクソリディアン的な解決。",
+  backdoor: { cat: "ジャズ", name: "バックドア", roman: "iv7–♭VII7–Imaj7", desc: "裏口から I へ。ミクソリディアン的な解決。",
     chords: [{ semi: 5, type: "min7", roman: "iv7" }, { semi: 10, type: "dom7", roman: "♭VII7" }, { semi: 0, type: "maj7", roman: "Imaj7", beats: 8 }] },
-  circle:   { cat: "ジャズ", label: "5度圏 III7–VI7–II7–V7", desc: "セカンダリードミナントの連鎖。5度ずつ下降。",
+  circle:   { cat: "ジャズ", name: "5度圏", roman: "III7–VI7–II7–V7", desc: "セカンダリードミナントの連鎖。5度ずつ下降。",
     chords: [{ semi: 4, type: "dom7", roman: "III7" }, { semi: 9, type: "dom7", roman: "VI7" }, { semi: 2, type: "dom7", roman: "II7" }, { semi: 7, type: "dom7", roman: "V7" }] },
-  rhythmA:  { cat: "ジャズ", label: "リズムチェンジ A I–vi–ii–V", desc: "「I Got Rhythm」のA部。ジャズの基本形式。",
+  rhythmA:  { cat: "ジャズ", name: "リズムチェンジ A", roman: "I–vi–ii–V", desc: "「I Got Rhythm」のA部。ジャズの基本形式。",
     chords: [{ semi: 0, type: "maj7", roman: "Imaj7", beats: 2 }, { semi: 9, type: "min7", roman: "vi7", beats: 2 }, { semi: 2, type: "min7", roman: "ii7", beats: 2 }, { semi: 7, type: "dom7", roman: "V7", beats: 2 }] },
-  rhythmB:  { cat: "ジャズ", label: "リズムチェンジ B（サビ）", desc: "ブリッジ。ドミナントが5度ずつ下る。",
+  rhythmB:  { cat: "ジャズ", name: "リズムチェンジ B（サビ）", roman: "", desc: "ブリッジ。ドミナントが5度ずつ下る。",
     chords: [{ semi: 4, type: "dom7", roman: "III7", beats: 8 }, { semi: 9, type: "dom7", roman: "VI7", beats: 8 }, { semi: 2, type: "dom7", roman: "II7", beats: 8 }, { semi: 7, type: "dom7", roman: "V7", beats: 8 }] },
-  secondary:{ cat: "ジャズ", label: "セカンダリードミナント I–V7/vi–vi", desc: "vi を一時的なトニックに見立てて V7 を当てる。",
+  secondary:{ cat: "ジャズ", name: "セカンダリードミナント", roman: "I–V7/vi–vi", desc: "vi を一時的なトニックに見立てて V7 を当てる。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 4, type: "dom7", roman: "V7/vi" }, { semi: 9, type: "min", roman: "vi" }] },
-  passDim:  { cat: "ジャズ", label: "パッシングディミニッシュ I–♯Idim7–ii7", desc: "半音でベースを上げてつなぐ。",
+  passDim:  { cat: "ジャズ", name: "パッシングディミニッシュ", roman: "I–♯Idim7–ii7", desc: "半音でベースを上げてつなぐ。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 1, type: "dim7", roman: "♯Idim7" }, { semi: 2, type: "min7", roman: "ii7" }] },
 
   // ---- ブルース ----
-  blues12:  { cat: "ブルース", label: "12小節ブルース", desc: "最も基本的なブルース形式。I7–IV7–V7。",
+  blues12:  { cat: "ブルース", name: "12小節ブルース", roman: "", desc: "最も基本的なブルース形式。I7–IV7–V7。",
     chords: [{ semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
              { semi: 5, type: "dom7", roman: "IV7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
              { semi: 7, type: "dom7", roman: "V7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 7, type: "dom7", roman: "V7" }] },
-  blues12q: { cat: "ブルース", label: "12小節ブルース（クイックチェンジ）", desc: "2小節目で早めに IV7 へ動く形。",
+  blues12q: { cat: "ブルース", name: "12小節ブルース（クイックチェンジ）", roman: "", desc: "2小節目で早めに IV7 へ動く形。",
     chords: [{ semi: 0, type: "dom7", roman: "I7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
              { semi: 5, type: "dom7", roman: "IV7" }, { semi: 5, type: "dom7", roman: "IV7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 0, type: "dom7", roman: "I7" },
              { semi: 2, type: "min7", roman: "ii7" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "dom7", roman: "I7" }, { semi: 7, type: "dom7", roman: "V7" }] },
-  bluesMin: { cat: "ブルース", label: "マイナーブルース12小節", minor: true, desc: "短調のブルース。暗く粘る。",
+  bluesMin: { cat: "ブルース", name: "マイナーブルース12小節", roman: "", minor: true, desc: "短調のブルース。暗く粘る。",
     chords: [{ semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" },
              { semi: 5, type: "min7", roman: "iv7" }, { semi: 5, type: "min7", roman: "iv7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "min7", roman: "i7" },
              { semi: 8, type: "maj7", roman: "♭VImaj7" }, { semi: 7, type: "dom7b9", roman: "V7♭9" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 7, type: "dom7b9", roman: "V7♭9" }] },
 
   // ---- マイナー ----
-  minorPop: { cat: "マイナー", label: "i–♭VII–♭VI–♭VII", minor: true, desc: "自然短音階のループ。ロック・ゲーム音楽の定番。",
+  minorPop: { cat: "マイナー", name: "", roman: "i–♭VII–♭VI–♭VII", minor: true, desc: "自然短音階のループ。ロック・ゲーム音楽の定番。",
     chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 10, type: "maj", roman: "♭VII" }, { semi: 8, type: "maj", roman: "♭VI" }, { semi: 10, type: "maj", roman: "♭VII" }] },
-  andalusian:{ cat: "マイナー", label: "アンダルシア終止 i–♭VII–♭VI–V", minor: true, desc: "スペイン風。ベースが半音階的に下降する。",
+  andalusian:{ cat: "マイナー", name: "アンダルシア終止", roman: "i–♭VII–♭VI–V", minor: true, desc: "スペイン風。ベースが半音階的に下降する。",
     chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 10, type: "maj", roman: "♭VII" }, { semi: 8, type: "maj", roman: "♭VI" }, { semi: 7, type: "maj", roman: "V" }] },
-  minorHarm:{ cat: "マイナー", label: "i–iv–V7–i（和声的短音階）", minor: true, desc: "導音を持つ V7 で強く解決する短調の基本形。",
+  minorHarm:{ cat: "マイナー", name: "和声的短音階", roman: "i–iv–V7–i", minor: true, desc: "導音を持つ V7 で強く解決する短調の基本形。",
     chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 5, type: "min", roman: "iv" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "min", roman: "i" }] },
-  minorCliche:{ cat: "マイナー", label: "クリシェ i–imM7–i7–i6", minor: true, desc: "内声が半音で下りる。ミステリアスな定番。",
+  minorCliche:{ cat: "マイナー", name: "クリシェ", roman: "i–imM7–i7–i6", minor: true, desc: "内声が半音で下りる。ミステリアスな定番。",
     chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 0, type: "mM7", roman: "imM7" }, { semi: 0, type: "min7", roman: "i7" }, { semi: 0, type: "m6", roman: "i6" }] },
-  minorLoop:{ cat: "マイナー", label: "i–VI–III–VII", minor: true, desc: "エモーショナルな4和音ループ。",
+  minorLoop:{ cat: "マイナー", name: "", roman: "i–VI–III–VII", minor: true, desc: "エモーショナルな4和音ループ。",
     chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 8, type: "maj", roman: "♭VI" }, { semi: 3, type: "maj", roman: "♭III" }, { semi: 10, type: "maj", roman: "♭VII" }] },
 
   // ---- モーダル ----
-  dorian:   { cat: "モーダル", label: "ドリアン i–IV", minor: true, desc: "短調なのに IV が長三和音。ケルト／ジャズの浮遊感。",
+  dorian:   { cat: "モーダル", name: "ドリアン", roman: "i–IV", minor: true, desc: "短調なのに IV が長三和音。ケルト／ジャズの浮遊感。",
     chords: [{ semi: 0, type: "min7", roman: "i7" }, { semi: 5, type: "dom7", roman: "IV7" }] },
-  mixolydian:{ cat: "モーダル", label: "ミクソリディアン I–♭VII", desc: "導音がない明るさ。ロック・フォークの開放感。",
+  mixolydian:{ cat: "モーダル", name: "ミクソリディアン", roman: "I–♭VII", desc: "導音がない明るさ。ロック・フォークの開放感。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 10, type: "maj", roman: "♭VII" }] },
-  lydian:   { cat: "モーダル", label: "リディアン Imaj7–II", desc: "♯11 の浮遊感。夢見るような明るさ。",
+  lydian:   { cat: "モーダル", name: "リディアン", roman: "Imaj7–II", desc: "♯11 の浮遊感。夢見るような明るさ。",
     chords: [{ semi: 0, type: "maj7", roman: "Imaj7" }, { semi: 2, type: "maj", roman: "II" }] },
-  phrygian: { cat: "モーダル", label: "フリジアン i–♭II", minor: true, desc: "主音の半音上。スペイン風のダークさ。",
+  phrygian: { cat: "モーダル", name: "フリジアン", roman: "i–♭II", minor: true, desc: "主音の半音上。スペイン風のダークさ。",
     chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 1, type: "maj", roman: "♭II" }] },
-  modalInterchange:{ cat: "モーダル", label: "モーダルインターチェンジ ♭VI–♭VII–I", desc: "同主短調から借りた2和音でサビを締める。",
+  modalInterchange:{ cat: "モーダル", name: "モーダルインターチェンジ", roman: "♭VI–♭VII–I", desc: "同主短調から借りた2和音でサビを締める。",
     chords: [{ semi: 8, type: "maj", roman: "♭VI" }, { semi: 10, type: "maj", roman: "♭VII" }, { semi: 0, type: "maj", roman: "I", beats: 8 }] },
 
   // ---- クラシック ----
-  canon:    { cat: "クラシック", label: "カノン進行", desc: "パッヘルベルのカノン。壮大で感動的に展開する。",
+  canon:    { cat: "クラシック", name: "カノン進行", roman: "", desc: "パッヘルベルのカノン。壮大で感動的に展開する。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }, { semi: 4, type: "min", roman: "iii" },
              { semi: 5, type: "maj", roman: "IV" }, { semi: 0, type: "maj", roman: "I" }, { semi: 5, type: "maj", roman: "IV" }, { semi: 7, type: "maj", roman: "V" }] },
-  neapolitan:{ cat: "クラシック", label: "ナポリの和音 ♭II–V–i", minor: true, desc: "♭II の大きな陰り。古典の劇的な終止。",
+  neapolitan:{ cat: "クラシック", name: "ナポリの和音", roman: "♭II–V–i", minor: true, desc: "♭II の大きな陰り。古典の劇的な終止。",
     chords: [{ semi: 1, type: "maj", roman: "♭II" }, { semi: 7, type: "dom7", roman: "V7" }, { semi: 0, type: "min", roman: "i", beats: 8 }] },
-  romanesca:{ cat: "クラシック", label: "ロマネスカ I–V–vi–III", desc: "ルネサンス〜バロックの定型。カノンの親戚。",
+  romanesca:{ cat: "クラシック", name: "ロマネスカ", roman: "I–V–vi–III", desc: "ルネサンス〜バロックの定型。カノンの親戚。",
     chords: [{ semi: 0, type: "maj", roman: "I" }, { semi: 7, type: "maj", roman: "V" }, { semi: 9, type: "min", roman: "vi" }, { semi: 4, type: "min", roman: "iii" }] },
-  folia:    { cat: "クラシック", label: "フォリア i–V–i–♭VII", minor: true, desc: "17世紀から使われる変奏の定型。",
+  folia:    { cat: "クラシック", name: "フォリア", roman: "i–V–i–♭VII", minor: true, desc: "17世紀から使われる変奏の定型。",
     chords: [{ semi: 0, type: "min", roman: "i" }, { semi: 7, type: "maj", roman: "V" }, { semi: 0, type: "min", roman: "i" }, { semi: 10, type: "maj", roman: "♭VII" }] },
 };
 
@@ -297,54 +301,8 @@ function buildProgression(keyRoot, progKey, useSeventh) {
   });
 }
 
-// コード文字列を {root, type} に解析する。例: "Am7" -> {root:"A", type:"min7"}
+// フラット表記をシャープ表記へ。音高を求めるときだけ正規化し、綴りには元の名前を使う
 const FLAT_TO_SHARP = { Db: "C#", Eb: "D#", Gb: "F#", Ab: "G#", Bb: "A#" };
-const SUFFIX_TO_TYPE = {
-  "": "maj", "M": "maj", "maj": "maj",
-  "m": "min", "min": "min", "-": "min",
-  "7": "dom7", "dom7": "dom7",
-  "maj7": "maj7", "M7": "maj7",
-  "m7": "min7", "min7": "min7", "-7": "min7",
-  // dim7 は減七（0,3,6,9）。以前は減三和音(dim)に潰れていて Bdim7 が B-D-F になっていた。
-  "dim": "dim", "°": "dim", "dim7": "dim7", "°7": "dim7", "dimM7": "dimM7",
-  "aug": "aug", "+": "aug", "aug7": "dom7s5", "+7": "dom7s5",
-  "sus4": "sus4", "sus": "sus4", "sus2": "sus2",
-  "6": "six", "add9": "add9", "m7b5": "m7b5", "ø": "m7b5", "ø7": "m7b5",
-  // 追加した和音の表記ゆれ
-  "5": "five", "m6": "m6", "mM7": "mM7", "m(maj7)": "mM7", "mMaj7": "mM7", "mM9": "mM9",
-  "7sus4": "dom7sus4", "7sus": "dom7sus4", "9sus4": "dom9sus4", "13sus4": "dom13sus4",
-  "6/9": "sixnine", "69": "sixnine", "m6/9": "m6nine",
-  "add11": "add11", "add4": "add11", "m(add9)": "madd9", "madd9": "madd9", "m(add11)": "madd11",
-  "9": "dom9", "11": "dom11", "13": "dom13",
-  "maj9": "maj9", "M9": "maj9", "maj13": "maj13", "M13": "maj13",
-  "m9": "min9", "min9": "min9", "m11": "min11", "min11": "min11", "m13": "min13", "min13": "min13",
-  "7b9": "dom7b9", "7-9": "dom7b9", "7#9": "dom7s9", "7+9": "dom7s9",
-  "7#11": "dom7s11", "7b13": "dom7b13", "7-13": "dom7b13", "alt": "dom7alt", "7alt": "dom7alt",
-  "maj7#11": "maj7s11", "M7#11": "maj7s11", "maj9#11": "maj9s11",
-  // 5度の変化。「-5」「+5」は ♭5 / ♯5 の別表記
-  "7b5": "dom7b5", "7-5": "dom7b5", "maj7b5": "maj7b5", "M7b5": "maj7b5",
-  "7#5": "dom7s5", "7+5": "dom7s5", "maj7#5": "maj7s5", "M7#5": "maj7s5",
-  "m7-5": "m7b5", "9b5": "dom9b5", "9-5": "dom9b5", "9#5": "dom9s5", "9+5": "dom9s5",
-};
-function parseChord(str) {
-  const m = String(str).match(/^([A-G])([#b]?)(.*)$/);
-  if (!m) return { root: "C", type: "maj" };
-  let root = m[1] + m[2];
-  if (FLAT_TO_SHARP[root]) root = FLAT_TO_SHARP[root];
-  const type = SUFFIX_TO_TYPE[m[3]] ?? "maj";
-  return { root, type };
-}
-
-// キー(主音名)の中でのローマ数字表記を返す（ダイアトニック外は空文字）
-function romanInKey(keyRoot, rootName, typeKey) {
-  const tonicPc = NOTE_NAMES.indexOf(keyRoot);
-  const pc = NOTE_NAMES.indexOf(rootName);
-  const deg = MAJOR_SCALE.indexOf(((pc - tonicPc) % 12 + 12) % 12);
-  if (deg === -1) return "";
-  let r = ROMAN[deg];
-  if (typeKey.includes("7")) r += "7";
-  return r;
-}
 
 // MIDIノート番号 → 音名（オクターブ付き）。例: 60 -> "C4"
 function midiToName(midi) {
@@ -512,12 +470,6 @@ function detectChordParts(midiNotes, preferRootPc) {
   }
   const b = best(hits);
   return { rootPc: b.rootPc, typeKey: b.typeKey };
-}
-
-// 押されている音からコード名を推定する（該当なしは null）。
-function detectChord(midiNotes) {
-  const p = detectChordParts(midiNotes);
-  return p ? makeChordName(NOTE_NAMES[p.rootPc], p.typeKey) : null;
 }
 
 // 与えられた音(MIDI)が、目標コードの構成音(ピッチクラス)を過不足なく満たすか判定。
