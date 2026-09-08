@@ -147,7 +147,8 @@ class RollEditor {
     for (let b = 0; b <= total + 1e-6; b += bb) line(b, true);
     // 音。いま編集しているパートを主役に、ほかのパートは後ろへ引く
     (song.parts || []).forEach((pt, pi) => {
-      (pt.roll || []).forEach((n) => grid.appendChild(this.noteEl(n, pi)));
+      const range = rollRange(pt.roll);
+      (pt.roll || []).forEach((n) => grid.appendChild(this.noteEl(n, pi, range)));
     });
 
     this.caretEl = document.createElement("div");
@@ -165,9 +166,10 @@ class RollEditor {
     return grid;
   }
 
-  noteEl(n, pi) {
+  noteEl(n, pi, range) {
     const el = document.createElement("div");
     el.className = "roll-note" + (pi === this.ed.track ? "" : " other") + (this.sel.has(n) ? " sel" : "");
+    rollPaintNote(el, pi, n.midi, range.lo, range.hi);
     el.style.left = this.xOf(n.at) + "px";
     el.style.top = this.yOf(n.midi) + "px";
     const w = Math.max(6, this.xOf(n.dur) - 2);

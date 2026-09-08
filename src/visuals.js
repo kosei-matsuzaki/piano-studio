@@ -191,8 +191,11 @@ function splitMeasures(entries, barBeats) {
 //   timeSig:"4/4"      … 拍子記号を先頭に表示。
 //   barBeats:4         … この拍数ごとに小節線を引く。
 //   measuresPerRow:n   … 段（システム）あたりの小節数の上限。
-//   fitWidth:px        … コンテナ幅。密な小節で縮小してつぶれないよう、
-//                        この幅に収まる小節数まで自動で段を分ける。
+//   fitWidth:px        … 描画に使える幅（scale を掛ける前のユーザー座標）。密な小節で
+//                        縮小してつぶれないよう、この幅に収まる小節数まで自動で段を分ける。
+//   ※ SVG の表示寸法は CSS（.staff-host svg { max-width:100%; height:auto }）が
+//     コンテナ幅に合わせるので、ここで width/height を掛けても見た目の大きさは変わらない。
+//     「小さく刷る」＝ fitWidth を広く見積もって 1 段に多くの小節を詰めること。
 //   mid:[…]            … 指定すると2段目（ト音記号）に伴奏の和音を描く。
 //   bass:[…]           … 指定すると最下段（ヘ音記号）に伴奏を描き、大譜表にする。
 //                        各要素は normalizeEntry 互換で、小節ごとに barBeats 拍ぶん。

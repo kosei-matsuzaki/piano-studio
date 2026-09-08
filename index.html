@@ -9,7 +9,7 @@
        楽譜まわりの強弱記号・発想標語だけは慣習どおりセリフのイタリック（styles.css の --font-score）。 -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;600;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="src/styles.css" />
   <!-- テーマ先読み：保存済み設定を描画前に反映してちらつきを防ぐ（未設定はOS設定に追従） -->
   <script>
@@ -101,9 +101,9 @@
                      帯ができて、楽譜が鍵盤まで届かなくなる。 -->
                 <div class="ed-staff-bar">
                   <!-- 編集はロール（DTM）で行い、楽譜はそこから組み立てた見るだけの表示 -->
-                  <div class="seg ed-view-seg" role="group" aria-label="表示">
-                    <button class="seg-btn active" id="ed-view-roll" type="button" title="ピアノロールで編集する">ロール</button>
-                    <button class="seg-btn" id="ed-view-score" type="button" title="組み上がった楽譜を見る">楽譜</button>
+                  <div class="viewsel ed-viewsel" role="group" aria-label="表示">
+                    <button class="viewsel-btn active" id="ed-view-roll" type="button" title="ピアノロールで編集する">ロール</button>
+                    <button class="viewsel-btn" id="ed-view-score" type="button" title="組み上がった楽譜を見る">楽譜</button>
                   </div>
                   <label class="selbox sm" title="置く音が吸い付く刻み"><span class="selcap">刻み</span><span class="selv"><select id="ed-roll-grid">
                     <option value="1">4分</option><option value="0.5">8分</option>

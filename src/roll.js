@@ -6,7 +6,11 @@
 //   ロールでは音に貼り付けて運ぶ（捨てると既存の楽譜からその情報が消えるため）。
 //
 // このファイルはもう 1 つ、拍とロールに属する事実を持つ:
-//   拍子（ED_TIME_SIGS / edBarBeats）と、曲の終端（rollEnd / songEnd）。
+//   拍子（ED_TIME_SIGS / edBarBeats）・曲の終端（rollEnd / songEnd）・
+//   音の色の規則（rollPaintNote / rollRange）。
+// 音の色だけは DOM に書き込む（要素へ --h と --t を置く）が、これは
+// ロール画面と全体画面が「同じ 1 つの規則」で描くために、両方の下位へ置く必要があるため。
+// 実際の色は CSS が持つ（src/styles.css の --part-*）。ここは規則だけ。
 //
 // 楽譜はここから毎回組み立てる（見るだけ）。組み立て先は既存の記譜の形:
 //   note = { midis:[...], beats } / { rest:true, beats }
@@ -45,6 +49,30 @@ function rollEnd(roll) {
 }
 function songEnd(song) {
   return ((song && song.parts) || []).reduce((m, p) => Math.max(m, rollEnd(p.roll)), 0);
+}
+
+// ---- 音の色 ----
+// 色相＝パート（追加した順に 6 色を巡回）、明度＝そのパートの中での音高。
+// 実際の色は CSS が持つ（--part-h-1..6 / --part-s / --part-l-lo / --part-l-hi）。
+// ここが渡すのは「どのパートか」と「そのパートの中でどのくらい高いか（0〜1）」だけなので、
+// テーマを替えれば明度の向きごと CSS 側で入れ替わる。
+// 音高そのものを色相にしない: 1 画面に 2〜3 オクターブしか入らず、画面内でほぼ一色になる。
+const ROLL_PART_HUES = 6;
+function rollPaintNote(el, partIndex, midi, lo, hi) {
+  const span = Math.max(1, hi - lo);
+  const t = Math.max(0, Math.min(1, (midi - lo) / span));
+  el.style.setProperty("--h", "var(--part-h-" + (partIndex % ROLL_PART_HUES + 1) + ")");
+  el.style.setProperty("--t", String(Math.round(t * 100) / 100));
+}
+
+// そのパートの音域。音が 1 つだけ・同じ高さだけのときも幅を作る（明度が振り切れないように）
+function rollRange(roll) {
+  const ns = roll || [];
+  if (!ns.length) return { lo: 60, hi: 72 };
+  let lo = Infinity, hi = -Infinity;
+  ns.forEach((n) => { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); });
+  if (hi - lo < 12) { const mid = (lo + hi) / 2; lo = mid - 6; hi = mid + 6; }
+  return { lo, hi };
 }
 
 // 拍位置の丸め。浮動小数の誤差で「同じ拍」が別物になるのを防ぐ。

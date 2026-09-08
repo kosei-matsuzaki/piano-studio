@@ -4,12 +4,15 @@
    - ダークを基調アイデンティティ(:root)とし、ライトは prefers-color-scheme と
      [data-theme] で上書き。トグルは main.js が data-theme を切り替える。
 
-   配色の方針（重要）:
-   - 主役色はティール1系統のみ（--accent / --accent-deep）。紫は使わない。
-     紫→ティールのグラデは生成AI系サービスで最も多用されていて「テンプレート」に見えるため。
-   - グラデーションは使わない。ボタンは塗らず、線と文字で組み立てる（輪郭の丸薬）。
-     「操作できるもの」と「見るだけのもの」は、面の有無ではなく枠と文字色で区別する。
-   - 押鍵も主役色に統一（黄をやめる）。ヒント鍵とは「色」ではなく
+   配色の方針（重要。正本は docs/design.md）:
+   - 画面は 2 層。**卓**（暖かいグラファイト。サイドバー・ツールバー・ドロワー・鍵盤ドック）と、
+     **面**（無彩色。ロールと全体）。面に色が出たら、それは必ず音。
+   - アクセントはアンバー 1 系統（--accent / --accent-deep）＝卓のランプ。
+     **点いていたら「いま」**（再生中・オンである・入力位置・プレイヘッド）。装飾に使わない。
+   - 音の色は色相＝パート、明度＝そのパートの中での音高。選択は --pick（冷たい灰青）で、
+     音の色を上書きしない。
+   - グラデーションは使わない。主要操作だけ面を塗り、ほかは面と枠で強さを分ける。
+   - 押鍵もランプと同じ（押している間だけの「いま」）。ヒント鍵とは「色」ではなく
      「ヒント＝枠のアウトライン＋点滅／押鍵＝面の塗り」という表現で区別する。
    - --correct / --danger は学習の正誤にだけ使う。
 
@@ -22,77 +25,114 @@
 :root {
   color-scheme: dark;
 
-  /* 書体 */
+  /* 書体。3 つ。4 つ目を足さない（docs/design.md「書体」） */
   --font-ui: "Inter", "Noto Sans JP", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+  /* 刻印。機材の前面パネルの legend。ラベル・タブ・ボタン・小節番号に当てる。
+     和文には凝縮が効かない（Barlow に仮名が無い）が、欧文と数字が締まるだけで刻印に見える */
+  --font-legend: "Barlow Condensed", "Inter", "Noto Sans JP", system-ui, sans-serif;
   --font-score: Georgia, "Times New Roman", serif;
   --num: "tnum" 1, "ss01" 1;      /* 数字を等幅に・a/g を単純字形に（コード名の見た目が締まる） */
 
-  /* 背景 */
-  --bg: #070f14;
-  --bg-2: #09141a;
-  --bg-glow-1: rgba(63, 224, 203, 0.16);
-  --bg-glow-2: rgba(20, 184, 166, 0.12);
-  --bg-glow-3: rgba(63, 224, 203, 0.08);
+  /* ===== 卓（chrome）=====
+     暖かいグラファイト。色に温度はあるが彩度は低い — 機材の塗装であって色ではない。
+     面は不透明。半透明にすると重なるたび色が変わり、同じ面が場所ごとに違って見える。 */
+  --bg: #1F1B19;            /* 底 */
+  --bg-2: #262220;          /* バーの面 */
 
   /* サーフェス（面）: 数字が大きいほど手前・明るい */
-  --surface-1: rgba(19, 33, 40, 0.72);
-  --surface-2: rgba(25, 42, 50, 0.78);
-  --surface-3: rgba(34, 55, 64, 0.9);
-  --surface-inset: rgba(5, 12, 16, 0.6);   /* 溝・トラック */
+  --surface-1: #2B2724;
+  --surface-2: #302A26;
+  --surface-3: #3A332E;
+  --surface-inset: #1A1715;                 /* 溝・トラック */
   --surface-hover: rgba(255, 255, 255, 0.05);
   --hi: rgba(255, 255, 255, 0.06);          /* 上面ハイライト */
 
   /* バー（ヘッダー・ドック）の面 */
-  --bar: rgba(7, 15, 20, 0.62);
-  --bar-2: rgba(6, 13, 17, 0.9);
+  --bar: #262220;
+  --bar-2: #221E1C;
 
   /* 縁 */
-  --border: rgba(140, 200, 195, 0.16);
-  --border-soft: rgba(140, 200, 195, 0.1);
-  --border-strong: rgba(63, 224, 203, 0.4);
+  --border: #3E3733;
+  --border-soft: #322C29;
+  --border-strong: #5C5048;
 
   /* テキスト */
-  --text: #eaf4f2;
-  --muted: #93a9a6;
-  --muted-2: #6b807e;
+  --text: #EDE6DA;
+  --muted: #9A9088;
+  --muted-2: #7A716A;
 
-  /* アクセント（ティール1系統。--accent-2 は互換のための別名で同じ色相） */
-  --accent: #3fe0cb;
-  --accent-deep: #14b8a6;                    /* 押した状態・濃い面 */
-  --accent-2: #3fe0cb;
-  --accent-ink: #04211c;                     /* アクセント面上の文字 */
-  --accent-soft: rgba(63, 224, 203, 0.12);
-  --accent-2-soft: rgba(63, 224, 203, 0.12);
-  /* 主要操作(.btn)専用。同系のティール内で明度だけを動かす */
+  /* ===== ランプ（アクセント）=====
+     アンバー 1 系統。点いていたら「いま」— 再生中・オンである・入力位置・プレイヘッド。
+     装飾に使わない。点いているのに何も起きていない場所があると、合図として死ぬ。 */
+  --accent: #E3A445;
+  --accent-deep: #C4862A;                    /* 濃い面・アクセントの文字 */
+  --accent-ink: #241F1B;                     /* アクセント面上の文字 */
+  --accent-soft: rgba(227, 164, 69, 0.14);
 
-  /* 状態色（押鍵も主役色に統一。correct/danger は学習の正誤専用） */
-  --pressed: #3fe0cb;
+  /* 選択。冷たい灰青で、音ともランプとも別系統。面の上では枠だけで示す */
+  --pick: #7C93A8;
+
+  /* ===== 面（canvas）=====
+     ロールと全体の地。卓と違って温度を持たない。
+     無彩色でないと、音の色が地と混ざって読めなくなる。 */
+  --stage: #141414;
+  --stage-row: #0F0F0F;                      /* 黒鍵の段 */
+  --stage-rule: #242424;                     /* 拍の線 */
+  --stage-rule-bar: #3A3A3A;                 /* 小節線 */
+
+  /* 音の色。色相＝パート（追加した順に巡回）、明度＝そのパートの中での音高。
+     音高そのものを色相にしない：1 画面に 2〜3 オクターブしか入らず、ほぼ一色になる。 */
+  --part-h-1: 205; --part-h-2: 265; --part-h-3: 320;
+  --part-h-4: 12;  --part-h-5: 95;  --part-h-6: 170;
+  --part-s: 45%;
+  --part-l-lo: 36%;         /* そのパートのいちばん低い音 */
+  --part-l-hi: 66%;         /* いちばん高い音。暗い地では高い音ほど明るい */
+
+  /* 状態色（押鍵もランプ＝「いま」。correct/danger は学習の正誤専用） */
+  --pressed: #E3A445;
   --correct: #5ce89b;
   --danger: #ff9c9c;
   --danger-soft: rgba(255, 120, 120, 0.12);
 
-  /* 楽譜「紙面」（両テーマ共通で明るい紙のまま） */
-  --paper-1: #ffffff;
-  --paper-2: #eef4f3;
-  --paper-border: rgba(206, 222, 219, 0.9);
-  --paper-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+  /* 楽譜「紙面」（両テーマ共通で明るい紙のまま）。
+     白をやめて象牙にしたのは、暖かいグラファイトの上で白だけが冷たく切り立つのと、
+     夜に長時間見る画面でいちばん明るい面が常に視界に入るため。明るさは保つ。 */
+  --paper-1: #F5F0E6;
+  --paper-2: #EAE3D5;
+  --paper-border: #CFC6B4;
+  --paper-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
 
   /* 楽譜のインク 8 色。これで全部、足さない。紫は楽譜のインクにだけ許す */
-  --ink: #2a2e48;          /* 小節線・スラー。いちばん濃い主線 */
-  --ink-2: #41476f;        /* 音名ラベル・発想標語 */
-  --ink-3: #9aa0c8;        /* 小節番号。いちばん淡い */
-  --ink-dyn: #8a3ec0;      /* 強弱記号・クレシェンド */
-  --ink-solfege: #6a3ec0;  /* 階名（ドレミ） */
-  --ink-mark: #4a57d6;     /* 度数ブラケットの文字 */
-  --ink-mark-line: #6573e6; /* 度数ブラケットの線 */
-  --ink-cursor: #7c8bff;   /* プレイヘッド */
+  --ink: #33302A;          /* 小節線・スラー。いちばん濃い主線 */
+  --ink-2: #56503F;        /* 音名ラベル・発想標語 */
+  --ink-3: #9C947F;        /* 小節番号。いちばん淡い */
+  --ink-dyn: #7A3E8C;      /* 強弱記号・クレシェンド */
+  --ink-solfege: #5E3E8C;  /* 階名（ドレミ） */
+  --ink-mark: #3F4E8C;     /* 度数ブラケットの文字 */
+  --ink-mark-line: #6273B8; /* 度数ブラケットの線 */
+  /* プレイヘッドはランプ色。ロール・全体・楽譜の 3 画面で「いま鳴っているところ」が
+     同じ色になり、画面を替えても同じものだと分かる。
+     べた書きにするとライトで --accent-deep とずれるので、必ずここから引く */
+  --ink-cursor: var(--accent-deep);
 
-  /* 鍵盤 */
-  --felt: linear-gradient(180deg, #3fe0cb, #0e6f65);
-  --dock-bg: radial-gradient(130% 90% at 50% 0%, rgba(16, 38, 42, 0.85) 0%, transparent 72%),
-             linear-gradient(180deg, rgba(8, 20, 26, 0.9), rgba(3, 9, 12, 0.98));
-  --dock-border: rgba(63, 224, 203, 0.22);
-  --dock-shadow: 0 -14px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(63, 224, 203, 0.2);
+  /* ===== 鍵盤 =====
+     UI のサーフェスに寄せず、専用のトークン群を持つ。
+     楽器の質感（象牙・黒檀・フェルト）は「面の階層」ではなく物の色だから。
+     象牙の紙（--paper-1）と白鍵は近い色になるが、別のトークンにする
+     — 紙は「読む面」、白鍵は「触る物」で、変わる理由が違う。 */
+  --key-white-1: #F4EEE2;   /* 白鍵の上端 */
+  --key-white-2: #E9E1D1;   /* 下端 */
+  --key-white-edge: #B8AD99;
+  --key-white-lip: #FBF7EE;  /* 上端の光 */
+  --key-white-ink: #8A8175;  /* 白鍵の上の文字 */
+  --key-black-1: #3A332E;   /* 黒鍵の上端 */
+  --key-black-2: #16120F;
+  --key-black-edge: #0A0806;
+  --key-black-ink: #C2B6A4;
+  --felt: linear-gradient(180deg, #C4862A, #6B4610);
+  --dock-bg: linear-gradient(180deg, #221E1C, #171412);
+  --dock-border: #3E3733;
+  --dock-shadow: 0 -14px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
   --shadow-card: 0 18px 44px rgba(0, 0, 0, 0.35);
   --shadow-pop: 18px 0 50px rgba(0, 0, 0, 0.45);
@@ -115,7 +155,16 @@
   --dur-base: 0.15s;        /* ホバー・選択・色の変化 */
   --dur-slow: 0.3s;         /* ドロワー・パネルの開閉 */
 
-  /* 押す物理。鍵盤の内側の影と同じものを、操作するもの全部に当てる。
+  /* フォーカスと「開いている」を示す輪。枠線の外へ薄く広げる（面を塗らずに状態を言う） */
+  --ring: 0 0 0 3px var(--accent-soft);
+
+  /* 発光は 2 段だけ。「いま効いている」の情報で、影（手前にある）とは別物。
+     α を 10 段に散らしていたのをここへ畳んだ。色はランプから導くので新しい色を作らない */
+  --glow-soft: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent);
+  --glow-strong: 0 0 26px 6px color-mix(in srgb, var(--accent) 80%, transparent);
+
+  /* 押す物理。鍵盤とその周り（ロール・帯）にだけ当てる。画面の外枠（ボタン・タブ・
+     セレクト）には当てない — そちらは道具ではなく、アプリを操作する UI だから。
      --lit は上端の光（浮いていない面が光を受ける線）、--dip は寝床へ沈んだ影。対で使う */
   --lit: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 
@@ -142,52 +191,69 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #e7f0ef;
-    --bg-2: #f1f8f7;
-    --bg-glow-1: rgba(20, 184, 166, 0.14);
-    --bg-glow-2: rgba(63, 224, 203, 0.12);
-    --bg-glow-3: rgba(20, 184, 166, 0.07);
+    /* 卓。明るいほうも同じ「暖かいグラファイト」の系統で、明度だけを裏返す */
+    --bg: #E7E0D4;
+    --bg-2: #F2ECE1;
 
-    --surface-1: rgba(255, 255, 255, 0.86);
-    --surface-2: rgba(255, 255, 255, 0.96);
-    --surface-3: #ffffff;
-    --surface-inset: rgba(222, 236, 234, 0.85);
-    --surface-hover: rgba(10, 62, 56, 0.05);
+    --surface-1: #FFFBF4;
+    --surface-2: #F7F1E6;
+    --surface-3: #EFE8DA;
+    --surface-inset: #DED6C7;
+    --surface-hover: rgba(0, 0, 0, 0.04);
     --hi: rgba(255, 255, 255, 0.7);
 
-    --bar: rgba(255, 255, 255, 0.78);
-    --bar-2: rgba(245, 251, 250, 0.92);
+    --bar: #F2ECE1;
+    --bar-2: #EDE6D9;
 
-    --border: rgba(16, 72, 66, 0.14);
-    --border-soft: rgba(16, 72, 66, 0.09);
-    --border-strong: rgba(15, 140, 126, 0.42);
+    --border: #D3C9B9;
+    --border-soft: #E2DACD;
+    --border-strong: #B9AC98;
 
-    --text: #10241f;
-    --muted: #4c6664;
-    --muted-2: #829997;
+    --text: #2A2622;
+    --muted: #6B6156;
+    --muted-2: #8D8377;
 
-    --accent: #0d9488;
-    --accent-deep: #0f766e;
-    --accent-2: #0d9488;
+    /* ランプ。明るい面の上では明度を落とさないと文字に使えない（4.5:1） */
+    --accent: #B77A16;
+    --accent-deep: #8F5E0C;
     --accent-ink: #ffffff;
-    --accent-soft: rgba(13, 148, 136, 0.1);
-    --accent-2-soft: rgba(13, 148, 136, 0.1);
+    --accent-soft: rgba(183, 122, 22, 0.12);
 
-    --pressed: #0d9488;
+    --pick: #46617A;
+
+    /* 面。明るいほうでも無彩色 */
+    --stage: #F2F2F2;
+    --stage-row: #E6E6E6;
+    --stage-rule: #DADADA;
+    --stage-rule-bar: #BFBFBF;
+
+    /* 音。明るい地では高い音ほど濃い（向きが逆なのは、どちらの地でもコントラストを
+       保つため。読み方は「明度が動いたら音高が動いた」で同じ） */
+    --part-s: 55%;
+    --part-l-lo: 62%;
+    --part-l-hi: 34%;
+
+    --pressed: #B77A16;
     --correct: #1f9d57;
     --danger: #d9484b;
     --danger-soft: rgba(217, 72, 75, 0.1);
 
-    --paper-1: #ffffff;
-    --paper-2: #f4faf9;
-    --paper-border: rgba(30, 90, 84, 0.18);
-    --paper-shadow: 0 12px 30px rgba(20, 62, 57, 0.16);
+    /* 紙とインクは両テーマ共通の象牙。ここでは影だけ明るい地に合わせる */
+    --paper-shadow: 0 12px 30px rgba(60, 50, 35, 0.18);
 
-    --felt: linear-gradient(180deg, #14b8a6, #0d6d63);
-    --dock-bg: radial-gradient(130% 90% at 50% 0%, rgba(255, 255, 255, 0.9) 0%, transparent 72%),
-               linear-gradient(180deg, rgba(236, 246, 245, 0.96), rgba(221, 237, 235, 0.98));
-    --dock-border: rgba(13, 148, 136, 0.28);
-    --dock-shadow: 0 -14px 40px rgba(20, 62, 57, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    --key-white-1: #FFFCF6;
+    --key-white-2: #F2ECE0;
+    --key-white-edge: #C9BFAC;
+    --key-white-lip: #ffffff;
+    --key-white-ink: #9C9284;
+    --key-black-1: #4A423A;
+    --key-black-2: #241F1B;
+    --key-black-edge: #17130F;
+    --key-black-ink: #D8CDBB;
+    --felt: linear-gradient(180deg, #B77A16, #7A5210);
+    --dock-bg: linear-gradient(180deg, #F2ECE1, #E7E0D4);
+    --dock-border: #D3C9B9;
+    --dock-shadow: 0 -14px 40px rgba(60, 50, 35, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 
     --shadow-card: 0 14px 34px rgba(20, 62, 57, 0.12);
     --shadow-pop: 18px 0 50px rgba(20, 62, 57, 0.18);
@@ -196,52 +262,69 @@
 
 /* 明示ライト（トグルで固定）— メディアクエリに勝つように再掲 */
 :root[data-theme="light"] {
-  --bg: #e7f0ef;
-  --bg-2: #f1f8f7;
-  --bg-glow-1: rgba(20, 184, 166, 0.14);
-  --bg-glow-2: rgba(63, 224, 203, 0.12);
-  --bg-glow-3: rgba(20, 184, 166, 0.07);
+  /* 卓。明るいほうも同じ「暖かいグラファイト」の系統で、明度だけを裏返す */
+  --bg: #E7E0D4;
+  --bg-2: #F2ECE1;
 
-  --surface-1: rgba(255, 255, 255, 0.86);
-  --surface-2: rgba(255, 255, 255, 0.96);
-  --surface-3: #ffffff;
-  --surface-inset: rgba(222, 236, 234, 0.85);
-  --surface-hover: rgba(10, 62, 56, 0.05);
+  --surface-1: #FFFBF4;
+  --surface-2: #F7F1E6;
+  --surface-3: #EFE8DA;
+  --surface-inset: #DED6C7;
+  --surface-hover: rgba(0, 0, 0, 0.04);
   --hi: rgba(255, 255, 255, 0.7);
 
-  --bar: rgba(255, 255, 255, 0.78);
-  --bar-2: rgba(245, 251, 250, 0.92);
+  --bar: #F2ECE1;
+  --bar-2: #EDE6D9;
 
-  --border: rgba(16, 72, 66, 0.14);
-  --border-soft: rgba(16, 72, 66, 0.09);
-  --border-strong: rgba(15, 140, 126, 0.42);
+  --border: #D3C9B9;
+  --border-soft: #E2DACD;
+  --border-strong: #B9AC98;
 
-  --text: #10241f;
-  --muted: #4c6664;
-  --muted-2: #829997;
+  --text: #2A2622;
+  --muted: #6B6156;
+  --muted-2: #8D8377;
 
-  --accent: #0d9488;
-  --accent-deep: #0f766e;
-  --accent-2: #0d9488;
+  /* ランプ。明るい面の上では明度を落とさないと文字に使えない（4.5:1） */
+  --accent: #B77A16;
+  --accent-deep: #8F5E0C;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(13, 148, 136, 0.1);
-  --accent-2-soft: rgba(13, 148, 136, 0.1);
+  --accent-soft: rgba(183, 122, 22, 0.12);
 
-  --pressed: #0d9488;
+  --pick: #46617A;
+
+  /* 面。明るいほうでも無彩色 */
+  --stage: #F2F2F2;
+  --stage-row: #E6E6E6;
+  --stage-rule: #DADADA;
+  --stage-rule-bar: #BFBFBF;
+
+  /* 音。明るい地では高い音ほど濃い（向きが逆なのは、どちらの地でもコントラストを
+     保つため。読み方は「明度が動いたら音高が動いた」で同じ） */
+  --part-s: 55%;
+  --part-l-lo: 62%;
+  --part-l-hi: 34%;
+
+  --pressed: #B77A16;
   --correct: #1f9d57;
   --danger: #d9484b;
   --danger-soft: rgba(217, 72, 75, 0.1);
 
-  --paper-1: #ffffff;
-  --paper-2: #f4faf9;
-  --paper-border: rgba(30, 90, 84, 0.18);
-  --paper-shadow: 0 12px 30px rgba(20, 62, 57, 0.16);
+  /* 紙とインクは両テーマ共通の象牙。ここでは影だけ明るい地に合わせる */
+  --paper-shadow: 0 12px 30px rgba(60, 50, 35, 0.18);
 
-  --felt: linear-gradient(180deg, #14b8a6, #0d6d63);
-  --dock-bg: radial-gradient(130% 90% at 50% 0%, rgba(255, 255, 255, 0.9) 0%, transparent 72%),
-             linear-gradient(180deg, rgba(236, 246, 245, 0.96), rgba(221, 237, 235, 0.98));
-  --dock-border: rgba(13, 148, 136, 0.28);
-  --dock-shadow: 0 -14px 40px rgba(20, 62, 57, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --key-white-1: #FFFCF6;
+  --key-white-2: #F2ECE0;
+  --key-white-edge: #C9BFAC;
+  --key-white-lip: #ffffff;
+  --key-white-ink: #9C9284;
+  --key-black-1: #4A423A;
+  --key-black-2: #241F1B;
+  --key-black-edge: #17130F;
+  --key-black-ink: #D8CDBB;
+  --felt: linear-gradient(180deg, #B77A16, #7A5210);
+  --dock-bg: linear-gradient(180deg, #F2ECE1, #E7E0D4);
+  --dock-border: #D3C9B9;
+  --dock-shadow: 0 -14px 40px rgba(60, 50, 35, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 
   --shadow-card: 0 14px 34px rgba(20, 62, 57, 0.12);
   --shadow-pop: 18px 0 50px rgba(20, 62, 57, 0.18);
@@ -254,11 +337,8 @@ body {
   margin: 0;
   font-family: var(--font-ui);
   color: var(--text);
-  background:
-    radial-gradient(1200px 640px at 82% -12%, var(--bg-glow-1) 0%, transparent 60%),
-    radial-gradient(1000px 560px at 6% -4%, var(--bg-glow-2) 0%, transparent 55%),
-    radial-gradient(900px 700px at 50% 118%, var(--bg-glow-3) 0%, transparent 60%),
-    linear-gradient(180deg, var(--bg-2), var(--bg));
+  /* 地は 1 色。淡い光の層は、近黒の地を成立させるための演出だったので落とした */
+  background: var(--bg);
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -357,7 +437,7 @@ button, select, input { font-family: inherit; }
 .tab.active {
   color: var(--accent-ink);
   background: var(--accent);
-  box-shadow: 0 4px 14px -6px rgba(63, 224, 203, 0.6);
+  box-shadow: var(--glow-soft);
 }
 
 .topbar-end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
@@ -399,7 +479,7 @@ button, select, input { font-family: inherit; }
      疑似要素の当たり判定が切られるので、実寸で満たすしかない */
   width: var(--ctl-h-lg); height: var(--ctl-h-lg);
   display: grid; place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   border: none;
   background: transparent;
   color: var(--muted);
@@ -408,7 +488,7 @@ button, select, input { font-family: inherit; }
   transition: background-color var(--dur-base), color var(--dur-base), transform var(--dur-instant);
 }
 .theme-toggle:hover { color: var(--text); background: var(--surface-hover); }
-.theme-toggle:active { transform: translateY(1px); box-shadow: var(--dip); }
+.theme-toggle:active { background: var(--surface-inset); }
 .theme-ico {
   position: absolute;
   display: grid; place-items: center;
@@ -461,31 +541,64 @@ body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr); }
    選んであるものは共通の「オンである」＝凹み＋下端 2px の線で示す。 */
 .side-tabs {
   flex: 0 0 auto;
-  display: flex; gap: 2px;
-  padding: 6px 8px;
+  display: flex;
+  /* 下端の padding を持たない。選んであるタブの線が、この列の下罫の一部として続く */
+  padding: 6px 8px 0;
   border-bottom: 1px solid var(--border-soft);
 }
-.side-tab {
-  flex: 1 1 0; min-width: 0;
-  height: var(--ctl-h);
+.side-tab { flex: 1 1 0; min-width: 0; height: var(--ctl-h); }
+.side-tab > span[data-icon] { flex: none; display: block; }
+
+/* ===== 刻印（--font-legend）を当てるところ =====
+   機材の前面パネルの legend。**ラベルと目盛りだけ**で、読む字には当てない。
+   ここに 1 つにまとめてあるのは、「何がラベルか」の定義そのものだから。 */
+.side-brand h1,
+.side-tab,
+.viewsel-btn,
+.btn,
+.ctl,
+.selbox > .selcap,
+.ed-label,
+.ed-part-tag {
+  font-family: var(--font-legend);
+  letter-spacing: 0.3px;
+}
+/* 和文には凝縮が効かない（Barlow に仮名が無く Noto Sans JP に落ちる）。
+   字間だけ掛かると和文が間延びするので、和文が主のラベルでは字間を戻す。 */
+.side-tab, .viewsel-btn, .btn, .ctl { letter-spacing: 0; }
+
+/* ===== 下線タブ — 行き先を選ぶもの =====
+   面もトラックも持たず、選んであるものを下端 2px の線だけで示す。
+   面を持つセレクトやボタンとは役割が違うことを、形で言う。
+   線は border ではなく inset shadow で引く ＝ どの寸法に当てても箱が動かない。
+   色は --accent-deep。ライトでは --accent が薄い面に対して弱く、文字と線に使えるのはこちらだけ。
+   選んであるタブの文字は --text（いちばん強い文字色）で、色は線だけが持つ。
+   文字そのものが的なので、読みやすさを優先する。 */
+.side-tab,
+.viewsel-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 0 8px;
+  padding: 0 12px;
   background: transparent;
+  border: 0;
   color: var(--muted);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
   font-size: var(--fs-xs); font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
   transition: color var(--dur-base), background-color var(--dur-base);
 }
-.side-tab:hover { color: var(--text); background: var(--surface-hover); }
-.side-tab.on {
-  color: var(--text);
-  background: var(--surface-inset);
-  box-shadow: var(--dip), inset 0 -2px 0 var(--accent);
-}
-.side-tab > span[data-icon] { flex: none; display: block; }
+.side-tab:hover,
+.viewsel-btn:hover { color: var(--text); background: var(--surface-hover); }
+.side-tab:active,
+.viewsel-btn:active { color: var(--accent-deep); }
+.side-tab.on,
+.viewsel-btn.active { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent-deep); }
+.side-tab:focus-visible,
+.viewsel-btn:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: -3px; }
+
+/* 表示の切り替え（ロール / 全体 / 楽譜）。器を持たないので、隣のセレクトやボタンだけが箱に見える */
+.viewsel { display: inline-flex; }
+.viewsel-btn { height: var(--ctl-h); font-size: var(--fs-sm); font-weight: 600; }
 .side-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; padding: 0; }
 .side-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -504,7 +617,7 @@ body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr); }
   width: var(--ctl-h-sm); height: var(--ctl-h-sm);
   display: grid; place-items: center;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--muted-2);
   cursor: pointer;
@@ -518,6 +631,9 @@ body.lib-hidden .side-brand { padding: 12px 6px; justify-content: center; }
 /* 畳んだ列でもタブは残す。ここが消えると、開き直すまで AI生成 と Tips へ行けなくなる */
 body.lib-hidden .side-tabs { flex-direction: column; gap: 4px; padding: 8px 4px; }
 body.lib-hidden .side-tab { flex: none; width: 26px; height: 26px; padding: 0; }
+/* 縦に積んだタブでは、下端の線は「次のタブとの仕切り」に見える。左端へ回す
+   （縦に並ぶものの「いま」は左端、で統一する） */
+body.lib-hidden .side-tab.on { box-shadow: inset 2px 0 0 var(--accent-deep); }
 body.lib-hidden .side-tab-label { display: none; }
 body.lib-hidden .side-brand .brand-logo { display: none; }
 /* 開閉の向きは、線画を 2 つ入れて切り替える。
@@ -544,7 +660,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  background: var(--surface-inset);
+  background: var(--stage);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius);
 }
@@ -584,46 +700,57 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .roll-ruler { cursor: pointer; }
 .roll-tick {
   position: absolute; top: 0; bottom: 0;
-  padding-left: 5px;
+  padding-left: 4px;
   border-left: 1px solid var(--border);
+  font-family: var(--font-legend);
   color: var(--muted-2);
   font-size: var(--fs-micro); font-weight: 700;
   line-height: var(--roll-ruler);
   font-feature-settings: var(--num);
 }
 .roll-keypad { height: var(--roll-ruler); background: var(--bar-2); border-bottom: 1px solid var(--border); }
+/* 面は無彩色。ここに色が出たら、それは必ず音（docs/design.md「面（canvas）」） */
 .roll-grid {
   position: relative;
   width: var(--roll-w); min-width: 100%; height: var(--roll-h);
   flex: none;
-  background: var(--surface-2);
+  background: var(--stage);
 }
 /* 黒鍵の段に地色を敷く。鍵盤と同じ並びが横にも続くので、音高を数えずに読める */
-.roll-row { position: absolute; left: 0; right: 0; height: var(--roll-row); background: var(--surface-inset); }
-.roll-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-soft); }
-.roll-line.bar { background: var(--border-strong); width: 2px; }
-/* 音。いま編集しているパートだけ主役の色にし、ほかのパートは後ろへ引く */
+.roll-row { position: absolute; left: 0; right: 0; height: var(--roll-row); background: var(--stage-row); }
+.roll-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--stage-rule); }
+.roll-line.bar { background: var(--stage-rule-bar); width: 2px; }
+/* 音の色。色相＝パート（--h）、明度＝そのパートの中での音高（--t は 0〜1）。
+   値はすべてトークンから引くので、テーマを替えれば向きごと入れ替わる
+   （暗い地では高い音ほど明るく、明るい地では高い音ほど濃い）。
+   JS が渡すのは「どのパートか」と「どのくらい高いか」だけ。 */
+.roll-note {
+  --h: var(--part-h-1);
+  --t: 0.5;
+  --note-c: hsl(var(--h) var(--part-s) calc(var(--part-l-lo) + (var(--part-l-hi) - var(--part-l-lo)) * var(--t)));
+}
 .roll-note {
   position: absolute;
   height: 12px;
-  border-radius: var(--radius-xs);
-  background: var(--accent-deep);
-  border: 1px solid var(--accent-deep);
+  border-radius: 0;                 /* 音は四角。丸めると拍の境目が読みにくい */
+  background: var(--note-c);
+  border: 1px solid var(--note-c);
   cursor: grab;
-  box-shadow: var(--lit);
 }
 .roll-note {
   display: flex; align-items: center;
   padding: 0 4px;
-  color: var(--accent-ink);
+  color: var(--stage);
   font-size: var(--fs-micro); font-weight: 700;
   font-feature-settings: var(--num);
   white-space: nowrap; overflow: hidden;
 }
-.roll-note:hover { border-color: var(--accent); }
-/* 選んである音は主役色で塗る（鍵盤の押鍵と同じ「面の塗り」の読み方） */
-.roll-note.sel { background: var(--accent); border-color: var(--accent); }
-.roll-note.other { background: var(--surface-2); border-color: var(--border); opacity: 0.5; pointer-events: none; }
+.roll-note:hover { border-color: var(--text); }
+/* 選んである音は枠で示す。塗ると、選んだ瞬間にその音が何の音か読めなくなる
+   （色は音の情報を持っているので、上書きしてはいけない）。 */
+.roll-note.sel { box-shadow: 0 0 0 2px var(--pick); border-color: var(--pick); }
+/* いま編集していないパートは、同じ色のまま後ろへ引く */
+.roll-note.other { opacity: 0.34; pointer-events: none; }
 /* 入力位置。鍵盤・コード・進行はここへ置かれて、長さぶん右へ進む */
 .roll-caret {
   position: absolute; top: 0; bottom: 0; width: 2px;
@@ -642,7 +769,8 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 /* 再生ヘッド。楽譜側のプレイヘッドと同じ色で、同じものだと分かるようにする */
 .roll-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
 .roll-head[hidden] { display: none; }
-.ed-view-seg { flex: none; }
+.ed-viewsel { flex: none; }
+.roll-only[hidden] { display: none; }
 /* 上のバーは道具が多い。詰まったら折り返し、状態表示は最後に回す */
 .ed-staff-bar { flex-wrap: wrap; row-gap: 6px; }
 .ed-staff-bar .ed-status { order: 9; flex: 1 1 100%; }
@@ -840,41 +968,46 @@ body[data-mode="learn"] .stage,
 
 /* ===== ボタン・フォーム ===== */
 /* ===== ボタン =====
-   塗らず、線と文字で組み立てる（輪郭の丸薬）。役割は 4 つだけ:
-     .btn            主要操作。その領域で一番やってほしいこと。1 領域に 1 つ
-     .btn.ghost      通常
+   強さを 3 段で言う。役割は 4 つだけ:
+     .btn            主要操作。その領域で一番やってほしいこと。1 領域に 1 つ。面を塗る
+     .btn.ghost      通常。面と枠を持つが塗らない
      .btn.quiet      静か（補助）。面も枠も持たない
      .btn.ghost.danger  危険。触るまで赤くしない
-   文字色をどの役割でも --accent-deep にするのは、ライトの --accent(#0d9488) が
-   白い面に対して 3.75:1 しかなく、下限 4.5:1 を割るため（--accent-deep は 5.51:1）。
-   ホバーで変えるのは枠だけ。枠は文字ではないのでコントラスト下限がかからない。 */
+   塗ってよいのは .btn だけ。1 画面に塗ったボタンが 2 つあると、どちらが本命か読めない。
+   .ghost が面を持つのは、枠だけだと .quiet と見分けが付かないため。 */
+/* 主要操作。塗った面と抜きの文字で、この画面でいちばん強い 1 つを名乗る。
+   丸薬をやめて角丸の矩形にしたのは、鍵盤・ロール・帯という「道具」と、
+   アプリを操作する「UI」を形で分けるため（docs/design.md「道具と UI」）。 */
 .btn {
   position: relative;
-  background: var(--accent-soft);
-  color: var(--accent-deep);
+  background: var(--accent-deep);
+  color: var(--accent-ink);
   border: 1px solid var(--accent-deep);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   min-height: var(--ctl-h);
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  padding: 0 18px;
+  padding: 0 16px;
   font-weight: 700;
   font-size: var(--fs-md);
   white-space: nowrap;
   cursor: pointer;
   transition: border-color var(--dur-base), background-color var(--dur-base), color var(--dur-base);
 }
-.btn:hover { border-color: var(--accent); }
-/* 押す＝寝床へ沈む。鍵盤の押鍵と同じ 1px と同じ速さ（--dur-instant） */
-.btn:active { transform: translateY(1px); box-shadow: var(--dip); }
+.btn:hover { background: var(--accent); border-color: var(--accent); }
+/* 押しても沈めない。UI は鍵ではないので、色が一段戻るだけにする */
+.btn:active { background: var(--accent-deep); border-color: var(--accent-deep); }
+.btn:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 2px; }
 .btn > svg { flex: none; display: block; }
 .btn[disabled] { opacity: 0.35; cursor: default; pointer-events: none; }
 
+/* 副操作。面と枠を持つが塗らない。主要操作と並べたとき、強さの差が一目で付く */
 .btn.ghost {
-  background: transparent;
+  background: var(--surface-1);
   color: var(--text);
   border-color: var(--border);
 }
-.btn.ghost:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.btn.ghost:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.btn.ghost:active { background: var(--surface-1); }
 
 .btn.quiet {
   background: transparent;
@@ -882,8 +1015,9 @@ body[data-mode="learn"] .stage,
   border-color: transparent;
 }
 .btn.quiet:hover { color: var(--text); background: var(--surface-hover); }
+.btn.quiet:active { background: var(--surface-inset); }
 
-/* アイコンだけのボタンは正方形（丸薬なので円になる）。文字と混ぜない */
+/* アイコンだけのボタンは正方形。文字入りと混ぜない */
 .btn.icon-only, .ctl.icon-only { width: var(--ctl-h); padding: 0; justify-content: center; }
 
 /* ===== セレクト =====
@@ -907,9 +1041,9 @@ body[data-mode="learn"] .stage,
   transition: border-color var(--dur-base);
 }
 .selbox:hover { border-color: var(--border); }
-/* 開いている間は「押したままの鍵」。枠色を変えるのはここだけで、
-   フォーカスは輪郭が言う（規定：輪郭と枠線を同時に変えない） */
-.selbox.open { border-color: var(--accent-deep); box-shadow: inset 0 -2px 0 var(--accent); }
+/* 開いている間は枠をアクセントにして、外へ薄い輪を広げる。
+   凹ませないので、閉じている隣のセレクトと肩の高さが変わらない */
+.selbox.open { border-color: var(--accent-deep); box-shadow: var(--ring); }
 .selbox:has(select:focus-visible) { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
 .selbox:has(select[disabled]) { opacity: 0.35; }
 .selbox > .selcap {
@@ -1050,10 +1184,10 @@ body[data-mode="learn"] .stage,
   width: 0%;
   background: var(--accent);
   border-radius: 999px;
-  box-shadow: 0 0 10px rgba(63, 224, 203, 0.5);
+  box-shadow: var(--glow-soft);
   transition: width var(--dur-slow) ease;
 }
-.rail-progress-text { font-size: var(--fs-sm); font-weight: 700; color: var(--accent-2); white-space: nowrap; }
+.rail-progress-text { font-size: var(--fs-sm); font-weight: 700; color: var(--accent); white-space: nowrap; }
 
 .lesson-list {
   display: flex;
@@ -1091,16 +1225,16 @@ body[data-mode="learn"] .stage,
   transition: background var(--dur-base), border-color var(--dur-base);
 }
 .lesson-item.done .li-mark {
-  background: var(--accent-2);
-  border-color: var(--accent-2);
-  box-shadow: 0 0 8px rgba(63, 224, 203, 0.55);
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: var(--glow-soft);
 }
 .lesson-item.done .li-mark::after {
   content: "";
   position: absolute;
   left: 5px; top: 2px;
   width: 4px; height: 8px;
-  border: solid #05261f;
+  border: solid var(--accent-ink);
   border-width: 0 2px 2px 0;
   transform: rotate(42deg);
 }
@@ -1108,15 +1242,15 @@ body[data-mode="learn"] .stage,
   background: var(--accent-soft);
   color: var(--text);
   font-weight: 700;
-  border-left-color: var(--accent-2);
+  border-left-color: var(--accent);
 }
-.lesson-item.active .li-mark { border-color: var(--accent-2); }
+.lesson-item.active .li-mark { border-color: var(--accent); }
 .lesson-chapter {
   margin: 14px 2px 3px;
   padding: 5px 2px;
   font-size: var(--fs-xs);
   font-weight: 800;
-  color: var(--accent-2);
+  color: var(--accent);
 }
 .lesson-chapter:first-child { margin-top: 2px; }
 
@@ -1138,7 +1272,7 @@ body[data-mode="learn"] .stage,
 .rhythm-cell.beat-start { border-left: 2px solid var(--border); }
 .rhythm-cell.bar-start { border-left: 2px solid var(--accent); }
 .rhythm-cell.hit { background: var(--accent); border-color: transparent; }
-.rhythm-cell.accent { background: var(--accent-2); }
+.rhythm-cell.accent { background: var(--accent); }
 .rhythm-cell.cur { outline: 2px solid var(--pressed); outline-offset: -2px; }
 .rhythm-cell.fire { transform: scale(1.12); box-shadow: 0 0 12px var(--pressed); }
 
@@ -1160,7 +1294,7 @@ body[data-mode="learn"] .stage,
   padding-bottom: 14px;
   margin-bottom: 16px;
 }
-.slide-topic { color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; }
+.slide-topic { color: var(--accent); font-size: var(--fs-sm); font-weight: 700; }
 .lesson-title { margin: 4px 0 0; font-size: var(--fs-xl); font-weight: 800; }
 .slide-counter {
   color: var(--muted);
@@ -1181,7 +1315,7 @@ body[data-mode="learn"] .stage,
 .slide-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: var(--radius-sm); border: 2px solid transparent; background-clip: padding-box; }
 .slide-bullets { margin: 0 0 4px; padding-left: 22px; }
 .slide-bullets li { margin: 8px 0; font-size: var(--fs-md); line-height: 1.65; }
-.slide-bullets li::marker { color: var(--accent-2); }
+.slide-bullets li::marker { color: var(--accent); }
 
 /* 視覚化（楽譜）— 明るい紙面を両テーマで維持 */
 .visual-wrap {
@@ -1195,7 +1329,7 @@ body[data-mode="learn"] .stage,
   text-align: center;
 }
 #cmp-staff { scroll-behavior: smooth; scrollbar-width: thin; }
-.staff-host { color: #4a5178; font-size: var(--fs-sm); }
+.staff-host { color: var(--ink); font-size: var(--fs-sm); }
 .staff-host svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 .staff-host text {
   font-family: var(--font-ui);
@@ -1204,14 +1338,17 @@ body[data-mode="learn"] .stage,
 .staff-label.solfege { fill: var(--ink-solfege); font-weight: 700; font-size: 13.5px; }
 .staff-bracket-line { fill: none; stroke: var(--ink-mark-line); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .staff-bracket-text { text-anchor: middle; font-size: 12.5px; font-weight: 700; fill: var(--ink-mark); }
-.staff-note-hl { fill: rgba(63, 224, 203, 0.42); opacity: 0; transition: opacity var(--dur-base) ease; }
+/* いま鳴っている音の印。ロール・全体の再生ヘッドと同じ「いま」の色（ランプ）にする。
+   紙の上なので、面ではなく淡い塗りで示す */
+.staff-note-hl { fill: var(--accent); fill-opacity: 0.38; opacity: 0; transition: opacity var(--dur-base) ease; }
 .staff-note-hl.on { opacity: 1; }
 .staff-host.editable .staff-note-hl { pointer-events: all; cursor: pointer; }
 .staff-host.editable .staff-note-hl:hover { opacity: 0.45; }
 .staff-note-hl.sel {
   opacity: 1 !important;
-  fill: rgba(165, 173, 255, 0.5);
-  stroke: var(--ink-cursor);
+  fill: var(--pick);
+  fill-opacity: 0.42;
+  stroke: var(--pick);
   stroke-width: 1.5;
 }
 .staff-barline { stroke: var(--ink); stroke-width: 1.2; }
@@ -1226,7 +1363,7 @@ body[data-mode="learn"] .stage,
 .anim-replay { margin: 6px 0 2px; }
 .anim-btns .anim-replay { margin: 0; }
 .anim-replay:disabled, .example-btn:disabled { opacity: 0.55; cursor: default; }
-.example-btn { border-color: var(--accent-2-soft); }
+.example-btn { border-color: var(--accent-soft); }
 
 /* ===== AI作曲 ===== */
 /* 箱にしない：区切り線（各行の border-bottom）と余白で構成する。 */
@@ -1292,7 +1429,7 @@ body[data-mode="learn"] .stage,
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 /* ローマ数字はコード名と同格に近い扱いにして、度数で覚えられるようにする（C-2-5） */
-.cmp-roman { display: block; color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; line-height: 1.15; }
+.cmp-roman { display: block; color: var(--accent); font-size: var(--fs-sm); font-weight: 700; line-height: 1.15; }
 .cmp-name { display: block; font-size: var(--fs-lg); font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmp-tie { color: var(--muted-2); font-weight: 400; }                   /* 前の小節から続いているコード */
 
@@ -1302,7 +1439,7 @@ body[data-mode="learn"] .stage,
   top: 0; left: 0;
   width: 2px;
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(63, 224, 203, 0.9);
+  box-shadow: var(--glow-soft);
   border-radius: var(--radius-xs);
   pointer-events: none;
   z-index: 2;
@@ -1312,7 +1449,7 @@ body[data-mode="learn"] .stage,
 .cmp-controls input[type="range"] { width: 130px; height: var(--ctl-h-lg); margin: 0; accent-color: var(--accent); }
 .cmp-controls .btn { height: var(--ctl-h-lg); padding-top: 0; padding-bottom: 0; }
 #cmp-bpm-label { color: var(--accent); }
-.phase-label { color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.3px; margin: 18px 0 10px; }
+.phase-label { color: var(--accent); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.3px; margin: 18px 0 10px; }
 
 .practice-box {
   margin-top: 22px;
@@ -1333,9 +1470,9 @@ body[data-mode="learn"] .stage,
 .quiz-feedback.correct { color: var(--correct); font-weight: 700; }
 .practice-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
 .progress { flex: 1; height: 9px; background: var(--surface-inset); border-radius: 999px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); }
-.progress-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; box-shadow: 0 0 12px rgba(63, 224, 203, 0.5); transition: width var(--dur-slow) ease; }
+.progress-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; box-shadow: var(--glow-soft); transition: width var(--dur-slow) ease; }
 .progress-text { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
-.progress-text strong { color: var(--accent-2); }
+.progress-text strong { color: var(--accent); }
 
 /* スライドナビ */
 .slide-nav {
@@ -1361,7 +1498,7 @@ body[data-mode="learn"] .stage,
   border: 1px solid var(--border);
   transition: background var(--dur-base), box-shadow var(--dur-base);
 }
-.slide-dot.active { background: var(--accent-2); border-color: var(--accent-2); box-shadow: 0 0 8px rgba(63, 224, 203, 0.7); }
+.slide-dot.active { background: var(--accent); border-color: var(--accent); box-shadow: var(--glow-soft); }
 
 /* ===== 楽譜エディタ ===== */
 /* パネルを画面の高さいっぱいに広げ、ツールバーを上部に固定、楽譜は残り全部を使って
@@ -1407,7 +1544,7 @@ body[data-mode="learn"] .stage,
 .ed-song-item:hover .ed-song-del, .ed-song-item.active .ed-song-del,
 .ed-song-item:hover .ed-song-export, .ed-song-item.active .ed-song-export { opacity: 1; }
 .ed-song-del:hover { color: var(--danger); background: var(--danger-soft); }
-.ed-song-export:hover { color: var(--accent-2); background: var(--accent-2-soft); }
+.ed-song-export:hover { color: var(--accent); background: var(--accent-soft); }
 .ed-empty { color: var(--muted-2); font-size: var(--fs-sm); line-height: 1.6; padding: 12px 4px; }
 /* 破線の箱をやめる。一時的な知らせなので、面だけで浮かせて枠は持たせない */
 .ed-restore {
@@ -1480,40 +1617,28 @@ body[data-mode="learn"] .stage,
   white-space: nowrap;
 }
 .seg-btn:hover { color: var(--text); background: var(--surface-hover); }
-.seg-btn:active { transform: translateY(1px); }
-/* 選んである＝鍵を押したままにしてある状態。塗った錠剤で浮かせず、凹ませて下端に線を引く。
-   引いたストップ（オルガン）と同じ読み方で、押していないものと物理で見分けられる */
-/* ===== 「オンである」の見た目は、アプリ全体で 1 つだけ =====
-   押したままの鍵として読ませる。塗りつぶしにしないのは、押していないものと
-   物理でも見分けられるようにするため（規定「色だけで情報を伝えない」）。
-   下端の線は border ではなく inset shadow で引く ＝ どの寸法でも箱が動かない。
-   色は --accent-deep。規定がこれを「押した状態・濃い面」と定義しているうえ、
-   ライトでは --accent(#0d9488) が薄い面に対して 3.1:1 しか出ず下限 4.5:1 を割る。 */
+.seg-btn:active { background: var(--surface-inset); }
+/* ===== 「値が入っている」の見た目は、UI の側で 1 つだけ =====
+   薄いアクセントの面・アクセントの文字・アクセントの枠。凹ませない。
+   色だけに頼らないための手がかりは枠（--border から --accent-deep への変化）が持つので、
+   規定「色だけで情報を伝えない」は満たす。
+   色は --accent-deep。ライトでは --accent が薄い面に対して下限を割るので、
+   下限 4.5:1 を割るため、文字に使えるのはこちらだけ。 */
 .seg-btn.active,
 .ctl.on,
 .metro-toggle.on,
 .kbd-input-toggle.on {
-  background: var(--surface-inset);
+  background: var(--accent-soft);
   color: var(--accent-deep);
-  border-color: var(--border-strong);
-  box-shadow: var(--dip), inset 0 -2px 0 var(--accent-deep);
+  border-color: var(--accent-deep);
 }
 .seg-btn.active:hover,
 .ctl.on:hover,
 .metro-toggle.on:hover,
-.kbd-input-toggle.on:hover { background: var(--surface-inset); color: var(--accent-deep); }
+.kbd-input-toggle.on:hover { background: var(--accent-soft); color: var(--accent-deep); }
 .seg-btn:disabled { opacity: 0.35; cursor: default; }
 .seg-btn:disabled:hover { color: var(--muted); background: transparent; }
 
-/* 選ばれている＝下線だけ。面を塗らず窪ませないので帯が静かなまま。
-   色が --accent-deep なのは、ライトで --accent が薄い面に対して 4.5:1 を割るため。 */
-.bbtn.active { color: var(--accent-deep); }
-.bbtn.active::after {
-  content: "";
-  position: absolute; left: 5px; right: 5px; bottom: 3px;
-  height: 2px; border-radius: 1px;
-  background: var(--accent-deep);
-}
 .ed-dur-icon { display: block; }
 
 /* コード入力：常設・1階層。ダイアトニックのチップは常に見えていて、任意のコードは
@@ -1539,6 +1664,9 @@ body[data-mode="learn"] .stage,
   margin: 6px calc(-1 * var(--gutter)) 0;
   border-left: none; border-right: none;
   border-radius: 0; overflow-y: auto; scroll-behavior: smooth;
+  /* 楽譜は見るだけの画面。紙の余白は「読む面」として要るが、編集の的が要らないぶん
+     詰めてよい。上下 16px → 8px で、1 画面に入る段がそのぶん増える。 */
+  padding: 8px 12px;
 }
 /* ステータス：一文の羅列をやめ、ラベル付きの要素に分ける */
 /* 楽譜の上に置く 1 本の細い帯。状態・ヒント・パート追加をここにまとめ、
@@ -1601,20 +1729,13 @@ body[data-mode="learn"] .stage,
   background: transparent;
   color: var(--muted);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-sm); font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
   transition: border-color var(--dur-base), background-color var(--dur-base), color var(--dur-base);
 }
 .ctl:hover { color: var(--text); background: var(--surface-hover); }
-/* .ctl は丸薬なので、共通の「オン」が引く下端 2px の線が弧になってしまう。
-   ここだけ線をやめ、面と枠で示す（意味は同じ「押したまま」）。 */
-.ctl.on, .metro-toggle.on, .kbd-input-toggle.on {
-  box-shadow: var(--dip);
-  border-color: var(--accent-deep);
-}
-
 /* ステッパー（− 値 ＋）。外枠を含めて 34px。 */
 .stepper {
   height: var(--ctl-h);
@@ -1637,14 +1758,13 @@ body[data-mode="learn"] .stage,
   transition: background var(--dur-base), color var(--dur-base);
 }
 .step-btn:hover { background: var(--surface-hover); }
-.step-btn:active { color: var(--accent); box-shadow: var(--dip); }
+.step-btn:active { color: var(--accent-deep); background: var(--surface-inset); }
 #oct-label, #metro-label {
   text-align: center;
   font-size: var(--fs-sm);
   font-weight: 700;
   color: var(--accent);
 }
-#oct-label { min-width: 104px; }
 
 /* 設定ポップオーバー：演奏に直接関係しない 音色 / キー はここへ畳む（G-2）。 */
 
@@ -1675,7 +1795,7 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   height: 8px;
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   background: var(--felt);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45), 0 0 14px rgba(124, 139, 255, 0.35);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45), var(--glow-soft);
 }
 /* 音源の読み込み状況。専用の行を作らず、操作バーの右端に小さく出す。 */
 .piano-status {
@@ -1701,22 +1821,22 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 }
 .key.white {
   height: calc(100% - 8px);
-  background: linear-gradient(180deg, var(--paper-1) 0%, #f1f3fc 84%, #dfe3f5 100%);
-  border: 1px solid #b6bce0;
-  border-top: 1px solid #d7dbf0;
+  background: linear-gradient(180deg, var(--key-white-lip) 0%, var(--key-white-1) 84%, var(--key-white-2) 100%);
+  border: 1px solid var(--key-white-edge);
+  border-top: 1px solid var(--key-white-lip);
   border-radius: 0 0 var(--radius-xs) var(--radius-xs);
-  box-shadow: inset 0 -8px 10px -7px rgba(70, 80, 130, 0.5), inset 1px 0 0 rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 -8px 10px -7px rgba(70, 58, 40, 0.45), inset 1px 0 0 rgba(255, 255, 255, 0.75);
   z-index: 1;
-  color: #8a90b6;
+  color: var(--key-white-ink);
 }
 .key.black {
   height: calc(62% - 4px);
-  background: linear-gradient(180deg, #3a4068 0%, #1a1f3e 55%, #0a0d20 100%);
-  border: 1px solid #04050d;
+  background: linear-gradient(180deg, var(--key-black-1) 0%, var(--key-black-2) 55%, var(--key-black-edge) 100%);
+  border: 1px solid var(--key-black-edge);
   border-radius: 0 0 var(--radius-xs) var(--radius-xs);
   box-shadow: 0 5px 9px rgba(0, 0, 0, 0.6), inset 0 2px 1px rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.55);
   z-index: 2;
-  color: #b6bdf0;
+  color: var(--key-black-ink);
 }
 .key-label { font-size: var(--fs-sm); font-weight: 700; pointer-events: none; }
 .key-note { font-size: var(--fs-micro); opacity: 0.55; pointer-events: none; }
@@ -1732,33 +1852,33 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 }
 .key.black.hint { outline-width: 2px; }
 @keyframes keyHintBlink {
-  0%, 100% { outline-color: rgba(63, 224, 203, 0.42); }
-  50%      { outline-color: rgba(63, 224, 203, 1); }
+  0%, 100% { outline-color: color-mix(in srgb, var(--accent) 42%, transparent); }
+  50%      { outline-color: var(--accent); }
 }
 /* 「今これを押す」1音だけの強い合図＝アウトラインを太くして光らせる */
 .key.hint-flash {
   outline: 3px solid var(--accent) !important;
   outline-offset: -2px;
-  box-shadow: 0 0 26px 6px rgba(63, 224, 203, 0.85) !important;
+  box-shadow: var(--glow-strong) !important;
   animation: none !important;
 }
 
 /* 押している鍵盤（アプリの主役色に統一。黄はどこにも無い色相で浮くのでやめた） */
 .key.white.pressed {
-  background: linear-gradient(180deg, #b6f6ec, var(--accent)) !important;
-  box-shadow: inset 0 -5px 10px -4px rgba(6, 90, 80, 0.45), 0 0 16px rgba(63, 224, 203, 0.5) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 55%, #ffffff), var(--accent)) !important;
+  box-shadow: inset 0 -5px 10px -4px rgba(70, 45, 8, 0.45), var(--glow-soft) !important;
   transform: translateY(1px);
   animation: none !important;
   outline: none !important;
-  color: #04352d;
+  color: var(--accent-ink);
 }
 .key.black.pressed {
-  background: linear-gradient(180deg, #35c6b2, #12897a) !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 16px rgba(63, 224, 203, 0.5) !important;
+  background: linear-gradient(180deg, var(--accent), var(--accent-deep)) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), var(--glow-soft) !important;
   transform: translateY(1px);
   animation: none !important;
   outline: none !important;
-  color: #012e26;
+  color: var(--accent-ink);
 }
 
 /* ===== スクロールバー ===== */
@@ -1876,7 +1996,7 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   border: none;
   border-left: 3px solid transparent;
   border-radius: 0;
-  color: #5a6472;
+  color: var(--muted);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -1890,11 +2010,11 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   font-size: var(--fs-micro); line-height: 1.15; opacity: 0.72;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.ed-part-tag:hover { color: #1b2430; background: rgba(20, 40, 60, 0.05); }
+.ed-part-tag:hover { color: var(--text); background: var(--surface-hover); }
 .ed-part-tag.active {
   border-left-color: var(--accent-deep);
-  color: #10221f;
-  background: rgba(20, 184, 166, 0.09);
+  color: var(--accent-deep);
+  background: var(--accent-soft);
 }
 
 /* 札から開くパートの設定 */
@@ -1927,7 +2047,9 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 
 /* 楽譜の下：パート追加とヒント */
 .ed-part-add-btn { font-size: var(--fs-sm); }
-.ed-hint-keys { font-size: var(--fs-xs); color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 画面で唯一の操作説明。--muted-2 は「小さい字に使わない」と規定にあるので --muted で引く
+   （docs/design.md「アクセシビリティの下限」）。 */
+.ed-hint-keys { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* ===== スクロールバー =====
    既定のスクロールバーは地の色と無関係に太く出るので、UI から浮く。
@@ -1944,18 +2066,11 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 *::-webkit-scrollbar-thumb:hover { background: var(--accent-deep); background-clip: padding-box; }
 *::-webkit-scrollbar-corner { background: transparent; }
 
-/* 楽譜は「紙」なので、つまみも UI のティールではなくインク側から取る
-   （白い紙の上にティールが乗ると、譜面と関係ない色が差し込まれて見える）。 */
+/* 楽譜は「紙」なので、つまみも卓のランプではなくインク側から取る
+   （紙の上にアクセントが乗ると、譜面と関係ない色が差し込まれて見える）。 */
 #ed-staff { scrollbar-color: var(--ink-3) transparent; }
 #ed-staff::-webkit-scrollbar-thumb { background: var(--ink-3); background-clip: padding-box; }
 #ed-staff::-webkit-scrollbar-thumb:hover { background: var(--ink-2); background-clip: padding-box; }
-
-
-body.ed-editing .staff-note-hl.sel {
-  fill: rgba(63, 224, 203, 0.5);
-  stroke: var(--accent);
-  stroke-width: 2;
-}
 
 
 
@@ -2004,7 +2119,7 @@ body.ed-editing .staff-note-hl.sel {
 }
 .kbd-input-toggle.on .kbd-input-dot {
   background: var(--accent);
-  box-shadow: 0 0 7px rgba(63, 224, 203, 0.8);
+  box-shadow: var(--glow-soft);
 }
 /* 試し弾き中は鍵盤のフェルト帯の色を落として、入力が止まっていることを地の色でも示す */
 body.kbd-audition .piano::before { filter: grayscale(0.85) brightness(0.8); }

@@ -348,18 +348,28 @@ function songToStaffSpecs(song) {
 // 曲データをパートの数だけの段で描画して host を返す。
 // host._partMarks[i] のインデックスは、そのパートの音符インデックスと一致する
 // （末尾パディングの休符ぶんだけ marks が長い）。
+// 楽譜を 1 段にどれだけ詰めるか。**楽譜は編集しない画面**なので、音符を掴む的の
+// 大きさが要らない。詰めるほど 1 音は小さくなるが、曲の形が一度に見える。
+//
+// SVG はコンテナ幅いっぱいに引き伸ばされる（.staff-host svg の max-width/height）ので、
+// 「小さく刷る」という指定は存在しない。割り付けの予算 fitWidth を実寸より広く
+// 見積もることが、そのまま「小さく刷る」になる。
+// 1.28 は「4/4 で 1 段 8 小節」あたり。これ以上詰めると 16 分音符の旗と符尾が潰れる。
+const ED_SCORE_DENSITY = 1.28;
+
 function renderSongStaff(song, fitWidth) {
   const specs = songToStaffSpecs(song);
   const bb = edBarBeats(song);
   const staves = specs.staves.length ? specs.staves : [{ notes: [{ rest: true, beats: bb }], clef: "treble" }];
-  // パート名の札のぶんだけ描画幅を減らす（札は host の左パディングに入る）
-  const w = Math.max(240, (fitWidth || 600) - ED_PART_GUTTER);
+  // パート名の札のぶんだけ描画幅を減らす（札は host の左パディングに入る）。
+  const w = Math.max(240, ((fitWidth || 600) - ED_PART_GUTTER) * ED_SCORE_DENSITY);
   const host = renderStaff(staves[0].notes, {
     keySig: edKeySig(song),
     timeSig: song.timeSig || "4/4",
-    tempo: song.bpm || 110,               // ♩ = N を楽譜の先頭に出す
+    tempo: song.bpm || 110,               // ♩ = N を楽譜の先頭に出す（縦の余白は増えない）
     barBeats: bb,
-    measuresPerRow: bb <= 3 ? 5 : 4,      // 拍数の少ない拍子は1段に多く入れる
+    // 詰めるぶん 1 段に多く入る。拍数の少ない拍子はさらに多く
+    measuresPerRow: bb <= 3 ? 10 : 8,
     fitWidth: w,
     clef: staves[0].clef,
     staveNames: staves.map((s) => s.name),
