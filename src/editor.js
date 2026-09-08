@@ -1,5 +1,6 @@
-// editor.js — 楽譜エディタ。AI作曲で生成した曲のインポート・音符の自由な追加/編集・
-// localStorage への保存を行う。保存した楽譜は「自由演奏」の参考楽譜からも参照できる。
+// editor.js — 楽譜エディタの本体。曲の出し入れ（localStorage・AI作曲からの取り込み）と、
+// ロール / 楽譜の切り替えを持つ。音を置く操作そのものは
+// rolledit.js が受け持ち、ここはそれに song と undo/save/render を貸す側。
 
 // =================================================================
 // 楽譜ライブラリ（localStorage。エディタ・AI生成で共用）
@@ -104,28 +105,8 @@ function edDownloadJSON(obj, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// 全音階インデックス(di) → MIDI。di は白鍵の通し番号で、visuals.js の diOf と同じ数え方
-// （di = (オクターブ+1)*7 + 音名の位置）。楽譜上の縦位置から音高を求めるのに使う。
-const ED_DI_PC = [0, 2, 4, 5, 7, 9, 11];         // C D E F G A B
-function edDiToMidi(di) {
-  const oct = Math.floor(di / 7);
-  const step = ((di % 7) + 7) % 7;
-  return 12 * (oct + 1) + ED_DI_PC[step];
-}
 
-// 拍子。beats = 1小節の拍数（4分音符換算）、unit = 拍の単位（楽譜の下の数字）。
-// 6/8・9/8・12/8 は8分音符が拍の単位なので、4分音符換算では 3・4.5・6 拍になる。
-const ED_TIME_SIGS = {
-  "4/4": { beats: 4, unit: 4, label: "4/4（四拍子）" },
-  "3/4": { beats: 3, unit: 4, label: "3/4（三拍子・ワルツ）" },
-  "2/4": { beats: 2, unit: 4, label: "2/4（二拍子・マーチ）" },
-  "2/2": { beats: 4, unit: 2, label: "2/2（アラブレーヴェ）" },
-  "5/4": { beats: 5, unit: 4, label: "5/4（五拍子）" },
-  "6/8": { beats: 3, unit: 8, label: "6/8（八分の六）" },
-  "7/8": { beats: 3.5, unit: 8, label: "7/8（八分の七）" },
-  "9/8": { beats: 4.5, unit: 8, label: "9/8（八分の九）" },
-  "12/8": { beats: 6, unit: 8, label: "12/8（八分の十二・シャッフル）" },
-};
+// 拍子（ED_TIME_SIGS）と 1 小節の拍数（edBarBeats）は src/roll.js。拍とロールは同じ事実。
 // select を .selv の枠に入れる。矢印はこの枠が描き、selectmenu.js はこれを目印に一覧を出す。
 function selSlot(sel) {
   const slot = document.createElement("span");
@@ -137,7 +118,7 @@ function selSlot(sel) {
 // 連符。num 個の音符を den 個ぶんの時間に詰める（3連符 = 3個を2個ぶんの長さで）。
 // 音符の beats には「実際に鳴る長さ」を入れ、楽譜には「書かれる音価」で描く。
 //   例: 8分3連 → 書かれる音価は8分(0.5拍)、鳴る長さは 0.5 × 2/3 = 1/3 拍。3個で1拍。
-// この換算は edTupSounding / edWrittenBeats が受け持つ。
+// 記譜へ組み上げるときの換算は edWrittenBeats が受け持つ。
 const ED_TUPLETS = [
   { num: 3, den: 2, label: "3連符" },
   { num: 5, den: 4, label: "5連符" },
@@ -145,9 +126,6 @@ const ED_TUPLETS = [
   { num: 7, den: 4, label: "7連符" },
 ];
 // 書かれる音価 → 実際に鳴る長さ
-function edTupSounding(writtenBeats, tup) {
-  return tup ? writtenBeats * tup.den / tup.num : writtenBeats;
-}
 // 実際に鳴る長さ → 書かれる音価（描画で使う）
 function edWrittenBeats(n) {
   return n && n.tup ? n.beats * n.tup.num / n.tup.den : (n ? n.beats : 0);
@@ -288,13 +266,6 @@ function edTiedMidis(arr, i) {
   return edTieMidis(arr[i]).filter((m) => tiable.includes(m));
 }
 
-function edCanTie(arr, i) { return edTiable(arr, i).length > 0; }
-
-// 曲の1小節あたりの拍数（4分音符換算）。拍子が未設定の古いデータは 4/4 として扱う。
-function edBarBeats(song) {
-  const ts = ED_TIME_SIGS[(song && song.timeSig) || "4/4"] || ED_TIME_SIGS["4/4"];
-  return ts.beats;
-}
 
 // 曲の調号名。短調は VexFlow の "Am" 形式（平行長調と同じ調号になる）で渡す。
 function edKeySig(song) {
@@ -337,7 +308,6 @@ function songToStaffSpecs(song) {
   const parts = song.parts || [];
   // ロールが正本。楽譜はここで組み立てる（声部の割り振りとタイは rollToNotes が決める）。
   const sum = (arr) => (arr || []).reduce((s, n) => s + (n.beats || 0), 0);
-  const rollEnd = (r) => (r || []).reduce((m, n) => Math.max(m, n.at + n.dur), 0);
   const lens = parts.map((p) => rollEnd(p.roll));
   const total = Math.max(barBeats, Math.ceil(Math.max(0, ...lens) / barBeats) * barBeats);
   const derived = parts.map((p) => rollToNotes(p.roll || [], { totalBeats: total }));
@@ -415,61 +385,7 @@ const ED_DURS = [
   [4, "全"], [3, "付点2分"], [2, "2分"], [1.5, "付点4分"],
   [1, "4分"], [0.75, "付点8分"], [0.5, "8分"], [0.25, "16分"],
 ];
-// 音符の長さの表示名。連符は「書かれる音価＋連符名」で出す
-// （鳴る長さのままだと「0.4拍」のような読めない数字になる）。
-function edNoteDurLabel(n) {
-  if (!n) return "—";
-  const base = edDurName(edWrittenBeats(n));
-  if (!n.tup) return base;
-  const t = ED_TUPLETS.find((x) => x.num === n.tup.num);
-  return `${base}・${t ? t.label : n.tup.num + "連符"}`;
-}
-function edDurName(beats) {
-  const hit = ED_DURS.find(([b]) => Math.abs(b - beats) < 0.001);
-  return hit ? hit[1] : `${beats}拍`;
-}
 
-// 音価ボタンのアイコン（音符の形）を SVG で描く。
-// 音符記号（𝅗𝅥 等）はフォント側に無いことが多く豆腐になるため、図形として自前で描く。
-// 拍数 → { open:符頭が白ヌキか, stem:符尾, flags:旗の数, dot:付点 }
-const ED_DUR_SHAPES = {
-  4:    { open: true,  stem: false, flags: 0, dot: false },
-  3:    { open: true,  stem: true,  flags: 0, dot: true },
-  2:    { open: true,  stem: true,  flags: 0, dot: false },
-  1.5:  { open: false, stem: true,  flags: 0, dot: true },
-  1:    { open: false, stem: true,  flags: 0, dot: false },
-  0.75: { open: false, stem: true,  flags: 1, dot: true },
-  0.5:  { open: false, stem: true,  flags: 1, dot: false },
-  0.25: { open: false, stem: true,  flags: 2, dot: false },
-};
-// 休符マーク（4分休符のかたち）を SVG で描く。休符記号もフォント依存で豆腐になるため自前描画。
-// 上のジグザグ（右下→左下→右下）＋下端のフックで4分休符に見せる。
-// 休符のアイコン。音価ごとに形が違う（全休符＝線から下がる四角、2分＝線に乗る四角、
-// 4分＝ジグザグ、8分以降＝斜めの棒に旗の数だけ玉）。付点は右に点を添える。
-function edRestIcon(beats) {
-  const b = beats == null ? 1 : beats;
-  const sh = ED_DUR_SHAPES[b];
-  const dotted = !!(sh && sh.dot);
-  const base = dotted ? (b * 2) / 3 : b;             // 付点を外した基準の音価
-  const dot = dotted ? '<circle cx="15.2" cy="11" r="1.15" fill="currentColor"/>' : "";
-  let body;
-  if (base >= 4) body = '<rect x="3.5" y="8" width="9.5" height="4.4" fill="currentColor"/><path d="M2.5 8h11.5" stroke="currentColor" stroke-width="1"/>';
-  else if (base >= 2) body = '<rect x="3.5" y="8.4" width="9.5" height="4.4" fill="currentColor"/><path d="M2.5 12.8h11.5" stroke="currentColor" stroke-width="1"/>';
-  else if (base >= 1) body = '<path d="M6 3.5 L10.6 8 L7.2 10.6 L10.8 14.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>' +
-    '<path d="M10.8 14.2 q-4.2 -1.1 -2.9 2.7 q2.2 -2.7 3.7 0.6 l-0.8 0.8 q-1.6 -2.4 -3.4 -1 z" fill="currentColor"/>';
-  else {
-    // 8分・16分：斜めの棒に、旗の数だけ玉を付ける
-    const flags = base >= 0.5 ? 1 : 2;
-    let f = '<path d="M11.4 5.4 L6.4 17.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>';
-    for (let i = 0; i < flags; i++) {
-      const cy = 6.6 + i * 4.6;
-      f += `<circle cx="7.9" cy="${cy}" r="1.7" fill="currentColor"/>` +
-           `<path d="M7.9 ${cy} q2.6 -1.4 3.2 -1.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>`;
-    }
-    body = f;
-  }
-  return `<svg class="ed-dur-icon" viewBox="0 0 18 22" width="18" height="22" aria-hidden="true">${body}${dot}</svg>`;
-}
 
 // コードパレットの種類一覧。用途ごとのグループに分けて表示する。
 // music.js に型を足したのにここへ書き忘れて選べない、という取りこぼしが起きないよう、
@@ -499,15 +415,14 @@ function edChordTypeGroups() {
 const ED_CHORD_TYPES = edChordTypeGroups().flatMap(([, ks]) => ks);
 
 class EditorMode {
+  // 部品を掴み、配線し、状態を初期化するだけ。描画はしない（曲を開くまで描くものが無い）。
   constructor(piano) {
     this.piano = piano;
     this.song = null;
-    // カーソルは「キャレット」1つだけ。caret = i は『i 番目の手前に入れる』を意味し、
-    // 0〜配列長 の範囲を取る（テキスト編集のキャレットと同じ考え方）。
-    // 編集対象の音符はキャレットの左＝ caret-1 ＝「いま入れた音符」。
-    // これで「選択」と「入力位置」という2つのカーソルが1つに統合され、
-    // 「どこに入るのか分からない」「先頭に入れられない」が同時に解消する。
-    this.curBeats = 1;           // 入力する音価（拍）。選択で勝手に書き換えない「ペン」の設定。
+    // 入力位置は 1 つだけ（ロールが持つ this.roll.at）。鍵盤・コード・進行はすべて
+    // そこへ置かれて長さぶん進む。「選択」と「入力位置」を別々に持たないので、
+    // どこに入るのかが常に 1 か所で読める。
+    this.curBeats = 1;           // これから置く音の長さ（拍）。選択で勝手に書き換えない。
     // 鍵盤で弾いた音を楽譜に入れるか。オフなら音が鳴るだけ＝試し弾き。
     // 「入れずに音だけ確かめたい」場面が多いので、モードではなく1つのトグルで切り替える。
     this.kbdInput = true;
@@ -520,33 +435,48 @@ class EditorMode {
     this.undoStack = [];         // 編集前スナップショットの履歴（Ctrl+Z）
     this.redoStack = [];
 
+    this.lastDeleted = null;     // 直近に削除した曲（「元に戻す」用）
+    this.view = "roll";          // 編集はロール、楽譜は見るだけ
+    this.chordOct = 4;
+    this.findElements();
+    this.bindToolbar();
+    this.bindSongIO();
+    this.bindSongProps();
+    this.bindTransport();
+  }
+
+  // 画面の部品を掴む。ここで掴んだものだけを触る（querySelector をあちこちに散らさない）
+  findElements() {
     this.songListEl = document.getElementById("ed-song-list");
     this.restoreEl = document.getElementById("ed-restore");
     this.restoreLabel = document.getElementById("ed-restore-label");
-    this.lastDeleted = null;     // 直近に削除した曲（「元に戻す」用）
     this.titleInput = document.getElementById("ed-title");
     this.keySel = document.getElementById("ed-key");
     this.bpmLabel = document.getElementById("ed-bpm-label");
-    this.modeSel = document.getElementById("ed-mode");       // 長調 / 短調
+    this.modeSel = document.getElementById("ed-mode");        // 長調 / 短調
     this.timeSigSel = document.getElementById("ed-timesig");  // 拍子
+    this.statusEl = document.getElementById("ed-status");
     this.staffEl = document.getElementById("ed-staff");
     this.rollEl = document.getElementById("ed-roll");
+    // ロールは、見えているかに関わらず作っておく。「入力位置・選択・控え」という
+    // 編集の状態を持っていて、それは楽譜を見ている間も生きている
+    // （入力位置は状態バーに出る）。表示のときだけ作ると、最初に開く画面に挙動がぶら下がる。
+    this.roll = this.rollEl ? new RollEditor(this.rollEl, this) : null;
+  }
+
+  // 上のツールバー（入力先・刻み・倍率・拍子の選択肢・パート追加・鍵盤入力・コード欄）
+  bindToolbar() {
     // ロール表示ではパート札（楽譜の中）に手が届かないので、入力先はここから選ぶ
     this.partSel = document.getElementById("ed-part-sel");
     if (this.partSel) this.partSel.addEventListener("change", () => this.setTrack(parseInt(this.partSel.value, 10) || 0));
-    // ロールの刻みと倍率
     const gridSel = document.getElementById("ed-roll-grid");
     if (gridSel) gridSel.addEventListener("change", () => { if (this.roll) this.roll.setGrid(parseFloat(gridSel.value)); });
     [["ed-zoom-out", -1], ["ed-zoom-in", 1]].forEach(([id, d]) => {
       const b = document.getElementById(id);
       if (b) b.addEventListener("click", () => { if (this.roll) { this.roll.setZoom(d); this.refreshZoom(); } });
     });
-    this.view = "roll";                  // 編集はロール、楽譜は見るだけ
-    this.statusEl = document.getElementById("ed-status");
-
     // キー（調号）の選択肢。長調/短調は別セレクトなので、ここは主音だけ。
     this.refreshKeyOptions();
-    // 拍子の選択肢
     Object.entries(ED_TIME_SIGS).forEach(([k, v]) => {
       const o = document.createElement("option");
       o.value = k; o.textContent = v.label;
@@ -554,7 +484,6 @@ class EditorMode {
     });
     const partAdd = document.getElementById("ed-part-add");
     if (partAdd) partAdd.addEventListener("click", () => this.addPart());
-
     // 楽譜に入力するか / 試し弾きか
     this.kbdInputBtn = document.getElementById("kbd-input");
     if (this.kbdInputBtn) {
@@ -562,26 +491,26 @@ class EditorMode {
       this.kbdInputBtn.addEventListener("click", () => this.setKbdInput(!this.kbdInput));
       this.applyKbdInput();
     }
+    this.setupChordPalette();     // ルート/種類選択・ダイアトニック・進行
+  }
 
-    // コードパレット（ルート/種類選択・ダイアトニック・進行）
-    this.chordOct = 4;
-    this.setupChordPalette();
-
-    // 曲の管理（一覧はクリックで開く。削除は各行のゴミ箱アイコン → deleteSong(id)）
+  // 曲の出し入れ（新規・削除の取り消し・書き出し・読み込み）
+  bindSongIO() {
     document.getElementById("ed-new").addEventListener("click", () => this.newSong());
     document.getElementById("ed-restore-btn").addEventListener("click", () => this.restoreDeleted());
-
-    // エクスポート（各曲の行の下向き矢印アイコン）／ インポート
     const importBtn = document.getElementById("ed-import");
     this.importFileEl = document.getElementById("ed-import-file");
-    if (importBtn && this.importFileEl) {
-      importBtn.addEventListener("click", () => this.importFileEl.click());
-      this.importFileEl.addEventListener("change", () => {
-        const f = this.importFileEl.files && this.importFileEl.files[0];
-        if (f) this.importFromFile(f);
-        this.importFileEl.value = "";     // 同じファイルを再選択できるようにリセット
-      });
-    }
+    if (!importBtn || !this.importFileEl) return;
+    importBtn.addEventListener("click", () => this.importFileEl.click());
+    this.importFileEl.addEventListener("change", () => {
+      const f = this.importFileEl.files && this.importFileEl.files[0];
+      if (f) this.importFromFile(f);
+      this.importFileEl.value = "";     // 同じファイルを再選択できるようにリセット
+    });
+  }
+
+  // 曲そのものの属性（題名・キー・長短・拍子・テンポ）
+  bindSongProps() {
     this.titleInput.addEventListener("input", () => {
       if (!this.song) return;
       this.song.title = this.titleInput.value.trim() || "無題の楽譜";
@@ -611,7 +540,11 @@ class EditorMode {
       this.song.timeSig = ED_TIME_SIGS[this.timeSigSel.value] ? this.timeSigSel.value : "4/4";
       this.save(); this.render();
     });
-    // テンポはステッパー（±5）。スライダーだと目的の値に合わせにくく、数値も読み取りにくい。
+    this.bindTempo();
+  }
+
+  // テンポはステッパー（±5）。スライダーだと目的の値に合わせにくく、数値も読み取りにくい。
+  bindTempo() {
     const stepBpm = (d) => {
       if (!this.song) return;
       this.song.bpm = Math.max(30, Math.min(300, (this.song.bpm || 110) + d));
@@ -623,8 +556,10 @@ class EditorMode {
     const bu = document.getElementById("ed-bpm-up");
     if (bd) bd.addEventListener("click", () => stepBpm(-5));
     if (bu) bu.addEventListener("click", () => stepBpm(5));
+  }
 
-    // 編集ボタン
+  // 元に戻す・再生・表示の切り替え・キーボード
+  bindTransport() {
     this.undoBtn = document.getElementById("ed-undo");
     this.redoBtn = document.getElementById("ed-redo");
     this.undoBtn.addEventListener("click", () => this.undo());
@@ -729,8 +664,7 @@ class EditorMode {
       const t = document.createElement("span");
       t.className = "ed-song-title";
       t.textContent = s.title || "無題の楽譜";
-      const end = (pt) => (pt.roll || []).reduce((m, n) => Math.max(m, n.at + n.dur), 0);
-      const bars = Math.max(1, Math.ceil(Math.max(0, ...(s.parts || []).map(end)) / edBarBeats(s)));
+      const bars = Math.max(1, Math.ceil(songEnd(s) / edBarBeats(s)));
       const d = new Date(s.updatedAt || Date.now());
       const m = document.createElement("span");
       m.className = "ed-song-meta";
@@ -784,6 +718,8 @@ class EditorMode {
     this.song = song;
     this.track = 0;
     this.voice = 0;
+    // 選択は曲に属する。曲が替われば外す。
+    if (this.roll) { this.roll.sel.clear(); this.roll.setAt(0); }
     this.undoStack = []; this.redoStack = [];
     this.updateUndoBtns();
     this.titleInput.value = s.title || "";
@@ -907,21 +843,39 @@ class EditorMode {
     this.loadSong(s.id);
   }
 
+  // コピー・貼り付け・削除は、いま見ている側へ回す（楽譜は見るだけなので何もしない）
+  // ロールへ編集操作を回す。**効かせたときだけ true。**
+  // false のときにブラウザの既定（OS のコピー・ページ全選択）を奪うと、
+  // 楽譜画面での Ctrl+C が「何も起きない」ではなく「奪って何も起きない」になる。
+  viewEdit(fn, arg) {
+    const v = this.onRoll() ? this.roll : null;
+    if (!v || !v[fn]) return false;
+    v[fn](arg);
+    return true;
+  }
+
   // ロールを見ていて、操作できる状態か
   onRoll() { return this.view === "roll" && !!this.roll; }
 
   // 編集はロール、楽譜は組み上がりを見るだけ。切り替えても持っているデータは 1 つ。
   setView(v) {
-    this.view = v === "score" ? "score" : "roll";
-    const roll = this.view === "roll";
-    if (this.rollEl) this.rollEl.hidden = !roll;
-    if (this.staffEl) this.staffEl.hidden = roll;
+    this.view = ["roll", "score"].includes(v) ? v : "roll";
     const btn = (id, on) => {
       const b = document.getElementById(id);
       if (b) { b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
     };
-    btn("ed-view-roll", roll);
-    btn("ed-view-score", !roll);
+    // 刻みと倍率はロールだけの操作。ほかを見ているときは出さない
+    document.querySelectorAll(".roll-only").forEach((el) => { el.hidden = this.view !== "roll"; });
+    const hint = document.querySelector(".ed-hint-keys");
+    if (hint) hint.textContent = this.view === "roll"
+      ? "空きを押して置く ／ つかんで動かす ／ 右端で長さ"
+      : "ロールで編集した結果を組み上げた楽譜です";
+    [["roll", this.rollEl, "ed-view-roll"],
+     ["score", this.staffEl, "ed-view-score"]].forEach(([name, el, id]) => {
+      const on = this.view === name;
+      if (el) el.hidden = !on;
+      btn(id, on);
+    });
     this.render();
   }
 
@@ -967,8 +921,7 @@ class EditorMode {
 
   // ロールを描き直す（表示していないときは触らない）。
   renderRoll() {
-    if (!this.rollEl || this.view !== "roll") return;
-    if (!this.roll) this.roll = new RollEditor(this.rollEl, this);
+    if (!this.roll || this.view !== "roll") return;
     const left = this.rollEl.scrollLeft, top = this.rollEl.scrollTop;
     this.roll.render();
     // 初回はロールが自分で真ん中へ寄せる。そこへ元の位置（0）を戻すと打ち消してしまう。
@@ -990,8 +943,7 @@ class EditorMode {
     if (!this.statusEl) return;
     if (!this.song) { this.statusEl.innerHTML = ""; return; }
     const bb = edBarBeats(this.song);
-    const end = (pt) => (pt.roll || []).reduce((m, n) => Math.max(m, n.at + n.dur), 0);
-    const bars = Math.max(1, Math.ceil(Math.max(0, ...(this.song.parts || []).map(end)) / bb));
+    const bars = Math.max(1, Math.ceil(songEnd(this.song) / bb));
     const beat = this.roll ? this.roll.at : 0;
     const pos = `${Math.floor(beat / bb) + 1}小節 ${(beat % bb) + 1}拍目`;
     const cell = (label, value, mod) =>
@@ -1018,28 +970,6 @@ class EditorMode {
     this.keySel.value = cur || String((this.song && this.song.tonicPc) || 0);
   }
 
-  // 選択中の音符にアーティキュレーション（スタッカート等）を付け外しする。
-  // 選択中の音符に強弱記号を付け外しする（その音符から先の強さの指示）。
-  // 和音の構成音を「そのコードとしての正しい綴り」にする。
-  // コードが判定できたときは spellChord の度数ベースの綴り（Bdim7 → B D F A♭）を使い、
-  // 判定できない音はキー基準の綴りにフォールバックする。
-  spellTones(midis, parts, tonic) {
-    let byPc = null;
-    if (parts) {
-      const rootName = this.pcNameInKey(parts.rootPc, tonic);
-      byPc = new Map();
-      spellChord(rootName, parts.typeKey, 4).forEach((nm) => {
-        const m = nm.match(/^([A-G](?:##|bb|#|b)?)(-?\d+)$/);
-        if (!m) return;
-        const pc = ((LETTER_PC[m[1][0]] + (m[1].match(/#/g) || []).length - (m[1].match(/b/g) || []).length) % 12 + 12) % 12;
-        if (!byPc.has(pc)) byPc.set(pc, m[1]);
-      });
-    }
-    return midis.map((m) => {
-      const nm = byPc && byPc.get(pitchClass(m));
-      return nm ? nm + (Math.floor(m / 12) - 1) : spellInKey(m, tonic);
-    });
-  }
 
   // 選択中の音符・和音を「主役」として大きく見せる（自由演奏の推定コード表示と同じ考え方）。
   // ---- 編集操作 ----
@@ -1127,9 +1057,6 @@ class EditorMode {
     this.save(); this.render();
   }
 
-  // 各段の左に「どの楽器の段か」の札を重ねる。
-  // 楽器や音部記号のセレクトは常設しない（普段は触らないので）。札をクリックすると
-  // 入力先がその段に変わり、もう一度クリック（または⋯）で設定のポップオーバーが開く。
   // ---- SVG のユーザー座標 ⇄ 画面座標 ----
   // 楽譜の SVG は viewBox を持ち、コンテナ幅に合わせて拡大縮小・平行移動される。
   // _staveBoxes の値はユーザー座標なので、そのまま px として使うと下の段ほど大きくずれる。
@@ -1158,16 +1085,9 @@ class EditorMode {
     return c ? h * c.m.d : h;
   }
 
-  // 画面座標 (clientY) → SVG のユーザー座標 y
-  clientYToSvg(clientY) {
-    const c = this._svgCtm();
-    if (!c) return clientY;
-    const pt = c.svg.createSVGPoint();
-    pt.x = 0; pt.y = clientY;
-    return pt.matrixTransform(c.m.inverse()).y;
-  }
-
   // 各段の左に「どの楽器の段か」の札を出す。
+  // 楽器や音部記号のセレクトは常設しない（普段は触らないので）。札をクリックすると
+  // 入力先がその段に変わり、もう一度クリック（または⋯）で設定のポップオーバーが開く。
   //
   // 札は楽譜(host)の中に入れて、譜面と同じ座標系に置く。以前は楽譜の外側に浮かせて
   // スクロール量を手で足していたため、スクロールすると札だけツールバーの上まで
@@ -1291,13 +1211,6 @@ class EditorMode {
     if (next) this.setDur(next[0]);
   }
 
-  // ---- 音価パレットからのドラッグで楽譜に置く ----
-  // ボタンで「置く」より、どの段のどの高さに何を置くかが一度の操作で決まる。
-  // 楽譜側のドロップ受け口を張る（render のたびに host が作り直されるので毎回張る）。
-  // 画面座標 → 「どの段の・何番目の手前に・どの高さで」置くか。
-  // 曲全体の長さ（最も長い段の拍数）
-
-  // arr の idx 番目の音符が始まる拍位置
   // ルート段（ヘ音記号）に置くための音高。A1〜G#3 のベース音域へオクターブを落とす。
   bassRegister(midi) {
     let m = midi;
@@ -1309,39 +1222,20 @@ class EditorMode {
   // 選択中の音符をコードとして解釈する材料をそろえる。
   // 和音は1つの音符の中で完結するようになった（以前は和音の段とルートの段に分かれていて、
   // 音符のコード名ラベルを付け直す。
-  // 音価（ペン）を設定。選択中の音符があればその音符にも適用する。
-  // 「選ぶ→ペンが変わる」という逆方向の暗黙変更は select() から外してあるので、
-  // ここでの適用はユーザーが今まさにクリックした結果として予測できる。
-  // applyToSel=false のときはペンの設定だけを変える（選択中の音符には触らない）。
-  // 休符パレットのように「その音価で新しく置く」操作から呼ぶときに使う。
+  // これから置く音の長さ。既にある音の長さはロールで右端を引いて変える。
   setDur(beats) {
     this.curBeats = beats;      // これから置く音の長さ。既にある音はロールで伸ばす
     this.render();
   }
 
-  // キャレットの位置に音符を挿入し、キャレットをその直後へ送る。
-  // caret=0 なら先頭に入る＝「先頭に挿入できない」制約が無い。
-  // 音を置くのはロール。記譜の「何番目」ではなく拍位置で決まる。
+  // 入力位置に音を置き、位置をその直後へ送る。
+  // 置き先はロール。記譜の「何番目」ではなく拍位置で決まる。
   insertAtCaret(note) {
-    if (this.roll) {
-      if (note.rest) this.roll.setAt(this.roll.at + (note.beats || this.curBeats));
-      else this.roll.insert(note.midis || [], note.beats, note.label ? { label: note.label } : null);
-      return this.roll.at;
-    }
-    return this.insertAtCaretLegacy(note);
+    if (note.rest) this.roll.setAt(this.roll.at + (note.beats || this.curBeats));
+    else this.roll.insert(note.midis || [], note.beats, note.label ? { label: note.label } : null);
+    return this.roll.at;
   }
 
-  // 選んでいる音価の音符を、直前の音（無ければキーの主音）の高さでキャレット位置に置く。
-  // 鍵盤を使わずマウスだけでも音符を置けるようにするための入口。
-  addNote() {
-    if (!this.song) return;
-    // 直前に置いた音（無ければキーの主音）と同じ高さで置く
-    const arr = (this.curPart() || {}).roll || [];
-    const prev = arr.filter((n) => n.at < (this.roll ? this.roll.at : 0)).sort((a, b) => a.at - b.at).pop();
-    const midis = prev ? [prev.midi] : [60 + (this.song.tonicPc || 0)];
-    this.insertAtCaret({ midis, beats: this.curBeats });
-    this.audition({ midis });
-  }
 
   addRest() {
     if (!this.song) return;
@@ -1545,35 +1439,7 @@ class EditorMode {
     return spellInKey(60 + (((pc % 12) + 12) % 12), tonic).replace(/-?\d+$/, "");
   }
 
-  // コード名ラベルに書かれているルートのピッチクラス（読めなければ null）。
-  // 対称形コード（7♭5・aug など）で、いま付いている名前の解釈を保つための手がかりに使う。
-  labelRootPc(label) {
-    const m = String(label || "").match(/^([A-G])([#b♯♭]?)/);
-    if (!m) return null;
-    let name = m[1] + m[2].replace("♯", "#").replace("♭", "b");
-    if (FLAT_TO_SHARP[name]) name = FLAT_TO_SHARP[name];
-    const pc = NOTE_NAMES.indexOf(name);
-    return pc < 0 ? null : pc;
-  }
 
-  // 和音(MIDI配列)からコード名を推定する。該当なしは null。
-  // 転回形＝オンコードとして扱い、最低音がルートでなければ「C/E」のように分数表記にする。
-  // preferRootPc … 複数の読みがあるとき優先するルート（labelRootPc で今の名前から渡す）。
-  chordNameFor(midis, tonic, preferRootPc) {
-    const sorted = [...new Set(midis)].sort((a, b) => a - b);
-    if (sorted.length < 2) return null;      // 2音（パワーコード）も名前が付く
-    const bassPc = pitchClass(sorted[0]);
-    const slash = (rootPc, typeKey) => {
-      const name = makeChordName(this.pcNameInKey(rootPc, tonic), typeKey);
-      return bassPc === rootPc ? name : name + "/" + this.pcNameInKey(bassPc, tonic);
-    };
-    const full = detectChordParts(sorted, preferRootPc);
-    if (full) return slash(full.rootPc, full.typeKey);
-    // 最低音がコード構成音でないとき（C/D 等）は、それを除いた上の和音で判定する
-    const up = detectChordParts(sorted.filter((m) => pitchClass(m) !== bassPc), preferRootPc);
-    if (up) return slash(up.rootPc, up.typeKey);
-    return null;
-  }
 
   // コード進行をまとめて挿入する。
   // 進行データは「主音からの半音数＋和音の質＋長さ」を持つので、ダイアトニックの外にある
@@ -1598,19 +1464,8 @@ class EditorMode {
     this.audition({ midis: chords[0].midis });
   }
 
-  // 選択和音の転回形を変える。基本形のルートを求めてから組み直すので、
-  // 転回を変えても和音の位置（オクターブ）は動かない。
-  // 選択和音から1音を外す（単音になるときは不可＝削除ボタンで音符ごと消す）。
-  // 同値が重複していても1個だけ外す（filter だと両方消えて空＝休符化してしまうため）。
-  // 選択和音に1音足す（Shift＋鍵盤のマウス版）。
-  // キャレットの左を消す（Backspace＝直前の入力を取り消す感覚）。編集バーの削除もこれ。
-
-  // キャレットの右を消す（Delete）。キャレットは動かない。
-
-  // idx の音符を消す。
-  // キャレットを音符の「間」で1つ動かす（0 = 先頭の手前 〜 len = 末尾の後ろ）。
-  // 位置を動かしたら編集モードは抜ける（次の入力は挿入に戻る）。
-  // キャレットを行頭 / 行末へ
+  // エディタ表示中のキー操作。入力欄やセレクトの一覧が開いている間は通さない
+  // （通すと文字入力が音符の挿入になる）。
   onKeydown(e) {
     if (!this.active) return;
     const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
@@ -1620,11 +1475,12 @@ class EditorMode {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === "z" || e.key === "Z")) { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
     else if (mod && (e.key === "y" || e.key === "Y")) { e.preventDefault(); this.redo(); }
-    // コピー・切り取り・貼り付け・全選択は、いま見ている側で効かせる
-    else if (mod && (e.key === "c" || e.key === "C") && this.onRoll()) { e.preventDefault(); this.roll.copySel(false); }
-    else if (mod && (e.key === "x" || e.key === "X") && this.onRoll()) { e.preventDefault(); this.roll.copySel(true); }
-    else if (mod && (e.key === "v" || e.key === "V") && this.onRoll()) { e.preventDefault(); this.roll.paste(); }
-    else if (mod && (e.key === "a" || e.key === "A") && this.onRoll()) { e.preventDefault(); this.roll.selectAll(); }
+    // コピー・切り取り・貼り付け・全選択は、いま見ている側で効かせる。
+    // 楽譜画面には効かせる相手がいないので、そこでは奪わずブラウザへ通す。
+    else if (mod && (e.key === "c" || e.key === "C")) { if (this.viewEdit("copySel", false)) e.preventDefault(); }
+    else if (mod && (e.key === "x" || e.key === "X")) { if (this.viewEdit("copySel", true)) e.preventDefault(); }
+    else if (mod && (e.key === "v" || e.key === "V")) { if (this.viewEdit("paste")) e.preventDefault(); }
+    else if (mod && (e.key === "a" || e.key === "A")) { if (this.viewEdit("selectAll")) e.preventDefault(); }
     // ロールを見ている間、←→ と Home/End は入力位置を動かす。
     // 残り（Enter ↑↓ X C）は楽譜側の編集操作なので通さない。
     else if (this.onRoll() && e.key === "ArrowLeft") { e.preventDefault(); this.roll.moveAt(-1); }
@@ -1636,13 +1492,10 @@ class EditorMode {
     else if (e.key === "ArrowRight") { e.preventDefault(); this.move(1); }
     else if (e.key === "Home") { e.preventDefault(); this.moveEnd(false); }
     else if (e.key === "End") { e.preventDefault(); this.moveEnd(true); }
-    // ↑↓ = 選択音符を半音（Shift でオクターブ）移調。未選択時は preventDefault せず、
-    // main.js 側のオクターブ変更に委ねる。
-    // Enter = キャレットの左の音符を編集する（もう一度で挿入モードに戻る）
-    // Backspace = キャレットの左を消す / Delete = 右を消す（テキスト編集と同じ）
+    // Backspace / Delete = 選んだものを消す。Ctrl+C などと同じく、
+    // 効かせたときだけブラウザの既定を奪う（楽譜画面には効かせる相手がいない）。
     else if (e.key === "Backspace" || e.key === "Delete") {
-      e.preventDefault();
-      if (this.onRoll()) this.roll.removeSel();
+      if (this.viewEdit("removeSel")) e.preventDefault();
     }
     // 1〜8 = 音価を選ぶ（ペン）、R = 休符を置く、T = 音符⇄休符の切り替え
     else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); this.setDur(ED_DURS[parseInt(e.key, 10) - 1][0]); }
@@ -1715,14 +1568,19 @@ class EditorMode {
     if (this.piano.prepareVoices) await this.piano.prepareVoices(this.song.parts.map((pt) => pt.inst));
     this.stopPlay();
     const bpm = (this.song && this.song.bpm) || 110;
-    // 音符を選んでいれば、その拍位置から再生（任意の場所から再生）。未選択なら先頭から。
-    const startBeat = this.roll ? this.roll.at : 0;   // 入力位置から鳴らす
+    // 入力位置から鳴らす。
+    const startBeat = this.roll.at;
     this.playCtl = playSong(this.piano, this.song, this.host, {
       bpm,
       startBeat,
       scrollEl: this.staffEl,
-      onEnd: () => { this.playCtl = null; if (this.roll) this.roll.setPlayhead(null); },
-      onBeat: (b) => { if (this.roll) this.roll.setPlayhead(b); },
+      onEnd: () => {
+        this.playCtl = null;
+        if (this.roll) this.roll.setPlayhead(null);
+      },
+      onBeat: (b) => {
+        if (this.roll) this.roll.setPlayhead(b);
+      },
     });
   }
 
@@ -1732,6 +1590,9 @@ class EditorMode {
 
   enter() {
     this.active = true;
+    // 初期状態も setView を通す。ヒント文・aria-pressed・刻み/倍率の出し分けは
+    // すべて setView が作るので、ここを通さないと「タブを一度押すまで出ない」ものができる。
+    this.setView(this.view);
     if (!this.song) {
       const first = ScoreLibrary.list()[0];
       if (first) this.loadSong(first.id); else this.newSong();

@@ -8,14 +8,20 @@ judgments:
     path: src/editor.js
     decision: "分けない（クラスを割らない）"
     why: >-
-      class EditorMode(1950 行) は this.song / this.caret / this.track / this.host を共有する
-      1 つの状態機械で、変更系がすべて pushUndo → save → render の同じ形で終わる。切れ目が無い。
-      ライブラリ(ScoreLibrary/edSanitizeSong)・再生(playSong)・譜面変換(songToStaffSpecs) を
-      ファイルとして出しても約 2040 行残るので、上限 1100 には構造上届かない。
-      行数は合図であって理由ではない。policy.yml の file_lines に 2500 を置いた（実測のすぐ上、
-      「これ以上増やさない」ラチェット）。届かない値を置くと恒久的に赤になり、赤信号を無視する癖がつく。
-    at: 2460
-    date: 2026-09-06
+      class EditorMode(1234 行) は this.song / this.track / this.host を共有する 1 つの状態機械で、
+      変更系がすべて pushUndo → save → render の同じ形で終わる。切れ目が無い。
+      クラスの外に乗っている 3 つ（ScoreLibrary と入出力・edSanitizeSong の旧データ移行・
+      songToStaffSpecs/renderSongStaff の譜面組み立て）を出しても、クラスだけで 1234 行残るので
+      上限 1100 には構造上届かない。行数は合図であって理由ではない。
+      policy.yml の file_lines に 1800 を置いた（実測のすぐ上、「これ以上増やさない」ラチェット）。
+      届かない値を置くと恒久的に赤になり、赤信号を無視する癖がつく。
+      2026-09-08: DTM 移行の削りかす（呼ばれない 13 個と置き去りコメント）を消して 2460 → 1628。
+      拍子と曲の終端を roll.js へ出したぶんも含む。
+      2026-09-09: 見た目の刷新で 1659。上限 1800 との差が 141 あり、コメントの言う
+      「実測のすぐ上」を満たしていない。締め直さないのは、この差分で constructor を
+      6 つに割った直後で、次の作業でまた動く見込みが高いから。動きが落ち着いたら 1700 へ締める。
+    at: 1659
+    date: 2026-09-09
 
   - key: "function_lines:src/compose.js:play"
     path: src/compose.js
@@ -125,11 +131,11 @@ judgments:
     path: src/editor.js
     decision: "誤検出。消さない"
     why: >-
-      「13 行のコメントアウトされたコード」と出るが、実際は song / part / note の
+      「17 行のコメントアウトされたコード」と出るが、実際は song / part / note の
       データ形式の正本と、パート制への移行の経緯。`{ id, title, ... }` を含むので
       コードに見えているだけ。
-    at: 13
-    date: 2026-09-06
+    at: 17
+    date: 2026-09-08
 
   - key: "comments:src/compose.js:play"
     path: src/compose.js

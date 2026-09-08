@@ -5,10 +5,47 @@
 //   at/dur は拍（4分音符 = 1）。dyn/artic/label/tup は記譜のための添え物で、
 //   ロールでは音に貼り付けて運ぶ（捨てると既存の楽譜からその情報が消えるため）。
 //
+// このファイルはもう 1 つ、拍とロールに属する事実を持つ:
+//   拍子（ED_TIME_SIGS / edBarBeats）と、曲の終端（rollEnd / songEnd）。
+//
 // 楽譜はここから毎回組み立てる（見るだけ）。組み立て先は既存の記譜の形:
 //   note = { midis:[...], beats } / { rest:true, beats }
 // 小節をまたぐ割り付けとタイは描画側（visuals.js の splitMeasures / tileMeasure）が持つので、
 // ここでは「同時に鳴る音を和音にまとめ、隙間を休符で埋め、声部に振り分ける」までを受け持つ。
+
+// ---- 拍子 ----
+// beats = 1小節の拍数（4分音符換算）、unit = 拍の単位（楽譜の下の数字）。
+// 6/8・9/8・12/8 は8分音符が拍の単位なので、4分音符換算では 3・4.5・6 拍になる。
+// ここに置くのは、拍とロールが同じ 1 つの事実だから。editor.js に置くと、
+// ロール・全体・再生の 3 つが「1 つの純関数のために features 層の一番大きいファイル」を
+// 見ることになり、index.html の読み込み順（＝依存の向き）とも逆流する。
+const ED_TIME_SIGS = {
+  "4/4": { beats: 4, unit: 4, label: "4/4（四拍子）" },
+  "3/4": { beats: 3, unit: 4, label: "3/4（三拍子・ワルツ）" },
+  "2/4": { beats: 2, unit: 4, label: "2/4（二拍子・マーチ）" },
+  "2/2": { beats: 4, unit: 2, label: "2/2（アラブレーヴェ）" },
+  "5/4": { beats: 5, unit: 4, label: "5/4（五拍子）" },
+  "6/8": { beats: 3, unit: 8, label: "6/8（八分の六）" },
+  "7/8": { beats: 3.5, unit: 8, label: "7/8（八分の七）" },
+  "9/8": { beats: 4.5, unit: 8, label: "9/8（八分の九）" },
+  "12/8": { beats: 6, unit: 8, label: "12/8（八分の十二・シャッフル）" },
+};
+
+// 曲の1小節あたりの拍数（4分音符換算）。拍子が未設定の古いデータは 4/4 として扱う。
+function edBarBeats(song) {
+  const ts = ED_TIME_SIGS[(song && song.timeSig) || "4/4"] || ED_TIME_SIGS["4/4"];
+  return ts.beats;
+}
+
+// ---- 曲はどこで終わるか ----
+// 「最後の音が鳴り終わる拍」は 1 つの事実。以前は同じ reduce が 6 箇所に散っていて、
+// 片方だけ直すと小節数と再生の終端がずれた。
+function rollEnd(roll) {
+  return (roll || []).reduce((m, n) => Math.max(m, n.at + n.dur), 0);
+}
+function songEnd(song) {
+  return ((song && song.parts) || []).reduce((m, p) => Math.max(m, rollEnd(p.roll)), 0);
+}
 
 // 拍位置の丸め。浮動小数の誤差で「同じ拍」が別物になるのを防ぐ。
 const ROLL_EPS = 1e-6;
@@ -115,7 +152,7 @@ function rollToNotes(roll, opts) {
   // 連符（1/3 拍など）が格子に吸われて壊れる。
   const o = opts || {};
   const q = roll || [];
-  const end = q.reduce((m, n) => Math.max(m, n.at + n.dur), 0);
+  const end = rollEnd(q);
   const total = o.totalBeats != null ? o.totalBeats : rollRound(end);
   const voices = rollAssign(rollOnsets(q));
   const notes = rollVoiceToNotes(voices[0], total);

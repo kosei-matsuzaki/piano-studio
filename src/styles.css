@@ -16,7 +16,7 @@
    書体の方針:
    - UI はサンセリフ（--font-ui: Inter + Noto Sans JP）。数字とコード名は tnum で等幅。
    - 楽譜まわり（強弱記号・発想標語・テンポ表記）はセリフのイタリック（--font-score）＝楽譜の慣習。
-   - 和文ラベルには字間を掛けない（間延びするため）。欧文ラベルだけ .label-en で字間＋大文字化。 */
+   - 和文ラベルには字間を掛けない（間延びするため）。 */
 
 /* ===== テーマトークン ===== */
 :root {
@@ -290,14 +290,10 @@ button, select, input { font-family: inherit; }
 }
 .hint { color: var(--muted); font-size: var(--fs-sm); line-height: 1.65; }
 
-/* 和文ラベル：字間を掛けず、そのぶん 1px 大きく（欧文用の字間＋大文字化は .label-en 側）。 */
+/* 和文ラベル：字間を掛けず、そのぶん 1px 大きく。 */
 .np-label, .quiz-label, .rail-title, .fs-title, .ed-label, .field > span, .slide-topic {
   letter-spacing: 0;
   text-transform: none;
-}
-.label-en {
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 /* アイコン＋ラベルのボタン。SVG は 1em 相当で文字とベースラインをそろえる。 */
@@ -330,16 +326,6 @@ button, select, input { font-family: inherit; }
 .lead-more-body b { color: var(--text); }
 
 /* 空状態（A-2）：説明の段落で埋めず、その場で解決できるボタンを置く。 */
-.empty-state {
-  display: flex; flex-direction: column; align-items: center;
-  gap: 6px;
-  padding: 34px 20px 36px;
-  text-align: center;
-}
-.empty-state[hidden] { display: none; }
-.empty-art { color: var(--muted-2); opacity: 0.6; margin-bottom: 4px; }
-.empty-title { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text); }
-.empty-sub { margin: 0 0 14px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.7; }
 
 /* ===== 上部アプリバー ===== */
 /* 上端バー。画面幅いっぱいのヘッダーを持たず、楽譜の列の中に置く
@@ -367,34 +353,6 @@ button, select, input { font-family: inherit; }
 }
 
 /* モードナビ：セグメント型ピル（中央寄せ） */
-.mode-tabs {
-  justify-self: center;
-  display: flex;
-  gap: 3px;
-  padding: 4px;
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
-}
-.tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  padding: 8px 16px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-  transition: color var(--dur-base), background-color var(--dur-base), box-shadow var(--dur-base);
-}
-.tab:hover { color: var(--text); }
 /* グラデは主要操作(.btn)専用。タブは単色のアクセント面にする（D-2）。 */
 .tab.active {
   color: var(--accent-ink);
@@ -405,7 +363,6 @@ button, select, input { font-family: inherit; }
 .topbar-end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 /* 上端バーの中の帯は伸ばさない。入り切らないときは帯の中だけ横に送る
    （行を増やして楽譜を削らないため） */
-.topbar .band { flex: 0 1 auto; overflow-x: auto; }
 
 /* アプリバーの曲情報（曲名・キー・拍子・テンポ）。制作ソフトなので常に見えている。 */
 /* キーと拍子は札を箱の中に持つ（.selbox > .selcap）ので、どのラベルがどの入力かは箱が示す。
@@ -726,10 +683,6 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   box-shadow: var(--shadow-card);
   transition: opacity var(--dur-base), transform var(--dur-base);
 }
-.notepop-row { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-h-sm); flex-wrap: wrap; }
-.notepop-row + .notepop-row { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
-.notepop-row > .ed-label { flex: none; }
-.notepop-row .selbox { flex: none; }
 
 /* いま鳴っている和音は、説明している相手＝鍵盤のすぐ上に出る。位置は動かず、出入りだけする */
 .notepop.docked {
@@ -743,7 +696,6 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .notepop.docked .np-label, .notepop.docked .np-chord, .notepop.docked .np-notes { white-space: nowrap; }
 /* 位置を計算しないので .in を待たない（出入りは hidden の切り替えだけ） */
 .notepop.docked { opacity: 1; transform: translate(-50%, 0); animation: notepopIn var(--dur-base) ease; padding: 8px 14px; }
-body.note-selected .notepop.docked { display: none; }
 /* [hidden] は display を書く規則より後ろに置く。詳細度が同じ（クラス＋属性）なので、
    前に置くと .notepop.docked の display:flex に負けて、弾いていない間も帯が出たままになる。 */
 .notepop[hidden] { display: none; }
@@ -795,18 +747,7 @@ body.lib-hidden .drawer { left: 34px; max-width: calc(100vw - 34px); }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* ===== 中央ステージ（旧レイアウトの名残。Tipsドロワー内で使う） ===== */
-.stage {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  width: 100%;
-  margin: 0 auto;
-  padding: 26px clamp(22px, 3.5vw, 64px) 30px;
-}
 body[data-mode="learn"] .stage,
-body[data-mode="editor"] .stage {
-  padding-left: calc(30px + clamp(14px, 2.5vw, 40px));
-}
 .panel { display: none; }
 .panel.active { display: block; animation: fade var(--dur-slow) ease; }
 #panel-learn.active { height: 100%; }
@@ -816,16 +757,6 @@ body[data-mode="editor"] .stage {
 /* このアプリの存在理由＝「今鳴っているコード」を画面の主役にする（B-2）。
    2分割グリッドをやめ、中央1カラムで コード名 → 構成音 → 度数 → 五線 の順に積む。
    箱にはせず、上下の区切り線だけで仕切る。 */
-.free-display {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 26px 8px 22px;
-  border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
-}
 .np-label, .quiz-label {
   display: block;
   color: var(--muted);
@@ -1291,7 +1222,6 @@ body[data-mode="editor"] .stage {
 .staff-measure-num { font-size: 10px; font-weight: 700; fill: var(--ink-3); }
 .staff-cursor { stroke: var(--ink-cursor); stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
 
-.kbd-hint { color: var(--accent-2); font-size: var(--fs-sm); margin: 6px 0; }
 .anim-btns { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 2px; }
 .anim-replay { margin: 6px 0 2px; }
 .anim-btns .anim-replay { margin: 0; }
@@ -1382,7 +1312,6 @@ body[data-mode="editor"] .stage {
 .cmp-controls input[type="range"] { width: 130px; height: var(--ctl-h-lg); margin: 0; accent-color: var(--accent); }
 .cmp-controls .btn { height: var(--ctl-h-lg); padding-top: 0; padding-bottom: 0; }
 #cmp-bpm-label { color: var(--accent); }
-.listen-btn { margin: 4px 0 2px; }
 .phase-label { color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.3px; margin: 18px 0 10px; }
 
 .practice-box {
@@ -1438,14 +1367,6 @@ body[data-mode="editor"] .stage {
 /* パネルを画面の高さいっぱいに広げ、ツールバーを上部に固定、楽譜は残り全部を使って
    内部スクロールする（＝ボタンはスクロールしても常に見える／楽譜のスペースを最大化）。 */
 #panel-editor.active { height: 100%; }
-.ed-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: stretch;
-  height: 100%;
-  min-height: 0;
-}
-.ed-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ed-rail-head .rail-title { margin-bottom: 0; }
 .ed-new-btn { font-size: var(--fs-sm); white-space: nowrap; }
 /* 書き出し / 読み込み：アイコンだけの小ボタン */
@@ -1510,9 +1431,6 @@ body[data-mode="editor"] .stage {
   min-height: 0;
 }
 /* ツールバー群は上部固定（flex で縮まない）。行間の余白は詰めて楽譜の領域を稼ぐ。 */
-.ed-grow { flex: 1 1 200px; }
-.ed-grow input[type="text"] { width: 100%; }
-.ed-transport { display: flex; gap: 8px; margin-left: auto; }
 .topbar input[type="text"] {
   background: var(--surface-1);
   color: var(--text);
@@ -1587,36 +1505,6 @@ body[data-mode="editor"] .stage {
 .seg-btn:disabled { opacity: 0.35; cursor: default; }
 .seg-btn:disabled:hover { color: var(--muted); background: transparent; }
 
-/* ===== 音符入力の帯 =====
-   丸い島を 3 つ間を空けて並べ、それぞれに文字の札を添えると、島どうしが遠くなって
-   「関係のないものが置いてある」ように読める。1 枚の面に載せ、縦罫だけで仕切る。
-   角丸を持たないのはセレクトやボタンと役割が違うことを形で示すため。 */
-.band {
-  display: flex; align-items: stretch;
-  background: var(--surface-1);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--lit);
-  min-width: 0;
-}
-.band-g { display: flex; align-items: center; padding: 4px 7px; min-width: 0; flex: none; }
-.band-g + .band-g { border-left: 1px solid var(--border-soft); }
-.band-end { margin-left: auto; }
-.bbtn {
-  min-width: var(--ctl-h); height: var(--ctl-h);
-  display: grid; place-items: center;
-  padding: 0 6px;
-  border: none; background: transparent; color: var(--muted);
-  cursor: pointer; font: inherit; font-size: var(--fs-xs); font-weight: 700;
-  white-space: nowrap; position: relative;
-  transition: color var(--dur-base), background var(--dur-base);
-}
-.bbtn:hover { color: var(--text); background: var(--surface-hover); }
-.bbtn:active { color: var(--accent-deep); }
-.bbtn:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: -3px; }
-.bbtn[disabled] { opacity: 0.32; cursor: default; }
-.bbtn[disabled]:hover { color: var(--muted); background: transparent; }
-.bbtn svg { display: block; }
 /* 選ばれている＝下線だけ。面を塗らず窪ませないので帯が静かなまま。
    色が --accent-deep なのは、ライトで --accent が薄い面に対して 4.5:1 を割るため。 */
 .bbtn.active { color: var(--accent-deep); }
@@ -1627,60 +1515,19 @@ body[data-mode="editor"] .stage {
   background: var(--accent-deep);
 }
 .ed-dur-icon { display: block; }
-/* 休符マーク：音価の並びの末尾。区切りの縦線を左に添えて「休符の追加」だと分かるようにする。 */
-.ed-rest-btn { gap: 5px; }
-.ed-rest-btn svg { flex: none; }
 
 /* コード入力：常設・1階層。ダイアトニックのチップは常に見えていて、任意のコードは
    同じ行の「ルート×種類」から直接置ける。タブと二重の折りたたみは廃止した。 */
 #ed-chord-root, #ed-chord-oct { min-width: 56px; }
 #ed-chord-type, #ed-prog { max-width: 190px; }
 
-/* 「詳細」（5度の変化・転回形・オクターブ・分数）の開閉 */
-/* トラックの中ではなく単独で置く seg-btn。枠と面はここで 1 回だけ決める */
-/* トラックの中ではなく単独で置く seg-btn。枠と面はここで 1 回だけ決める */
-  background: var(--surface-1);
-}
 /* 「コードを置く」「進行を置く」「詳細」は .btn の体系に載せたので、
    ここで箱を作り直さない（修飾クラスは箱を上書きしない）。寸法だけ行に合わせる */
 .ed-chord-add-btn { min-height: var(--ctl-h-sm); font-size: var(--fs-sm); }
 
 /* 入力位置キャレット（楽譜に重ねる縦線＋上下キャップ） */
-.ed-caret {
-  position: absolute;
-  width: 2px;
-  background: var(--accent-2);
-  border-radius: var(--radius-xs);
-  box-shadow: 0 0 6px rgba(63, 224, 203, 0.85);
-  pointer-events: none;
-  z-index: 4;
-  animation: edCaretBlink var(--beat-caret) steps(1, end) infinite;
-}
-.ed-caret::before, .ed-caret::after {
-  content: ""; position: absolute; left: -2px;
-  width: 6px; height: 2px;
-  background: var(--accent-2); border-radius: var(--radius-xs);
-}
-.ed-caret::before { top: 0; }
-.ed-caret::after { bottom: 0; }
 @keyframes edCaretBlink { 0%, 62% { opacity: 1; } 62.01%, 100% { opacity: 0.32; } }
 
-   箱の作りは .notepop が持つ。ここは中身の並びだけ。 */
-/* 記号は 11 個あるので、削除などの操作は右端へ寄せて群を分ける */
-/* タイ切り替えボタン */
-  display: inline-flex; align-items: center; gap: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface-inset);
-  color: var(--text);
-  border-radius: var(--radius-xs);
-  padding: 4px 6px 4px 9px;
-  font-size: var(--fs-sm); font-weight: 700;
-}
-/* 次へタイを張れる音。張ってあるものは共通の「オンである」＝下端 2px の線で示す */
-  border: none; background: transparent; color: var(--muted);
-  font-size: var(--fs-md); line-height: 1; cursor: pointer; padding: 0 2px;
-  border-radius: var(--radius-xs); transition: color var(--dur-base), background var(--dur-base);
-}
 .btn.ghost.danger { border-color: var(--danger-soft); color: var(--danger); }
 .btn.ghost.danger:hover { border-color: var(--danger); background: var(--danger-soft); }
 /* 楽譜は残りの高さを全部使い、内部スクロール。上のツールバーは固定されたまま。 */
@@ -1711,10 +1558,6 @@ body[data-mode="editor"] .stage {
 .ed-stat-caret .ed-stat-v { color: var(--accent); }
 
 /* 自由演奏：参考楽譜 */
-.free-score { margin-top: 10px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
-.fs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
-.fs-title { font-size: var(--fs-sm); font-weight: 800; color: var(--muted); }
-.fs-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 #fs-song { max-width: 260px; }
 #fs-staff { max-height: 360px; overflow-y: auto; }
 
@@ -1741,11 +1584,6 @@ body[data-mode="editor"] .stage {
 }
 /* コントロールの形は 4 種類あったが、高さ 34px・角丸 --radius-sm に統一する（G-2）。
    グループの区切りは隙間ではなく縦罫線で示す。 */
-.toolbar-group {
-  position: relative;
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-}
-.toolbar-group + .toolbar-group { padding-left: 14px; border-left: 1px solid var(--border); }
 .field {
   display: flex;
   flex-direction: column;
@@ -1815,8 +1653,6 @@ body[data-mode="editor"] .stage {
 /* 箱の見た目は共通の「オン」に任せ、ここは拍動だけを足す（拍の情報であって状態の装飾ではない） */
 .metro-toggle.on .metro-ico { color: var(--accent-deep); animation: metroPulse var(--beat-metro) ease-in-out infinite; }
 @keyframes metroPulse { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.18); opacity: 1; } }
-.metro-bpm #metro-label { min-width: 74px; }
-.metro-bpm #metro-label small { font-size: var(--fs-micro); color: var(--muted); font-weight: 600; }
 
 /* 鍵盤の表示 / 非表示 */
 body.kbd-hidden .piano { display: none; }
@@ -1935,72 +1771,6 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
 }
 
 /* ===== ホバー展開式サイドレール ===== */
-aside.hover-rail {
-  position: fixed;
-  left: 0;
-  top: var(--rail-top, 64px);
-  bottom: var(--rail-bottom, 300px);
-  z-index: 30;
-  display: block;
-  width: 30px;
-  height: auto;
-  min-height: 0;
-  max-height: none;
-  padding: 0;
-  border: none;
-  overflow: visible;
-}
-.rail-handle {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  width: 30px; height: 100%;
-  background: linear-gradient(90deg, var(--bar-2), transparent);
-  border-right: 1px solid var(--border);
-  color: var(--muted);
-  user-select: none;
-  cursor: pointer;
-  transition: border-color var(--dur-base), color var(--dur-base), background-color var(--dur-base);
-}
-.rail-handle::after {
-  content: "»";
-  font-size: var(--fs-sm);
-  color: var(--muted-2);
-  transition: color var(--dur-base), transform var(--dur-base);
-}
-.hover-rail:hover .rail-handle, .hover-rail:focus-within .rail-handle {
-  border-right-color: var(--border-strong);
-  color: var(--text);
-  background: var(--surface-2);
-}
-.hover-rail:hover .rail-handle::after, .hover-rail:focus-within .rail-handle::after {
-  color: var(--accent-2);
-  transform: translateX(2px);
-}
-.rail-handle-text {
-  writing-mode: vertical-rl;
-  font-size: var(--fs-xs); font-weight: 700;
-}
-.rail-handle-ico { display: grid; place-items: center; }
-.rail-panel {
-  position: absolute; left: 0; top: 0; bottom: 0;
-  width: 300px;
-  max-height: none;
-  display: flex; flex-direction: column;
-  min-height: 0;
-  padding: 16px;
-  background: var(--bar-2);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: none;
-  border-right: 1px solid var(--border-strong);
-  border-radius: 0;
-  box-shadow: var(--shadow-pop);
-  opacity: 0; visibility: hidden;
-  transform: translateX(-10px);
-  transition: opacity var(--dur-base) ease, transform var(--dur-base) ease, visibility var(--dur-base);
-}
-.hover-rail:hover .rail-panel, .hover-rail:focus-within .rail-panel {
-  opacity: 1; visibility: visible; transform: none;
-}
 .rail-panel .ed-song-list { flex: 1 1 auto; }
 
 /* ===== レスポンシブ ===== */
@@ -2024,7 +1794,6 @@ aside.hover-rail {
   .score-area { padding: 10px 12px; }
 }
 @media (max-width: 760px) {
-  .stage { padding: 18px 14px 24px; }
   /* Tipsドロワーの中は1カラムに畳む（目次→内容の縦積み） */
   #drawer-tips .learn-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: auto; }
   #drawer-tips .lesson-rail { border-right: none; border-bottom: 1px solid var(--border-soft); padding: 0 0 12px; max-height: 200px; }
@@ -2039,7 +1808,6 @@ aside.hover-rail {
   .quiz-chord { font-size: 2.2rem; }
   .toolbar { justify-content: center; }
   /* 折り返すと縦罫線が行頭に残って読みづらいので、狭い画面では隙間だけで仕切る */
-  .toolbar-group + .toolbar-group { padding-left: 0; border-left: none; }
   .topbar-chords > .ed-group + .ed-group { padding-left: 0; border-left: none; }
 }
 
@@ -2088,13 +1856,10 @@ aside.hover-rail {
 
 /* ===== 記号（アーティキュレーション・強弱）のボタン ===== */
 #ed-artic { flex-wrap: wrap; }
-.ed-artic-btn { min-width: 26px; justify-content: center; font-size: var(--fs-md); }
-.ed-dyn-btn { font-family: var(--font-score); font-style: italic; font-weight: 700; min-width: 26px; justify-content: center; }
 
 /* ===== 左パネル：曲の一覧とパート一覧 ===== */
 
 /* パート一覧は曲一覧より優先して伸ばす（作業中に触るのはこちらなので） */
-.ed-part-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
 
 /* ===== 各段の左に置くパート名の札 ================================
    札は楽譜(host)の中に入れて譜面と同じ座標系に置く＝一緒にスクロールするので
@@ -2185,12 +1950,7 @@ aside.hover-rail {
 #ed-staff::-webkit-scrollbar-thumb { background: var(--ink-3); background-clip: padding-box; }
 #ed-staff::-webkit-scrollbar-thumb:hover { background: var(--ink-2); background-clip: padding-box; }
 
-/* 音価パレットのドラッグと、楽譜のドロップ受け口 */
-.ed-durs-draggable { cursor: grab; }
-body.ed-dragging { cursor: copy; }
-#ed-staff.drop-target { outline: 2px dashed var(--accent); outline-offset: -3px; }
 
-/* 編集モード（選択中の音符を弾き直す）は、選択枠を強調して区別する */
 body.ed-editing .staff-note-hl.sel {
   fill: rgba(63, 224, 203, 0.5);
   stroke: var(--accent);

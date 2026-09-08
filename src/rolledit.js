@@ -13,7 +13,6 @@ const ROLL_HIGH = 108;            // C8
 const ROLL_ROW = 13;              // 1 半音ぶんの高さ(px)
 const ROLL_BEAT = 56;             // 1 拍ぶんの幅(px)。ズームで変わる基準値
 const ROLL_ZOOM = [28, 40, 56, 80, 112];
-const ROLL_RULER = 22;            // 上端の小節目盛りの高さ(px)
 const ROLL_EDGE = 7;              // 右端をつかんで長さを変えられる幅(px)
 const ROLL_BLACK = [1, 3, 6, 8, 10];
 
@@ -36,8 +35,7 @@ class RollEditor {
   // ---- 座標 ----
   beats() {
     const bb = edBarBeats(this.ed.song);
-    const end = (this.ed.song.parts || []).reduce((m, p) =>
-      Math.max(m, (p.roll || []).reduce((x, n) => Math.max(x, n.at + n.dur), 0)), 0);
+    const end = songEnd(this.ed.song);
     return Math.max(bb * 2, Math.ceil((end + bb) / bb) * bb);
   }
   get beatW() { return ROLL_ZOOM[this.zoom]; }
@@ -67,15 +65,33 @@ class RollEditor {
     if (!song) return;
     const bb = edBarBeats(song);
     const total = this.beats();
-    const rows = ROLL_HIGH - ROLL_LOW + 1;
 
     const wrap = document.createElement("div");
     wrap.className = "roll";
     wrap.style.setProperty("--roll-w", this.xOf(total) + "px");
-    wrap.style.setProperty("--roll-h", rows * ROLL_ROW + "px");
+    wrap.style.setProperty("--roll-h", (ROLL_HIGH - ROLL_LOW + 1) * ROLL_ROW + "px");
 
-    // 左の目盛りは鍵盤の形にする。黒鍵は幅を詰めて色を変え、
-    // 縦がどの音かを数えずに読めるようにする。C だけ音名を出す。
+    const grid = this.gridOf(song, total, bb);
+    const lane = document.createElement("div");
+    lane.className = "roll-lane";
+    lane.appendChild(this.rulerOf(total, bb));
+    lane.appendChild(grid);
+    wrap.appendChild(this.keysOf());
+    wrap.appendChild(lane);
+    this.el.appendChild(wrap);
+    this.gridEl = grid;
+    // 初回だけ真ん中（C4 あたり）へ寄せる。上端は C8 で、まず使わない高さなので。
+    // 呼び出し側がスクロール位置を戻すので、初回かどうかを渡せるようにしておく。
+    this.first = !this._scrolled;
+    if (this.first) {
+      this._scrolled = true;
+      this.el.scrollTop = Math.max(0, this.yOf(72) - this.el.clientHeight / 2);
+    }
+  }
+
+  // 左の目盛りは鍵盤の形にする。黒鍵は幅を詰めて色を変え、
+  // 縦がどの音かを数えずに読めるようにする。C だけ音名を出す。
+  keysOf() {
     const keys = document.createElement("div");
     keys.className = "roll-keys";
     const keyPad = document.createElement("div");
@@ -89,8 +105,11 @@ class RollEditor {
       k.title = midiToName(m);
       keys.appendChild(k);
     }
+    return keys;
+  }
 
-    // 上端の小節目盛り。いま何小節目かが読めないと、長い曲で位置が分からない
+  // 上端の小節目盛り。いま何小節目かが読めないと、長い曲で位置が分からない
+  rulerOf(total, bb) {
     const ruler = document.createElement("div");
     ruler.className = "roll-ruler";
     for (let b = 0; b <= total + 1e-6; b += bb) {
@@ -103,7 +122,11 @@ class RollEditor {
     ruler.addEventListener("pointerdown", (e) => {
       this.setAt(this.beatAt(e.clientX - ruler.getBoundingClientRect().left));
     });
+    return ruler;
+  }
 
+  // 黒鍵の段・拍と小節の線・音・キャレット・選択の矩形・再生ヘッド
+  gridOf(song, total, bb) {
     const grid = document.createElement("div");
     grid.className = "roll-grid";
     for (let m = ROLL_HIGH; m >= ROLL_LOW; m--) {
@@ -127,38 +150,19 @@ class RollEditor {
       (pt.roll || []).forEach((n) => grid.appendChild(this.noteEl(n, pi)));
     });
 
-    const caret = document.createElement("div");
-    caret.className = "roll-caret";
-    caret.style.left = this.xOf(this.at) + "px";
-    grid.appendChild(caret);
-
-    const band = document.createElement("div");
-    band.className = "roll-band";
-    band.hidden = true;
-    grid.appendChild(band);
-    const head = document.createElement("div");
-    head.className = "roll-head";
-    head.hidden = true;
-    grid.appendChild(head);
-
-    const lane = document.createElement("div");
-    lane.className = "roll-lane";
-    lane.appendChild(ruler);
-    lane.appendChild(grid);
-    wrap.appendChild(keys);
-    wrap.appendChild(lane);
-    this.el.appendChild(wrap);
-    this.gridEl = grid;
-    this.caretEl = caret;
-    // 初回だけ真ん中（C4 あたり）へ寄せる。上端は C8 で、まず使わない高さなので。
-    // 呼び出し側がスクロール位置を戻すので、初回かどうかを渡せるようにしておく。
-    this.first = !this._scrolled;
-    if (this.first) {
-      this._scrolled = true;
-      this.el.scrollTop = Math.max(0, this.yOf(72) - this.el.clientHeight / 2);
-    }
-    this.bandEl = band;
-    this.headEl = head;
+    this.caretEl = document.createElement("div");
+    this.caretEl.className = "roll-caret";
+    this.caretEl.style.left = this.xOf(this.at) + "px";
+    grid.appendChild(this.caretEl);
+    this.bandEl = document.createElement("div");
+    this.bandEl.className = "roll-band";
+    this.bandEl.hidden = true;
+    grid.appendChild(this.bandEl);
+    this.headEl = document.createElement("div");
+    this.headEl.className = "roll-head";
+    this.headEl.hidden = true;
+    grid.appendChild(this.headEl);
+    return grid;
   }
 
   noteEl(n, pi) {
