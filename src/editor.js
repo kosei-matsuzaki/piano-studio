@@ -1,6 +1,6 @@
 // editor.js — 楽譜エディタの本体。曲の出し入れ（localStorage・AI作曲からの取り込み）と、
-// ロール / 楽譜の切り替えを持つ。音を置く操作そのものは
-// rolledit.js が受け持ち、ここはそれに song と undo/save/render を貸す側。
+// ロール / 全体 / 楽譜の 3 画面の切り替えを持つ。音を置く操作そのものは rolledit.js と
+// arrange.js が受け持ち、ここはその 2 つに song と undo/save/render を貸す側。
 
 // =================================================================
 // 楽譜ライブラリ（localStorage。エディタ・AI生成で共用）
@@ -468,10 +468,13 @@ class EditorMode {
     this.statusEl = document.getElementById("ed-status");
     this.staffEl = document.getElementById("ed-staff");
     this.rollEl = document.getElementById("ed-roll");
-    // ロールは、見えているかに関わらず作っておく。「入力位置・選択・控え」という
-    // 編集の状態を持っていて、それは楽譜を見ている間も生きている
-    // （入力位置は状態バーに出る）。表示のときだけ作ると、最初に開く画面に挙動がぶら下がる。
+    this.arrEl = document.getElementById("ed-arrange");
+    // 2 つの編集画面は、見えているかに関わらず作っておく。
+    // どちらも「入力位置・選択・控え」という編集の状態を持っていて、それは
+    // 楽譜を見ている間も生きている（入力位置は 3 画面すべての状態バーに出る）。
+    // 表示のときだけ作ると、最初に開く画面が何かに挙動がぶら下がる。
     this.roll = this.rollEl ? new RollEditor(this.rollEl, this) : null;
+    this.arr = this.arrEl ? new ArrangeView(this.arrEl, this) : null;
   }
 
   // 上のツールバー（入力先・刻み・倍率・拍子の選択肢・パート追加・鍵盤入力・コード欄）
@@ -483,7 +486,7 @@ class EditorMode {
     if (gridSel) gridSel.addEventListener("change", () => { if (this.roll) this.roll.setGrid(parseFloat(gridSel.value)); });
     [["ed-zoom-out", -1], ["ed-zoom-in", 1]].forEach(([id, d]) => {
       const b = document.getElementById(id);
-      if (b) b.addEventListener("click", () => { if (this.roll) { this.roll.setZoom(d); this.refreshZoom(); } });
+      if (b) b.addEventListener("click", () => { const v = this.zoomView(); if (v) { v.setZoom(d); this.refreshZoom(); } });
     });
     // キー（調号）の選択肢。長調/短調は別セレクトなので、ここは主音だけ。
     this.refreshKeyOptions();
@@ -580,7 +583,7 @@ class EditorMode {
     document.getElementById("ed-stop").addEventListener("click", () => this.stopPlay());
 
     // 表示の切り替え。編集はロール側だけで、楽譜は組み上がりを見るためのもの。
-    [["ed-view-roll", "roll"], ["ed-view-score", "score"]].forEach(([id, v]) => {
+    [["ed-view-roll", "roll"], ["ed-view-arrange", "arrange"], ["ed-view-score", "score"]].forEach(([id, v]) => {
       const b = document.getElementById(id);
       if (b) b.addEventListener("click", () => this.setView(v));
     });
@@ -728,8 +731,10 @@ class EditorMode {
     this.song = song;
     this.track = 0;
     this.voice = 0;
-    // 選択は曲に属する。曲が替われば外す。
+    // 選択は曲に属する。ロールは音そのものを持つので曲が替われば自然に外れるが、
+    // 全体は「何小節目の何パート」という座標なので、捨てないと次の曲に効いてしまう。
     if (this.roll) { this.roll.sel.clear(); this.roll.setAt(0); }
+    if (this.arr) { this.arr.sel = null; }
     this.undoStack = []; this.redoStack = [];
     this.updateUndoBtns();
     this.titleInput.value = s.title || "";
@@ -854,11 +859,11 @@ class EditorMode {
   }
 
   // コピー・貼り付け・削除は、いま見ている側へ回す（楽譜は見るだけなので何もしない）
-  // ロールへ編集操作を回す。**効かせたときだけ true。**
+  // いま見ている画面へ編集操作を回す。**効かせたときだけ true。**
   // false のときにブラウザの既定（OS のコピー・ページ全選択）を奪うと、
   // 楽譜画面での Ctrl+C が「何も起きない」ではなく「奪って何も起きない」になる。
   viewEdit(fn, arg) {
-    const v = this.onRoll() ? this.roll : null;
+    const v = this.onRoll() ? this.roll : this.onArrange() ? this.arr : null;
     if (!v || !v[fn]) return false;
     v[fn](arg);
     return true;
@@ -866,21 +871,26 @@ class EditorMode {
 
   // ロールを見ていて、操作できる状態か
   onRoll() { return this.view === "roll" && !!this.roll; }
+  // 全体を見ていて、ブロックを操作できる状態か
+  onArrange() { return this.view === "arrange" && !!this.arr; }
 
   // 編集はロール、楽譜は組み上がりを見るだけ。切り替えても持っているデータは 1 つ。
   setView(v) {
-    this.view = ["roll", "score"].includes(v) ? v : "roll";
+    this.view = ["roll", "arrange", "score"].includes(v) ? v : "roll";
     const btn = (id, on) => {
       const b = document.getElementById(id);
       if (b) { b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
     };
-    // 刻みと倍率はロールだけの操作。ほかを見ているときは出さない
+    // 刻み（スナップ）は音を置くロールだけの操作。倍率はロールと全体の両方が持つ
     document.querySelectorAll(".roll-only").forEach((el) => { el.hidden = this.view !== "roll"; });
+    document.querySelectorAll(".zoom-only").forEach((el) => { el.hidden = !this.zoomView(); });
     const hint = document.querySelector(".ed-hint-keys");
     if (hint) hint.textContent = this.view === "roll"
       ? "空きを押して置く ／ つかんで動かす ／ 右端で長さ"
-      : "ロールで編集した結果を組み上げた楽譜です";
-    [["roll", this.rollEl, "ed-view-roll"],
+      : this.view === "arrange"
+        ? "なぞって小節のかたまりを選ぶ ／ Ctrl+C・V で写す ／ パート名で入力先を切り替え"
+        : "ロールで編集した結果を組み上げた楽譜です";
+    [["roll", this.rollEl, "ed-view-roll"], ["arrange", this.arrEl, "ed-view-arrange"],
      ["score", this.staffEl, "ed-view-score"]].forEach(([name, el, id]) => {
       const on = this.view === name;
       if (el) el.hidden = !on;
@@ -905,15 +915,24 @@ class EditorMode {
     this.staffEl.appendChild(host);
     this.setStaffScroll(prevScroll);   // 直前のスクロール位置を復元（アニメーションなし）
     this.renderRoll();
+    this.renderArrange();
     this.renderPartTags();
     this.refreshPartSel();
     this.updateStatus();
   }
 
-  // 倍率の表示を実際の値に合わせる（基準の 56px を 100% とする）
+  // 倍率を持つ画面（ロールと全体）。楽譜は組み上がりを見るだけなので持たない
+  zoomView() { return this.view === "arrange" ? this.arr : this.view === "roll" ? this.roll : null; }
+
+  // 倍率の表示。既定の段（ROLL_ZOOM / ARR_ZOOM の 3 段目）を 100% とする。
+  // 画面ごとに基準の px が違うので、px ではなく「既定からの比」で出す。
   refreshZoom() {
     const el = document.getElementById("ed-zoom-label");
-    if (el && this.roll) el.textContent = Math.round(this.roll.beatW / 56 * 100) + "%";
+    const v = this.zoomView();
+    if (!el || !v) return;
+    const now = this.view === "arrange" ? v.barW : v.beatW;
+    const base = this.view === "arrange" ? 92 : 56;
+    el.textContent = Math.round(now / base * 100) + "%";
   }
 
   // 入力先パートの選択肢を、いまの曲に合わせて作り直す。
@@ -927,6 +946,14 @@ class EditorMode {
       this.partSel.appendChild(o);
     });
     this.partSel.value = String(Math.min(this.track, parts.length - 1));
+  }
+
+  // 全体（アレンジ）を描き直す。
+  renderArrange() {
+    if (!this.arr || this.view !== "arrange") return;
+    const left = this.arrEl.scrollLeft, top = this.arrEl.scrollTop;
+    this.arr.render();
+    this.arrEl.scrollLeft = left; this.arrEl.scrollTop = top;
   }
 
   // ロールを描き直す（表示していないときは触らない）。
@@ -1578,8 +1605,12 @@ class EditorMode {
     if (this.piano.prepareVoices) await this.piano.prepareVoices(this.song.parts.map((pt) => pt.inst));
     this.stopPlay();
     const bpm = (this.song && this.song.bpm) || 110;
-    // 入力位置から鳴らす。
-    const startBeat = this.roll.at;
+    // 全体で小節のかたまりを選んでいれば、その頭から。ほかは入力位置から。
+    // 「選んだ範囲を確かめる」つもりで Space を押したときに、見えていない場所から
+    // 鳴り出さないようにする（入力位置は 2 つあるので、見ている側を優先する）。
+    const startBeat = this.onArrange() && this.arr.sel
+      ? this.arr.sel.b0 * edBarBeats(this.song)
+      : this.roll.at;
     this.playCtl = playSong(this.piano, this.song, this.host, {
       bpm,
       startBeat,
@@ -1587,9 +1618,11 @@ class EditorMode {
       onEnd: () => {
         this.playCtl = null;
         if (this.roll) this.roll.setPlayhead(null);
+        if (this.arr) this.arr.setPlayhead(null);
       },
       onBeat: (b) => {
         if (this.roll) this.roll.setPlayhead(b);
+        if (this.arr) this.arr.setPlayhead(b);
       },
     });
   }

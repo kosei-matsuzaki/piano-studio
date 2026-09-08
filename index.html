@@ -103,20 +103,21 @@
                   <!-- 編集はロール（DTM）で行い、楽譜はそこから組み立てた見るだけの表示 -->
                   <div class="viewsel ed-viewsel" role="group" aria-label="表示">
                     <button class="viewsel-btn active" id="ed-view-roll" type="button" title="ピアノロールで編集する">ロール</button>
+                    <button class="viewsel-btn" id="ed-view-arrange" type="button" title="全パートを見て、小節のかたまりを動かす">全体</button>
                     <button class="viewsel-btn" id="ed-view-score" type="button" title="組み上がった楽譜を見る">楽譜</button>
                   </div>
-                  <label class="selbox sm" title="置く音が吸い付く刻み"><span class="selcap">刻み</span><span class="selv"><select id="ed-roll-grid">
+                  <label class="selbox sm roll-only" title="置く音が吸い付く刻み"><span class="selcap">刻み</span><span class="selv"><select id="ed-roll-grid">
                     <option value="1">4分</option><option value="0.5">8分</option>
                     <option value="0.25" selected>16分</option><option value="0.125">32分</option>
                     <option value="0.3333">3連</option></select></span></label>
-                  <div class="stepper stepper-sm" title="ロールの横倍率">
+                  <div class="stepper stepper-sm zoom-only" title="横の倍率">
                     <button class="step-btn" id="ed-zoom-out" type="button" aria-label="縮小"><span data-icon="minus" data-icon-size="14"></span></button>
                     <span id="ed-zoom-label">100%</span>
                     <button class="step-btn" id="ed-zoom-in" type="button" aria-label="拡大"><span data-icon="plus" data-icon-size="14"></span></button>
                   </div>
                   <label class="selbox sm" title="音を入れるパート"><span class="selcap">入力先</span><span class="selv"><select id="ed-part-sel"></select></span></label>
                   <p class="ed-status" id="ed-status"></p>
-                  <span class="ed-hint-keys">空きを押して置く ／ つかんで動かす ／ 右端で長さ</span>
+                  <span class="ed-hint-keys"></span>
                   <!-- 再生・停止・メトロノームは楽譜のすぐ上。文字を外して丸いアイコンだけにし、
                        文言は aria-label と title が持つ。 -->
                   <div class="seg ed-undo-seg">
@@ -131,6 +132,7 @@
                   <button class="btn quiet icon-btn ed-part-add-btn" id="ed-part-add" type="button" title="パート（楽器の段）を追加"><span data-icon="plus" data-icon-size="14"></span>パートを追加</button>
                 </div>
                 <div class="roll-wrap" id="ed-roll"></div>
+                <div class="arr-wrap" id="ed-arrange" hidden></div>
                 <div class="visual-wrap" id="ed-staff" hidden></div>
               </div>
     </main>
@@ -277,6 +279,7 @@
   <script src="src/model.js"></script>
   <script src="src/compose.js"></script>
   <script src="src/rolledit.js"></script>
+  <script src="src/arrange.js"></script>
   <script src="src/playback.js"></script>
   <script src="src/editor.js"></script>
   <script src="src/main.js"></script>

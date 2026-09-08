@@ -3,6 +3,41 @@
 # 機械が出していない指摘（名前の不一致など）はここに書かない。報告に書けば足りる。
 
 judgments:
+  # ---- まとめない ----
+  - key: "similar:RollEditor/ArrangeView:constructor"
+    path: src/arrange.js
+    decision: "まとめない（基底クラスにしない）"
+    why: >-
+      機械は constructor が 96% 同型、render の尻尾が 8 行そのまま同一と言うが、
+      似ているのは骨組みだけで変わる理由が別。sel / clip / drag は名前が同じで型が違う
+      （sel: Set<音> と {p0,p1,b0,b1} ／ clip: 音の配列と {bars,parts}）。基底へ引き上げると
+      「どっちの sel か」を毎回確かめることになり、読む手間が増える。
+      本当に共有しているのは pointer の受け口 3 行だけで、それを外すために基底を作る価値は無い。
+      copySel/paste/removeSel/selectAll/setZoom/setPlayhead の名前がそろっているのは重複ではなく、
+      editor.js の viewEdit が乗るインタフェース。**そろっていることが仕様**なので崩さない。
+    at: 2
+    date: 2026-09-08
+
+  - key: "dup:src/arrange.js:106-114"
+    path: src/arrange.js
+    decision: "まとめない（render の尻尾 8 行）"
+    why: >-
+      wrap に左の列とレーンを組む定型。共有すると (wrap, 左の列, ruler, grid, クラス名) の
+      5 引数になり、policy の params: 4 を超える。引数が 3 つを超えたらまとめ方が間違っている、
+      という規約どおりの合図なので、一致は合図として受け取るだけにする。
+    at: 8
+    date: 2026-09-08
+
+  - key: "dead:.btn.ghost.danger"
+    path: src/styles.css
+    decision: "使われていないが消さない"
+    why: >-
+      ボタンの役割 4 つ（主要・通常・静か・危険）の 1 つで、docs/design.md が語彙として
+      規定している。いま呼び手が無いのは「危険な操作が今のところ無い」というだけ。
+      消すと、次に削除ボタンを足す人が独自の赤を書く。
+    at: 0
+    date: 2026-09-08
+
   # ---- 分けない ----
   - key: "file_lines:src/editor.js"
     path: src/editor.js

@@ -39,5 +39,6 @@ python -m http.server 8000
 | `src/editor.js` | 楽譜エディタ本体（パート・音符編集・localStorage保存） |
 | `src/playback.js` | 曲データの再生（楽譜ハイライト・鍵盤ヒント・メトロノーム・再生カーソル） |
 | `src/rolledit.js` | ピアノロールの編集画面（置く・動かす・伸ばす・消す） |
+| `src/arrange.js` | 全パートを俯瞰する画面（小節のかたまりを選んで写す） |
 | `tools/` | AI作曲モデルのデータ前処理・学習スクリプト（Python / PyTorch） |
 | `docs/` | 見た目の規定（design.md）・カリキュラム正本・データパイプライン・作品紹介資料。過去の記録は archive/ |

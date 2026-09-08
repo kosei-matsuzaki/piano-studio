@@ -559,6 +559,7 @@ body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr); }
 .ctl,
 .selbox > .selcap,
 .ed-label,
+.arr-name-t,
 .ed-part-tag {
   font-family: var(--font-legend);
   letter-spacing: 0.3px;
@@ -632,7 +633,7 @@ body.lib-hidden .side-brand { padding: 12px 6px; justify-content: center; }
 body.lib-hidden .side-tabs { flex-direction: column; gap: 4px; padding: 8px 4px; }
 body.lib-hidden .side-tab { flex: none; width: 26px; height: 26px; padding: 0; }
 /* 縦に積んだタブでは、下端の線は「次のタブとの仕切り」に見える。左端へ回す
-   （縦に並ぶものの「いま」は左端、で統一する） */
+   （全体画面のパート名 .arr-name.cur と同じ向き＝縦に並ぶものの「いま」はここ、で統一） */
 body.lib-hidden .side-tab.on { box-shadow: inset 2px 0 0 var(--accent-deep); }
 body.lib-hidden .side-tab-label { display: none; }
 body.lib-hidden .side-brand .brand-logo { display: none; }
@@ -652,6 +653,75 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   padding: 10px var(--gutter);
   overflow: hidden;
 }
+
+/* ===== 全体（アレンジ）=====
+   ロールが「1 パートを拡大して音を編集する」ところなのに対し、ここは曲全体を見る。
+   縦がパート、横が小節。掴む単位は「パート × 小節」のブロックで、音そのものは
+   形と密度が読めればよいので小さな印にとどめる。 */
+.arr-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--stage);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+.arr-wrap[hidden] { display: none; }
+/* --arr-lane と .arr-names の width は arrange.js の ARR_LANE / ARR_NAME と同じ事実。
+   JS はレーンの上端と罫の位置を px で置き、CSS は面の高さと左の列幅を決める。
+   片方だけ変えると、パート名と音のレーンが縦にずれる。 */
+.arr { display: flex; width: max-content; min-width: 100%; --arr-ruler: 22px; --arr-lane: 56px; }
+.arr-names {
+  position: sticky; left: 0; z-index: 2;
+  flex: none; width: 116px;
+  background: var(--bar-2);
+  border-right: 1px solid var(--border);
+}
+.arr-namepad { height: var(--arr-ruler); border-bottom: 1px solid var(--border); }
+.arr-name {
+  height: var(--arr-lane);
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-soft);
+  cursor: pointer;
+}
+.arr-name:hover { background: var(--surface-hover); }
+/* いま編集しているパートは、ロールと同じ「オンである」の読み方で示す */
+.arr-name.cur { background: var(--surface-inset); box-shadow: inset 2px 0 0 var(--accent); }
+.arr-name-t { color: var(--text); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arr-name-i { color: var(--muted-2); font-size: var(--fs-micro); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arr-lanes { position: relative; flex: 1 1 auto; min-width: 0; }
+.arr-ruler {
+  position: sticky; top: 0; z-index: 3;
+  height: var(--arr-ruler);
+  background: var(--bar-2);
+  border-bottom: 1px solid var(--border);
+}
+.arr-tick {
+  position: absolute; top: 0; bottom: 0;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+  font-family: var(--font-legend);
+  color: var(--muted-2);
+  font-size: var(--fs-micro); font-weight: 700;
+  line-height: var(--arr-ruler);
+  font-feature-settings: var(--num);
+}
+.arr-grid { position: relative; width: var(--arr-w); min-width: 100%; height: var(--arr-h); background: var(--stage); }
+.arr-lane { position: absolute; left: 0; right: 0; height: var(--arr-lane); border-bottom: 1px solid var(--stage-rule); }
+.arr-lane.cur { background: rgba(255, 255, 255, 0.03); }
+.arr-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--stage-rule-bar); }
+.arr-note { position: absolute; height: 3px; background: var(--note-c); }
+/* 選んだブロック。面は薄く、枠で範囲を示す */
+.arr-sel {
+  position: absolute;
+  border: 1px solid var(--accent-deep);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+.arr-sel[hidden] { display: none; }
+.arr-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
+.arr-head[hidden] { display: none; }
 
 /* ===== ピアノロール（編集の入口）=====
    縦＝音高（1 半音 1 行）、横＝時間（拍）。楽譜はここから組み立てた見るだけの表示なので、
@@ -724,7 +794,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
    値はすべてトークンから引くので、テーマを替えれば向きごと入れ替わる
    （暗い地では高い音ほど明るく、明るい地では高い音ほど濃い）。
    JS が渡すのは「どのパートか」と「どのくらい高いか」だけ。 */
-.roll-note {
+.roll-note, .arr-note {
   --h: var(--part-h-1);
   --t: 0.5;
   --note-c: hsl(var(--h) var(--part-s) calc(var(--part-l-lo) + (var(--part-l-hi) - var(--part-l-lo)) * var(--t)));
@@ -770,7 +840,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .roll-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
 .roll-head[hidden] { display: none; }
 .ed-viewsel { flex: none; }
-.roll-only[hidden] { display: none; }
+.roll-only[hidden], .zoom-only[hidden] { display: none; }
 /* 上のバーは道具が多い。詰まったら折り返し、状態表示は最後に回す */
 .ed-staff-bar { flex-wrap: wrap; row-gap: 6px; }
 .ed-staff-bar .ed-status { order: 9; flex: 1 1 100%; }

@@ -203,7 +203,7 @@ code:
       role: 音楽 Tips の実データ。docs/curriculum.md の写し。ロジックを持たない
       allow: []
     - name: features
-      path: ["src/modes.js", "src/compose.js", "src/editor.js", "src/playback.js", "src/rolledit.js"]
+      path: ["src/modes.js", "src/compose.js", "src/editor.js", "src/playback.js", "src/rolledit.js", "src/arrange.js"]
       role: 機能ひとまとまり。楽譜エディタ・AI 生成・和音表示と Tips
       # isolate を付けない。compose.js → editor.js の ScoreLibrary 参照は
       # 「生成した曲を楽譜として開く」筋の通った依存で、切ると機能が成立しない
