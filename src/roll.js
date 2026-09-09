@@ -5,6 +5,32 @@
 //   at/dur は拍（4分音符 = 1）。dyn/artic/label/tup は記譜のための添え物で、
 //   ロールでは音に貼り付けて運ぶ（捨てると既存の楽譜からその情報が消えるため）。
 //
+// ---- ブロック ----
+// パートは音を平らに持たない。**ブロック**（DAW のクリップ）を並べて持ち、
+// 音はブロックの中の相対位置で入る:
+//   part  = { id, name, inst, clef, mute, solo, blocks:[block...] }
+//   block = { id, at, len, roll:[rollNote...] }   at/len は拍。小節の境界に吸い付く
+//   ブロックの中の rollNote.at は **ブロックの頭からの拍**（曲の頭からではない）
+//
+// 相対で持つ理由は、ブロックを動かす・写すのが位置の書き換えだけで済むから。
+// 絶対で持つと、動かすたびに中の音を全部書き換えることになり、
+// 「同じ 4 小節を 3 か所に置く」ような使い方で必ずずれる。
+//
+// 再生も楽譜も「曲の頭からの音の列」が要るので、そこは blockNotes で平らにして渡す。
+
+// ブロック 1 つぶんの音を、曲の頭からの位置に直す
+function blockNotes(b) {
+  return ((b && b.roll) || []).map((n) => ({ ...n, at: rollRound(n.at + (b.at || 0)) }));
+}
+// パートの音を全部、曲の頭からの位置で。時間順に並べて返す
+function partNotes(part) {
+  const out = [];
+  ((part && part.blocks) || []).forEach((b) => out.push(...blockNotes(b)));
+  return out.sort((a, b) => a.at - b.at || a.midi - b.midi);
+}
+// ブロックの終わり（曲の頭からの拍）
+function blockEnd(b) { return (b.at || 0) + (b.len || 0); }
+
 // このファイルはもう 1 つ、拍とロールに属する事実を持つ:
 //   拍子（ED_TIME_SIGS / edBarBeats）・曲の終端（rollEnd / songEnd）・
 //   音の色の規則（rollPaintNote / rollRange）。
@@ -47,8 +73,31 @@ function edBarBeats(song) {
 function rollEnd(roll) {
   return (roll || []).reduce((m, n) => Math.max(m, n.at + n.dur), 0);
 }
+// 曲の終わり。ブロックの箱の終わりで測る（中が空でも、置いた長さは曲の長さ）
 function songEnd(song) {
-  return ((song && song.parts) || []).reduce((m, p) => Math.max(m, rollEnd(p.roll)), 0);
+  return ((song && song.parts) || []).reduce((m, p) =>
+    ((p && p.blocks) || []).reduce((x, b) => Math.max(x, blockEnd(b)), m), 0);
+}
+
+// ---- 強さ ----
+// 楽譜の強弱記号（pp〜ff）と、音そのものが持つ vel（0〜1）を、鳴らすときの強さにする。
+// 記号は「そこから先ずっと」効くので、走らせながら持ち回る必要がある（rollVelocity）。
+// vel が入っていればそれが勝つ。記号は書かれた強さ、vel は弾かれた強さで、後者のほうが具体的。
+const ROLL_DYN = { pp: 0.32, p: 0.45, mp: 0.58, mf: 0.7, f: 0.85, ff: 1.0 };
+const ROLL_DYN_DEFAULT = 0.7;                 // 何も書かれていなければ mf
+
+// アーティキュレーションのうち、強さに効くものだけ。長さへの影響は別（下の rollGate）
+const ROLL_ARTIC_VEL = { accent: 1.18, marcato: 1.28, tenuto: 1.0, staccato: 1.0, fermata: 1.0 };
+// 音を実際に鳴らす長さの割合。スタッカートは短く切る
+const ROLL_ARTIC_GATE = { staccato: 0.5, tenuto: 1.0, accent: 0.93, marcato: 0.9, fermata: 1.0 };
+
+function rollVelocity(n, carriedDyn) {
+  const base = n && n.vel != null ? n.vel : (ROLL_DYN[carriedDyn] || ROLL_DYN_DEFAULT);
+  const k = (n && ROLL_ARTIC_VEL[n.artic]) || 1;
+  return Math.max(0.05, Math.min(1, base * k));
+}
+function rollGate(n) {
+  return (n && ROLL_ARTIC_GATE[n.artic]) || 0.93;
 }
 
 // ---- 音の色 ----

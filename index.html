@@ -38,14 +38,9 @@
         <h1>Piano Studio</h1>
         <button class="pane-collapse" id="lib-toggle" type="button" title="サイドバーを閉じる" aria-label="サイドバーを閉じる"><span class="pane-ico a" data-icon="chevronLeft" data-icon-size="16"></span><span class="pane-ico b" data-icon="chevronRight" data-icon-size="16"></span></button>
       </div>
-      <!-- 左の列は「楽譜 / AI生成 / Tips」の 3 タブ。楽譜だけがこの列の中に出て、
-           残りの 2 つは中身をそのままドロワーとして左から出す（幅が要るため）。 -->
-      <div class="side-tabs" role="tablist" aria-label="左の列">
-        <button class="side-tab on" id="tab-lib" role="tab" type="button" aria-selected="true" aria-controls="lib-body" title="つくった楽譜の一覧"><span data-icon="score" data-icon-size="15" aria-hidden="true"></span><span class="side-tab-label">楽譜</span></button>
-        <button class="side-tab" id="tab-ai" role="tab" type="button" aria-selected="false" aria-controls="drawer-ai" title="AIに曲を生成させて、この楽譜に取り込む"><span data-icon="dice" data-icon-size="15" aria-hidden="true"></span><span class="side-tab-label">AI生成</span></button>
-        <button class="side-tab" id="tab-tips" role="tab" type="button" aria-selected="false" aria-controls="drawer-tips" title="音楽のTips（コード・進行・音階の解説）"><span data-icon="book" data-icon-size="15" aria-hidden="true"></span><span class="side-tab-label">Tips</span></button>
-      </div>
-      <div class="side-body" id="lib-body" role="tabpanel" aria-labelledby="tab-lib">
+      <!-- 左の列はつくった曲の一覧だけ。AI生成と音楽Tips は曲づくりの本筋ではないので、
+           右上へ出してある（docs/design.md「別枠のものを並べない」）。 -->
+      <div class="side-body" id="lib-body">
         <div class="side-head">
           <div class="side-actions">
             <button class="btn quiet ed-new-btn icon-btn" id="ed-new"><span data-icon="plus" data-icon-size="14"></span>新規</button>
@@ -65,71 +60,100 @@
       <!-- 曲の情報と操作を 1 本にまとめた上端。ヘッダーを画面幅で持たず、
            楽譜の列の中に置くことで縦を稼ぐ。 -->
       <header class="topbar">
-        <div class="topbar-song">
-          <input type="text" id="ed-title" class="song-title" maxlength="48" placeholder="無題の楽譜" title="曲名">
-          <span class="selbox" title="調号"><span class="selcap">キー</span><span class="selv"><select id="ed-key" aria-label="キー"></select></span><span class="selv"><select id="ed-mode" aria-label="長調 / 短調"><option value="major">長調</option><option value="minor">短調</option></select></span></span>
-          <label class="selbox" title="拍子"><span class="selcap">拍子</span><span class="selv"><select id="ed-timesig"></select></span></label>
-          <label class="song-field" title="テンポ（♩ = N）"><span>テンポ</span><span class="stepper stepper-sm"><button class="step-btn" id="ed-bpm-down" type="button" aria-label="テンポを下げる"><span data-icon="minus" data-icon-size="16"></span></button><span id="ed-bpm-label">110</span><button class="step-btn" id="ed-bpm-up" type="button" aria-label="テンポを上げる"><span data-icon="plus" data-icon-size="16"></span></button></span></label>
+        <!-- 道具はぜんぶ丸ボタンの一列。値を持つものはボタンに「いまの値」が出ていて、
+             触れると（ホバー／クリック）中身が開く。クリックで開いたものは固定される
+             ＝ タッチとキーボードでも届く（docs/design.md「丸ボタンの列」）。 -->
+        <div class="rrow" id="ed-rrow">
+          <span class="rwrap" data-pop>
+            <button class="rbtn rbtn-v" id="rb-key" type="button" aria-haspopup="true" aria-expanded="false" title="キー（調号）"><b>C</b></button>
+            <span class="rpop" role="group" aria-label="キー">
+              <span class="selbox sm"><span class="selv"><select id="ed-key" aria-label="キー"></select></span><span class="selv"><select id="ed-mode" aria-label="長調 / 短調"><option value="major">長調</option><option value="minor">短調</option></select></span></span>
+            </span>
+          </span>
+          <span class="rwrap" data-pop>
+            <button class="rbtn rbtn-v" id="rb-time" type="button" aria-haspopup="true" aria-expanded="false" title="拍子"><b>4/4</b></button>
+            <span class="rpop" role="group" aria-label="拍子">
+              <span class="selbox sm"><span class="selv"><select id="ed-timesig" aria-label="拍子"></select></span></span>
+            </span>
+          </span>
+          <span class="rwrap" data-pop>
+            <button class="rbtn rbtn-v" id="rb-bpm" type="button" aria-haspopup="true" aria-expanded="false" title="テンポ（♩ = N）"><b>110</b></button>
+            <span class="rpop" role="group" aria-label="テンポ">
+              <span class="stepper stepper-sm"><button class="step-btn" id="ed-bpm-down" type="button" aria-label="テンポを下げる"><span data-icon="minus" data-icon-size="16"></span></button><span id="ed-bpm-label">110</span><button class="step-btn" id="ed-bpm-up" type="button" aria-label="テンポを上げる"><span data-icon="plus" data-icon-size="16"></span></button></span>
+            </span>
+          </span>
+
+          <span class="rsep" aria-hidden="true"></span>
+
+          <button class="rbtn rbtn-play" id="ed-play" type="button" aria-label="再生" title="再生 (Space)"><span data-icon="play" data-icon-size="16"></span></button>
+          <button class="rbtn" id="ed-stop" type="button" aria-label="停止" title="停止 (Space / Esc)"><span data-icon="stop" data-icon-size="16"></span></button>
+          <button class="rbtn" id="ed-loop" type="button" aria-pressed="false" aria-label="ループ" title="ループ オン/オフ。全体画面の目盛りをなぞると区間を決められます"><span data-icon="loop" data-icon-size="16"></span></button>
+          <button class="rbtn metro-toggle" id="metro-toggle" type="button" aria-pressed="false" aria-label="メトロノーム" title="メトロノーム オン/オフ（曲のテンポで鳴ります）"><span class="metro-ico" data-icon="metro" data-icon-size="16" aria-hidden="true"></span></button>
+
+          <span class="rsep" aria-hidden="true"></span>
+
+          <button class="rbtn" id="ed-undo" type="button" title="元に戻す (Ctrl+Z)" disabled><span data-icon="undo" data-icon-size="15"></span></button>
+          <button class="rbtn" id="ed-redo" type="button" title="やり直す (Ctrl+Y / Ctrl+Shift+Z)" disabled><span data-icon="redo" data-icon-size="15"></span></button>
+
+          <span class="rsep" aria-hidden="true"></span>
+
+          <span class="rwrap" data-pop>
+            <button class="rbtn rbtn-v" id="rb-part" type="button" aria-haspopup="true" aria-expanded="false" title="音を入れるパート"><b>—</b></button>
+            <span class="rpop" role="group" aria-label="入力先">
+              <span class="selbox sm"><span class="selcap">入力先</span><span class="selv"><select id="ed-part-sel"></select></span></span>
+            </span>
+          </span>
+          <span class="rwrap roll-only" data-pop>
+            <button class="rbtn rbtn-v" id="rb-grid" type="button" aria-haspopup="true" aria-expanded="false" title="置く音が吸い付く刻み"><b>16分</b></button>
+            <span class="rpop" role="group" aria-label="刻み">
+              <span class="selbox sm"><span class="selcap">刻み</span><span class="selv"><select id="ed-roll-grid" aria-label="刻み">
+                <option value="1">4分</option><option value="0.5">8分</option>
+                <option value="0.25" selected>16分</option><option value="0.125">32分</option>
+                <option value="0.3333">3連</option></select></span></span>
+            </span>
+          </span>
+          <span class="rwrap zoom-only" data-pop>
+            <button class="rbtn rbtn-v" id="rb-zoom" type="button" aria-haspopup="true" aria-expanded="false" title="横の倍率"><b>100%</b></button>
+            <span class="rpop" role="group" aria-label="倍率">
+              <span class="stepper stepper-sm"><button class="step-btn" id="ed-zoom-out" type="button" aria-label="縮小"><span data-icon="minus" data-icon-size="14"></span></button><span id="ed-zoom-label">100%</span><button class="step-btn" id="ed-zoom-in" type="button" aria-label="拡大"><span data-icon="plus" data-icon-size="14"></span></button></span>
+            </span>
+          </span>
+          <button class="rbtn" id="ed-chords-btn" type="button" aria-pressed="false" title="コード・進行を置く"><span data-icon="chord" data-icon-size="16"></span></button>
+
+          <span class="rgrow"></span>
+
+          <button class="rbtn" id="tab-ai" type="button" aria-expanded="false" aria-controls="drawer-ai" title="AIに曲を生成させて、この楽譜に取り込む"><span data-icon="dice" data-icon-size="16" aria-hidden="true"></span></button>
+          <button class="rbtn" id="tab-tips" type="button" aria-expanded="false" aria-controls="drawer-tips" title="音楽Tips（コード・進行・音階の解説）"><span data-icon="book" data-icon-size="16" aria-hidden="true"></span></button>
+          <button class="rbtn theme-toggle" id="theme-toggle" type="button" aria-label="テーマ切り替え" title="ライト / ダーク切り替え"><span class="theme-ico theme-ico-sun" data-icon="sun" data-icon-size="17" aria-hidden="true"></span><span class="theme-ico theme-ico-moon" data-icon="moon" data-icon-size="17" aria-hidden="true"></span></button>
         </div>
-        <div class="topbar-end">
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="テーマ切り替え" title="ライト / ダーク切り替え"><span class="theme-ico theme-ico-sun" data-icon="sun" data-icon-size="18" aria-hidden="true"></span><span class="theme-ico theme-ico-moon" data-icon="moon" data-icon-size="18" aria-hidden="true"></span></button>
+        <!-- 進行とコードを同じ読み方にする。上位（進行 / コード）→ カテゴリ → 的。
+             的は押すと入力位置に置かれる。選んでから置くボタンを押す形にしない
+             （docs/design.md「コードを置く帯」）。 -->
+        <div class="topbar-chords" id="ed-chords" hidden>
+            <div class="chordbar-cats" id="ed-chord-cats" role="tablist" aria-label="コードの種類">
+              <span class="chordbar-mode" id="ed-chord-mode" role="group" aria-label="置くもの"></span>
+              <span class="chordbar-dash" aria-hidden="true"></span>
+              <span class="chordbar-catlist" id="ed-chord-catlist"></span>
+              <span class="chordbar-note">押すと入力位置から置かれます（Ctrl+Z で戻せます）</span>
+            </div>
+            <div class="chordbar-mods" id="ed-chord-mods">
+              <label class="selbox sm"><span class="selcap">ルート</span><span class="selv"><select id="ed-chord-root" title="ルート音"></select></span></label>
+              <label class="selbox sm"><span class="selcap">分数</span><span class="selv"><select id="ed-chord-bass" title="ベース音（分数コード）"></select></span></label>
+              <label class="selbox sm"><span class="selcap">転回</span><span class="selv"><select id="ed-chord-inv" title="転回"></select></span></label>
+              <label class="selbox sm"><span class="selcap">オクターブ</span><span class="selv"><select id="ed-chord-oct" title="オクターブ"></select></span></label>
+            </div>
+            <div class="chordbar-chips" id="ed-chord-chips"></div>
         </div>
-        <!-- コードは 1 列。ルートのセレクトに「・I」のようにこのキーでの度数を出すので、
-             どれがキーに合うコードかはチップを並べなくても読める。分数はベースのセレクト。
-             積み方と詳細ポップオーバーは、種類・転回・オクターブのセレクトに吸収した。 -->
-        <details class="topbar-chords-fold" id="ed-chords-fold">
-          <summary>コード・進行を置く</summary>
-        <div class="topbar-chords">
-          <div class="ed-group">
-            <span class="ed-label">コード</span>
-            <span class="selbox sm"><span class="selv"><select id="ed-chord-root" title="ルート音（・のあとは、このキーでの度数）"></select></span></span>
-            <span class="selbox sm"><span class="selv"><select id="ed-chord-type" title="コードの種類"></select></span></span>
-            <span class="selbox sm"><span class="selv"><select id="ed-chord-bass" title="ベース音（分数コード）"></select></span></span>
-            <span class="selbox sm"><span class="selv"><select id="ed-chord-inv" title="転回"></select></span></span>
-            <span class="selbox sm"><span class="selv"><select id="ed-chord-oct" title="オクターブ"></select></span></span>
-            <button class="btn ghost icon-btn ed-chord-add-btn" id="ed-chord-add" title="このコードをキャレット位置に置く"><span data-icon="plus" data-icon-size="15"></span>コードを置く</button>
-          </div>
-          <div class="ed-group">
-            <span class="selbox sm"><span class="selv"><select id="ed-prog" title="コード進行"></select></span></span>
-            <button class="btn ghost icon-btn ed-chord-add-btn" id="ed-prog-add" title="コード進行をまとめて置く"><span data-icon="plus" data-icon-size="15"></span>進行を置く</button>
-          </div>
-        </div>
-        </details>
       </header>
       <div class="card ed-card">
                 <!-- 楽譜の状態とパート追加は楽譜の「上」。下に置くと楽譜と鍵盤の間に
                      帯ができて、楽譜が鍵盤まで届かなくなる。 -->
+                <!-- 基本の画面は「全体」。ロールと楽譜は、全体のブロックから降りていく先。
+                     降りたら戻る道が要る（docs/design.md「全体が基本の画面」）。 -->
                 <div class="ed-staff-bar">
-                  <!-- 編集はロール（DTM）で行い、楽譜はそこから組み立てた見るだけの表示 -->
-                  <div class="viewsel ed-viewsel" role="group" aria-label="表示">
-                    <button class="viewsel-btn active" id="ed-view-roll" type="button" title="ピアノロールで編集する">ロール</button>
-                    <button class="viewsel-btn" id="ed-view-arrange" type="button" title="全パートを見て、小節のかたまりを動かす">全体</button>
-                    <button class="viewsel-btn" id="ed-view-score" type="button" title="組み上がった楽譜を見る">楽譜</button>
-                  </div>
-                  <label class="selbox sm roll-only" title="置く音が吸い付く刻み"><span class="selcap">刻み</span><span class="selv"><select id="ed-roll-grid">
-                    <option value="1">4分</option><option value="0.5">8分</option>
-                    <option value="0.25" selected>16分</option><option value="0.125">32分</option>
-                    <option value="0.3333">3連</option></select></span></label>
-                  <div class="stepper stepper-sm zoom-only" title="横の倍率">
-                    <button class="step-btn" id="ed-zoom-out" type="button" aria-label="縮小"><span data-icon="minus" data-icon-size="14"></span></button>
-                    <span id="ed-zoom-label">100%</span>
-                    <button class="step-btn" id="ed-zoom-in" type="button" aria-label="拡大"><span data-icon="plus" data-icon-size="14"></span></button>
-                  </div>
-                  <label class="selbox sm" title="音を入れるパート"><span class="selcap">入力先</span><span class="selv"><select id="ed-part-sel"></select></span></label>
+                  <button class="ed-back" id="ed-back" type="button" hidden><span data-icon="chevronLeft" data-icon-size="14" aria-hidden="true"></span>全体へ戻る</button>
                   <p class="ed-status" id="ed-status"></p>
                   <span class="ed-hint-keys"></span>
-                  <!-- 再生・停止・メトロノームは楽譜のすぐ上。文字を外して丸いアイコンだけにし、
-                       文言は aria-label と title が持つ。 -->
-                  <div class="seg ed-undo-seg">
-                    <button class="seg-btn" id="ed-undo" title="元に戻す (Ctrl+Z)" disabled><span data-icon="undo" data-icon-size="15"></span></button>
-                    <button class="seg-btn" id="ed-redo" title="やり直す (Ctrl+Y / Ctrl+Shift+Z)" disabled><span data-icon="redo" data-icon-size="15"></span></button>
-                  </div>
-                  <div class="transport">
-                    <button class="btn icon-only" id="ed-play" aria-label="再生" title="再生 (Space)。音符を選ぶとその位置から再生します"><span data-icon="play" data-icon-size="16"></span></button>
-                    <button class="btn ghost icon-only" id="ed-stop" aria-label="停止" title="停止 (Space / Esc)"><span data-icon="stop" data-icon-size="16"></span></button>
-                    <button class="ctl metro-toggle icon-only" id="metro-toggle" type="button" aria-pressed="false" aria-label="メトロノーム" title="メトロノーム オン/オフ（曲のテンポで鳴ります）"><span class="metro-ico" data-icon="metro" data-icon-size="16" aria-hidden="true"></span></button>
-                  </div>
-                  <button class="btn quiet icon-btn ed-part-add-btn" id="ed-part-add" type="button" title="パート（楽器の段）を追加"><span data-icon="plus" data-icon-size="14"></span>パートを追加</button>
                 </div>
                 <div class="roll-wrap" id="ed-roll"></div>
                 <div class="arr-wrap" id="ed-arrange" hidden></div>
@@ -185,7 +209,7 @@
   <!-- ===== AI生成ドロワー ============================================
        作曲は「制作の中の機能」なので、モードではなくドロワーで開く。
        生成した曲はそのまま今の楽譜へ取り込める。 -->
-  <div class="drawer" id="drawer-ai" hidden role="tabpanel" aria-labelledby="tab-ai">
+  <div class="drawer" id="drawer-ai" hidden aria-labelledby="drawer-ai-title">
     <div class="drawer-head">
       <h2 id="drawer-ai-title">AI生成</h2>
       <button class="drawer-close" data-close="drawer-ai" type="button" aria-label="閉じる"><span data-icon="close" data-icon-size="16"></span></button>
@@ -220,7 +244,7 @@
 
   <!-- ===== 音楽Tipsドロワー ==========================================
        コード学習はカリキュラムではなく「作りながら引く参照物」として扱う。 -->
-  <div class="drawer drawer-wide" id="drawer-tips" hidden role="tabpanel" aria-labelledby="tab-tips">
+  <div class="drawer drawer-wide" id="drawer-tips" hidden aria-labelledby="drawer-tips-title">
     <div class="drawer-head">
       <h2 id="drawer-tips-title">音楽Tips</h2>
       <button class="drawer-close" data-close="drawer-tips" type="button" aria-label="閉じる"><span data-icon="close" data-icon-size="16"></span></button>

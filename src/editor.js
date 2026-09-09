@@ -6,8 +6,9 @@
 // 楽譜ライブラリ（localStorage。エディタ・AI生成で共用）
 //
 // 曲データ:
-//   { id, title, tonicPc, mode, timeSig, bpm, parts:[part...], updatedAt }
-//   part = { id, name, inst, clef, roll:[rollNote...] }
+//   { id, title, tonicPc, mode, timeSig, bpm, loop:{from,to}|null, parts:[part...], updatedAt }
+//   part  = { id, name, inst, clef, mute, solo, blocks:[block...] }
+//   block = { id, at, len, roll:[rollNote...] }   … src/roll.js
 //   rollNote = { midi, at, dur, vel?, dyn?, artic?, label?, tup? }  … src/roll.js
 //
 // 正本はロール（絶対時刻）。楽譜は rollToNotes で毎回組み立てる見る専用の表示で、
@@ -36,7 +37,8 @@ function edNewPart(inst, name) {
     name: name || instLabel(key),
     inst: key,
     clef: instClef(key),
-    roll: [],
+    // 足したてのパートは空。ブロックは全体画面でなぞって作る
+    blocks: [],
   };
 }
 
@@ -143,6 +145,18 @@ const ED_ARTICS = {
 
 // 読み込んだ曲データを検証・整形して安全な曲オブジェクトにする（不正値は既定へ丸める）。
 // id/updatedAt は付けない（保存時に新規採番）。壊れた音符は loadSong 側で休符に正規化される。
+// ループ区間。壊れた値・裏返った値は捨てる（無効な区間で再生が止まらなくなるのを防ぐ）
+function edLoopOf(v) {
+  if (!v || typeof v !== "object") return null;
+  const from = Number(v.from), to = Number(v.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  const a = Math.max(0, Math.min(from, to)), b = Math.max(from, to);
+  return b - a < 0.25 ? null : { from: a, to: b };
+}
+
+// 使い捨ての id。パートにもブロックにも要る
+function edNewId() { return Math.random().toString(36).slice(2, 10); }
+
 function edSanitizeSong(raw) {
   if (!raw || typeof raw !== "object") return null;
   const num = (v, d, lo, hi) => {
@@ -197,6 +211,26 @@ function edSanitizeSong(raw) {
   const byTime = (a, b) => a.at - b.at || a.midi - b.midi;
   // ロールがあればそれを、無ければ記譜の形（notes / notes2）から移す。
   // タイは長さに畳まれ、声部は 1 本の列に混ざる（どちらも楽譜側で組み直される）。
+  // ブロックへの移行。平らな roll しか無い古いデータは、
+  // **パートごとに 1 つの大きなブロック**にする（曲の頭から末尾まで）。
+  // 細かく割らないのは、勝手に切ると「ここで切れているのはなぜか」が説明できないから。
+  // 切りたいところは、あとから手で切れる。
+  const blocksOf = (p, barBeats) => {
+    if (Array.isArray(p.blocks)) {
+      return p.blocks.map((b) => {
+        if (!b || typeof b !== "object") return null;
+        const roll = rollOf(b);
+        const at = Math.max(0, num(b.at, 0));
+        const len = Math.max(barBeats, num(b.len, barBeats));
+        return { id: typeof b.id === "string" && b.id ? b.id.slice(0, 32) : edNewId(), at, len, roll };
+      }).filter(Boolean).sort((a, b) => a.at - b.at);
+    }
+    const roll = rollOf(p);
+    if (!roll.length) return [];
+    const end = rollEnd(roll);
+    const len = Math.max(barBeats, Math.ceil(end / barBeats) * barBeats);
+    return [{ id: edNewId(), at: 0, len, roll }];
+  };
   const rollOf = (p) => {
     if (Array.isArray(p.roll)) return p.roll.map(rollNote).filter(Boolean).sort(byTime);
     const v0 = rollFromNotesTied(track(p.notes), edTiedMidis);
@@ -205,6 +239,7 @@ function edSanitizeSong(raw) {
   };
 
   // パート。新形式（parts）があればそれを、無ければ旧形式（treble/chord/bass）から移行する。
+  const barBeats = edBarBeats({ timeSig: ED_TIME_SIGS[raw.timeSig] ? raw.timeSig : "4/4" });
   let parts = [];
   if (Array.isArray(raw.parts) && raw.parts.length) {
     parts = raw.parts.slice(0, ED_MAX_PARTS).map((p) => {
@@ -215,7 +250,10 @@ function edSanitizeSong(raw) {
         name: (typeof p.name === "string" && p.name.trim()) ? p.name.trim().slice(0, 24) : instLabel(inst),
         inst,
         clef: ED_CLEFS[p.clef] ? p.clef : instClef(inst),
-        roll: rollOf(p),
+        // 鳴らすかどうか。曲に属する状態なので保存する（次に開いても同じ聞こえ方になる）
+        mute: !!p.mute,
+        solo: !!p.solo,
+        blocks: blocksOf(p, barBeats),
       };
     }).filter(Boolean);
   } else if (raw.treble || raw.chord || raw.bass) {
@@ -233,6 +271,8 @@ function edSanitizeSong(raw) {
     tonicPc: ((Math.round(num(raw.tonicPc, 0)) % 12) + 12) % 12,
     mode: raw.mode === "minor" ? "minor" : "major",              // 長調 / 短調
     timeSig: ED_TIME_SIGS[raw.timeSig] ? raw.timeSig : "4/4",    // 拍子
+    // 繰り返す区間（拍）。選択とは別に持つ ＝ なぞって選び直してもループは動かない
+    loop: edLoopOf(raw.loop),
     bpm: Math.round(num(raw.bpm, 110, 30, 300)),
     parts,
   };
@@ -308,9 +348,10 @@ function songToStaffSpecs(song) {
   const parts = song.parts || [];
   // ロールが正本。楽譜はここで組み立てる（声部の割り振りとタイは rollToNotes が決める）。
   const sum = (arr) => (arr || []).reduce((s, n) => s + (n.beats || 0), 0);
-  const lens = parts.map((p) => rollEnd(p.roll));
+  const flat = parts.map(partNotes);
+  const lens = flat.map(rollEnd);
   const total = Math.max(barBeats, Math.ceil(Math.max(0, ...lens) / barBeats) * barBeats);
-  const derived = parts.map((p) => rollToNotes(p.roll || [], { totalBeats: total }));
+  const derived = flat.map((r) => rollToNotes(r, { totalBeats: total }));
   const pad = (arr, cur) => {
     const out = arr.map(toSpec);
     // 手動タイ: note[i] から次へ延ばす音があれば、note[i+1] のスペックに
@@ -446,7 +487,9 @@ class EditorMode {
     this.redoStack = [];
 
     this.lastDeleted = null;     // 直近に削除した曲（「元に戻す」用）
-    this.view = "roll";          // 編集はロール、楽譜は見るだけ
+    this.loopOn = false;         // 繰り返すか。区間は曲が持つ（song.loop）
+    this.blockId = null;         // ロールで開いているブロック（全体画面で選ぶ）
+    this.view = "arrange";       // 基本の画面。ロールと楽譜はここから降りる先
     this.chordOct = 4;
     this.findElements();
     this.bindToolbar();
@@ -460,7 +503,6 @@ class EditorMode {
     this.songListEl = document.getElementById("ed-song-list");
     this.restoreEl = document.getElementById("ed-restore");
     this.restoreLabel = document.getElementById("ed-restore-label");
-    this.titleInput = document.getElementById("ed-title");
     this.keySel = document.getElementById("ed-key");
     this.bpmLabel = document.getElementById("ed-bpm-label");
     this.modeSel = document.getElementById("ed-mode");        // 長調 / 短調
@@ -495,8 +537,14 @@ class EditorMode {
       o.value = k; o.textContent = v.label;
       this.timeSigSel.appendChild(o);
     });
+    // パートの管理は全体画面の操作盤に一本化してある。ここから足すと楽器が勝手に決まるので、
+    // 「足す場所へ連れて行く」だけにする（入口を 2 つ持たない）。
     const partAdd = document.getElementById("ed-part-add");
-    if (partAdd) partAdd.addEventListener("click", () => this.addPart());
+    if (partAdd) partAdd.addEventListener("click", () => {
+      this.setView("arrange");
+      const sel = document.querySelector(".arr-add-inst");
+      if (sel) sel.focus();
+    });
     // 楽譜に入力するか / 試し弾きか
     this.kbdInputBtn = document.getElementById("kbd-input");
     if (this.kbdInputBtn) {
@@ -522,15 +570,15 @@ class EditorMode {
     });
   }
 
-  // 曲そのものの属性（題名・キー・長短・拍子・テンポ）
+  // 題名を変える。一覧の行から呼ばれる（上端に専用の欄は無い）
+  renameSong(text) {
+    if (!this.song) return;
+    this.song.title = String(text || "").trim() || "無題の楽譜";
+    this.save();
+  }
+
+  // 曲そのものの属性（キー・長短・拍子・テンポ）
   bindSongProps() {
-    this.titleInput.addEventListener("input", () => {
-      if (!this.song) return;
-      this.song.title = this.titleInput.value.trim() || "無題の楽譜";
-      this.save();
-      const t = this.songListEl.querySelector(`.ed-song-item[data-id="${this.song.id}"] .ed-song-title`);
-      if (t) t.textContent = this.song.title;
-    });
     this.keySel.addEventListener("change", () => {
       if (!this.song) return;
       this.pushUndo();
@@ -582,11 +630,14 @@ class EditorMode {
     document.getElementById("ed-play").addEventListener("click", () => this.play());
     document.getElementById("ed-stop").addEventListener("click", () => this.stopPlay());
 
-    // 表示の切り替え。編集はロール側だけで、楽譜は組み上がりを見るためのもの。
-    [["ed-view-roll", "roll"], ["ed-view-arrange", "arrange"], ["ed-view-score", "score"]].forEach(([id, v]) => {
-      const b = document.getElementById(id);
-      if (b) b.addEventListener("click", () => this.setView(v));
-    });
+    // ロールと楽譜は全体から降りる先なので、戻る道をここで持つ
+    const back = document.getElementById("ed-back");
+    if (back) back.addEventListener("click", () => this.setView("arrange"));
+    // コードの帯は丸ボタンで開閉する
+    const chordBtn = document.getElementById("ed-chords-btn");
+    if (chordBtn) chordBtn.addEventListener("click", () => this.toggleChords());
+    const loopBtn = document.getElementById("ed-loop");
+    if (loopBtn) loopBtn.addEventListener("click", () => this.toggleLoop());
     // キーボードショートカット（エディタ表示中のみ）
     window.addEventListener("keydown", (e) => this.onKeydown(e));
     document.addEventListener("click", () => this.closePartPop());
@@ -674,9 +725,21 @@ class EditorMode {
       item.dataset.id = s.id;
       const main = document.createElement("div");
       main.className = "ed-song-main";
-      const t = document.createElement("span");
+      // 題名は一覧の行で直す。上端に専用の欄を持たない（曲は一覧に属するもので、
+      // いま開いている曲の設定ではない）。開いている曲だけ直せる。
+      const cur = this.song && s.id === this.song.id;
+      const t = document.createElement(cur ? "input" : "span");
       t.className = "ed-song-title";
-      t.textContent = s.title || "無題の楽譜";
+      if (cur) {
+        t.value = s.title || "";
+        t.placeholder = "無題の楽譜";
+        t.maxLength = 48;
+        t.title = "曲名";
+        t.addEventListener("click", (e) => e.stopPropagation());
+        t.addEventListener("input", () => this.renameSong(t.value));
+      } else {
+        t.textContent = s.title || "無題の楽譜";
+      }
       const bars = Math.max(1, Math.ceil(songEnd(s) / edBarBeats(s)));
       const d = new Date(s.updatedAt || Date.now());
       const m = document.createElement("span");
@@ -709,7 +772,7 @@ class EditorMode {
   cleanupIfEmpty(song) {
     if (!song) return false;
     const untitled = !song.title || song.title === "無題の楽譜";
-    if (!untitled || (song.parts || []).some((pt) => pt.roll && pt.roll.length)) return false;
+    if (!untitled || (song.parts || []).some((pt) => (pt.blocks || []).length)) return false;
     ScoreLibrary.remove(song.id);
     return true;
   }
@@ -723,7 +786,7 @@ class EditorMode {
     // 記譜の形（notes / notes2）からロールへの移行も、壊れた音符の正規化もそこが持つ。
     // 移行した形はそのまま保存し直す（次からは移行が走らない）。
     const clean = edSanitizeSong(s);
-    const migrated = !clean || !Array.isArray(s.parts) || s.parts.some((pt) => pt && !Array.isArray(pt.roll));
+    const migrated = !clean || !Array.isArray(s.parts) || s.parts.some((pt) => pt && !Array.isArray(pt.blocks));
     if (clean) { clean.id = s.id; clean.updatedAt = s.updatedAt; }
     const song = clean || { ...s, parts: [edNewPart("piano", "パート 1")] };
     delete song.treble; delete song.chord; delete song.bass;
@@ -737,7 +800,6 @@ class EditorMode {
     if (this.arr) { this.arr.sel = null; }
     this.undoStack = []; this.redoStack = [];
     this.updateUndoBtns();
-    this.titleInput.value = s.title || "";
     // 拍子・長短は後から足した項目なので、古いデータには無い。既定へ寄せてから反映する。
     s.mode = s.mode === "minor" ? "minor" : "major";
     s.timeSig = ED_TIME_SIGS[s.timeSig] ? s.timeSig : "4/4";
@@ -877,24 +939,19 @@ class EditorMode {
   // 編集はロール、楽譜は組み上がりを見るだけ。切り替えても持っているデータは 1 つ。
   setView(v) {
     this.view = ["roll", "arrange", "score"].includes(v) ? v : "roll";
-    const btn = (id, on) => {
-      const b = document.getElementById(id);
-      if (b) { b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
-    };
     // 刻み（スナップ）は音を置くロールだけの操作。倍率はロールと全体の両方が持つ
     document.querySelectorAll(".roll-only").forEach((el) => { el.hidden = this.view !== "roll"; });
     document.querySelectorAll(".zoom-only").forEach((el) => { el.hidden = !this.zoomView(); });
+    const back = document.getElementById("ed-back");
+    if (back) back.hidden = this.view === "arrange";
     const hint = document.querySelector(".ed-hint-keys");
     if (hint) hint.textContent = this.view === "roll"
       ? "空きを押して置く ／ つかんで動かす ／ 右端で長さ"
       : this.view === "arrange"
         ? "なぞって小節のかたまりを選ぶ ／ Ctrl+C・V で写す ／ パート名で入力先を切り替え"
         : "ロールで編集した結果を組み上げた楽譜です";
-    [["roll", this.rollEl, "ed-view-roll"], ["arrange", this.arrEl, "ed-view-arrange"],
-     ["score", this.staffEl, "ed-view-score"]].forEach(([name, el, id]) => {
-      const on = this.view === name;
-      if (el) el.hidden = !on;
-      btn(id, on);
+    [["roll", this.rollEl], ["arrange", this.arrEl], ["score", this.staffEl]].forEach(([name, el]) => {
+      if (el) el.hidden = this.view !== name;
     });
     this.render();
   }
@@ -918,7 +975,121 @@ class EditorMode {
     this.renderArrange();
     this.renderPartTags();
     this.refreshPartSel();
+    this.refreshRoundLabels();
     this.updateStatus();
+  }
+
+  // ---- いま編集しているブロック ----
+  // ロールは「そのブロックの中」を編集する画面。どのブロックかは全体画面で選んで決まる。
+  // 選ばれていない／消えたときは、入力先パートの先頭のブロックへ落とす。
+  curBlock() {
+    const pt = this.curPart();
+    if (!pt || !pt.blocks || !pt.blocks.length) return null;
+    const hit = pt.blocks.find((b) => b.id === this.blockId);
+    return hit || pt.blocks[0];
+  }
+
+  // いま開いているブロックの頭（曲の頭からの拍）。ロールの位置を曲の位置へ直すのに使う
+  curBlockAt() { const b = this.curBlock(); return b ? b.at : 0; }
+
+  // 空のブロックを足す（全体画面で空きをなぞる）
+  addBlock(partIndex, at, len) {
+    const pt = this.song && this.song.parts[partIndex];
+    if (!pt) return;
+    const bb = edBarBeats(this.song);
+    this.pushUndo();
+    if (!Array.isArray(pt.blocks)) pt.blocks = [];
+    const b = { id: edNewId(), at: Math.max(0, at), len: Math.max(bb, len), roll: [] };
+    pt.blocks.push(b);
+    pt.blocks.sort((x, y) => x.at - y.at);
+    this.setTrack(partIndex);
+    this.blockId = b.id;
+    if (this.arr) this.arr.selBlocks = new Set([b.id]);
+    this.save(); this.render();
+  }
+
+  // ブロックを開く（全体画面の「編集」から呼ばれる）
+  openBlock(partIndex, blockId) {
+    this.setTrack(partIndex);
+    this.blockId = blockId;
+    if (this.roll) { this.roll.sel.clear(); this.roll.setAt(0); }
+    this.setView("roll");
+  }
+
+  // ---- ループ ----
+  // 区間は曲が持ち（保存される）、オン/オフは画面の状態。
+  // 区間が無いままオンにしたら曲全体を繰り返す ＝ 押しても何も起きない、を作らない。
+  toggleLoop(on) {
+    this.loopOn = on == null ? !this.loopOn : !!on;
+    this.refreshLoopBtn();
+    if (this.playCtl) this.play();          // 再生中なら効かせ直す
+    if (this.arr) this.arr.render();
+  }
+
+  refreshLoopBtn() {
+    const b = document.getElementById("ed-loop");
+    if (!b) return;
+    b.classList.toggle("on", !!this.loopOn);
+    b.setAttribute("aria-pressed", this.loopOn ? "true" : "false");
+  }
+
+  // 繰り返す範囲（拍）。区間が無ければ曲全体
+  loopRange() {
+    if (!this.loopOn || !this.song) return null;
+    const lp = this.song.loop;
+    if (lp) return { from: lp.from, to: lp.to };
+    const end = songEnd(this.song);
+    return end > 0 ? { from: 0, to: end } : null;
+  }
+
+  // 全体画面の目盛りをなぞって区間を決める
+  setLoopRange(fromBeat, toBeat) {
+    if (!this.song) return;
+    this.song.loop = edLoopOf({ from: fromBeat, to: toBeat });
+    if (this.song.loop && !this.loopOn) this.loopOn = true;   // 引いたのに鳴らない、を作らない
+    this.refreshLoopBtn();
+    this.save();
+    if (this.arr) this.arr.render();
+    if (this.playCtl) this.play();
+  }
+
+  clearLoopRange() {
+    if (!this.song) return;
+    this.song.loop = null;
+    this.save();
+    if (this.arr) this.arr.render();
+  }
+
+  // コードの帯。丸ボタンの「オンである」と、帯の出し入れを 1 か所で持つ
+  toggleChords(on) {
+    const band = document.getElementById("ed-chords");
+    const btn = document.getElementById("ed-chords-btn");
+    if (!band) return;
+    const next = on == null ? band.hidden : !!on;
+    band.hidden = !next;
+    if (btn) { btn.classList.toggle("on", next); btn.setAttribute("aria-pressed", next ? "true" : "false"); }
+  }
+
+  // 丸ボタンに出す「いまの値」。ボタン自身が値を名乗るので、開かなくても読める
+  refreshRoundLabels() {
+    const set = (id, text) => {
+      const b = document.getElementById(id);
+      const t = b && b.querySelector("b");
+      if (t) t.textContent = text;
+    };
+    const s = this.song;
+    if (s) {
+      const key = this.keySel && this.keySel.selectedOptions[0];
+      set("rb-key", (key ? key.textContent : "C") + (s.mode === "minor" ? "m" : ""));
+      set("rb-time", s.timeSig || "4/4");
+      set("rb-bpm", String(s.bpm || 110));
+      const pt = s.parts[this.track];
+      set("rb-part", pt ? pt.name : "—");
+    }
+    const g = document.getElementById("ed-roll-grid");
+    if (g && g.selectedOptions[0]) set("rb-grid", g.selectedOptions[0].textContent);
+    const z = document.getElementById("ed-zoom-label");
+    if (z) set("rb-zoom", z.textContent);
   }
 
   // 倍率を持つ画面（ロールと全体）。楽譜は組み上がりを見るだけなので持たない
@@ -933,6 +1104,7 @@ class EditorMode {
     const now = this.view === "arrange" ? v.barW : v.beatW;
     const base = this.view === "arrange" ? 92 : 56;
     el.textContent = Math.round(now / base * 100) + "%";
+    this.refreshRoundLabels();
   }
 
   // 入力先パートの選択肢を、いまの曲に合わせて作り直す。
@@ -980,15 +1152,18 @@ class EditorMode {
     if (!this.statusEl) return;
     if (!this.song) { this.statusEl.innerHTML = ""; return; }
     const bb = edBarBeats(this.song);
-    const bars = Math.max(1, Math.ceil(songEnd(this.song) / bb));
-    const beat = this.roll ? this.roll.at : 0;
+    // ロールはブロックの中を見せる画面なので、長さもそのブロックのもの。
+    // 入力位置は曲の頭から数える（ブロックの中で 1 小節目と出すと、全体画面と食い違う）
+    const blk = this.view === "roll" ? this.curBlock() : null;
+    const bars = Math.max(1, Math.ceil((blk ? blk.len : songEnd(this.song)) / bb));
+    const beat = (this.roll ? this.roll.at : 0) + (blk ? blk.at : 0);
     const pos = `${Math.floor(beat / bb) + 1}小節 ${(beat % bb) + 1}拍目`;
     const cell = (label, value, mod) =>
       `<span class="ed-stat${mod ? " " + mod : ""}"><span class="ed-stat-k">${label}</span>` +
       `<span class="ed-stat-v">${value}</span></span>`;
     // 入力先と置く長さは操作側（入力先の欄・ロールのドラッグ）に出ているので繰り返さない
     this.statusEl.innerHTML =
-      cell("長さ", `${bars} 小節`) +
+      cell(blk ? "ブロック" : "長さ", `${bars} 小節`) +
       cell("入力位置", pos, "ed-stat-caret");
   }
 
@@ -1040,11 +1215,13 @@ class EditorMode {
   // ---- パート（楽器ごとの段）の管理 ----
   // パートを1つ足す。楽器は「まだ使っていないもの」を優先して選ぶ
   // （同じ楽器を2つ足すのも普通なので、埋まっていたらピアノに戻す）。
-  addPart() {
+  // 楽器を渡さなければ、まだ使っていない楽器から選ぶ（前の挙動）。
+  // 画面からは楽器を選んでから呼ぶので、勝手に決まることはもう無い。
+  addPart(instKey) {
     if (!this.song) return;
     if (this.song.parts.length >= ED_MAX_PARTS) return;
     const used = new Set(this.song.parts.map((p) => p.inst));
-    const inst = PART_INSTRUMENTS.find((k) => !used.has(k)) || "piano";
+    const inst = INSTRUMENTS[instKey] ? instKey : (PART_INSTRUMENTS.find((k) => !used.has(k)) || "piano");
     this.pushUndo();
     const part = edNewPart(inst);
     // 同じ名前が並ぶと選びにくいので連番を添える
@@ -1061,6 +1238,20 @@ class EditorMode {
     this.song.parts.splice(i, 1);
     if (this.track >= this.song.parts.length) this.track = this.song.parts.length - 1;
     this.save(); this.render();
+  }
+
+  // 鳴らす / 鳴らさない。ソロが 1 つでもあれば、ソロでないパートは鳴らない（playback.js）。
+  // 再生中なら鳴らし直す — 押したのに次の再生まで変わらないと、効いたのか分からない。
+  togglePartSound(i, key) {
+    const pt = this.song && this.song.parts[i];
+    if (!pt || (key !== "mute" && key !== "solo")) return;
+    this.pushUndo();
+    pt[key] = !pt[key];
+    if (key === "solo" && pt.solo) pt.mute = false;   // ソロにしたのに無音、を作らない
+    this.save();
+    const wasPlaying = !!this.playCtl;
+    this.render();
+    if (wasPlaying) this.play();
   }
 
   // パートの属性（名前・楽器・音部記号）を変える。楽器を変えたら音部記号も既定へ合わせる。
@@ -1282,81 +1473,145 @@ class EditorMode {
 
   // ---- コードパレット ----
   // ルート/種類/オクターブ・ダイアトニック・進行の各コントロールを初期化する。
+  // 進行とコードを同じ読み方で置く帯（docs/design.md「コードを置く帯」）。
+  // 上位（進行 / コード）→ カテゴリ → 的。的は押すと入力位置に置かれる。
+  // ルート・分数・転回・オクターブは「押すたびに使い回す設定」なのでセレクトのまま。
   setupChordPalette() {
-    // コード入力のタブ（ダイアトニック／コード指定／進行）。一度に1つのパネルだけ見せる。
-
     this.chordRootSel = document.getElementById("ed-chord-root");
-    this.chordTypeSel = document.getElementById("ed-chord-type");
     this.chordOctSel = document.getElementById("ed-chord-oct");
     this.chordInvSel = document.getElementById("ed-chord-inv");
     this.chordBassSel = document.getElementById("ed-chord-bass");
-    this.chordAddBtn = document.getElementById("ed-chord-add");
-    this.progSel = document.getElementById("ed-prog");
-    this.progAddBtn = document.getElementById("ed-prog-add");
-    if (!this.chordRootSel) return;
+    this.modeEl = document.getElementById("ed-chord-mode");
+    this.catEl = document.getElementById("ed-chord-catlist");
+    this.chipEl = document.getElementById("ed-chord-chips");
+    this.modsEl = document.getElementById("ed-chord-mods");
+    if (!this.chordRootSel || !this.chipEl) return;
+
+    this.chordMode = "prog";                  // "prog" | "chord"
+    this.chordCat = PROGRESSION_CATS[0];
+    this.chordTypeCat = edChordTypeGroups()[0][0];
 
     for (let pc = 0; pc < 12; pc++) {
       const o = document.createElement("option");
       o.value = pc; o.textContent = NOTE_NAMES[pc];
-      o.dataset.name = NOTE_NAMES[pc];
       this.chordRootSel.appendChild(o);
     }
-    // ベース音（分数コード。「—」でルート）
     const bassNone = document.createElement("option");
-    bassNone.value = ""; bassNone.textContent = "分数なし";
+    bassNone.value = ""; bassNone.textContent = "なし";
     this.chordBassSel.appendChild(bassNone);
     for (let pc = 0; pc < 12; pc++) {
       const o = document.createElement("option");
       o.value = pc; o.textContent = "/ " + NOTE_NAMES[pc];
       this.chordBassSel.appendChild(o);
     }
-    // 種類はグループ分けして出す（数が増えたので平らな一覧では探せない）
-    edChordTypeGroups().forEach(([name, keys]) => {
-      const g = document.createElement("optgroup");
-      g.label = name;
-      keys.forEach((k) => {
-        const t = CHORD_TYPES[k];
-        const o = document.createElement("option");
-        o.value = k;
-        o.textContent = t.symbol ? `${t.label}（${t.symbol}）` : t.label;
-        g.appendChild(o);
-      });
-      this.chordTypeSel.appendChild(g);
-    });
     [2, 3, 4, 5].forEach((oc) => {
       const o = document.createElement("option");
       o.value = oc; o.textContent = oc === 4 ? "4（標準）" : String(oc);
       this.chordOctSel.appendChild(o);
     });
     this.chordOctSel.value = "4";
-    // 進行はカテゴリ（基本 / J-POP / ジャズ / ブルース / マイナー / モーダル / クラシック）で
-    // グループ分けする。数が増えたので、平らな一覧では目的の進行を見つけられないため。
-    PROGRESSION_CATS.forEach((cat) => {
-      const entries = Object.entries(PROGRESSIONS).filter(([, p]) => p.cat === cat);
-      if (!entries.length) return;
-      const g = document.createElement("optgroup");
-      g.label = cat;
-      entries.forEach(([k, p]) => {
-        const o = document.createElement("option");
-        o.value = k; o.textContent = progLabel(p); o.title = p.desc || "";
-        o.dataset.name = p.name || p.roman;
-        o.dataset.deg = p.name ? p.roman : "";
-        g.appendChild(o);
-      });
-      this.progSel.appendChild(g);
-    });
 
     this.chordOctSel.addEventListener("change", () => {
       this.chordOct = parseInt(this.chordOctSel.value, 10) || 4;
       this.refreshChordRootMarks();
     });
-    // 転回形の選択肢は構成音数（トライアド=3, 7th=4, 9th=5）とコード名で変わるので都度組み直す
-    this.chordTypeSel.addEventListener("change", () => this.refreshChordInvOptions());
-    this.chordRootSel.addEventListener("change", () => this.refreshChordInvOptions());
-    this.refreshChordInvOptions();
-    this.chordAddBtn.addEventListener("click", () => this.addBuiltChord());
-    this.progAddBtn.addEventListener("click", () => this.insertProgression(this.progSel.value));
+    // ルート・分数を変えると、的に出る「実際に鳴るコード名」も変わる
+    this.chordRootSel.addEventListener("change", () => { this.refreshChordInvOptions(); this.fillChordChips(); });
+    this.chordBassSel.addEventListener("change", () => this.fillChordChips());
+    this.fillChordBar();
+  }
 
+  // 上位の切り替えとカテゴリのタブ。押すと的を組み直す
+  fillChordBar() {
+    const tab = (label, on, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chordbar-tab" + (on ? " on" : "");
+      b.textContent = label;
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.addEventListener("click", fn);
+      return b;
+    };
+    this.modeEl.innerHTML = "";
+    [["進行", "prog"], ["コード", "chord"]].forEach((pair) => {
+      this.modeEl.appendChild(tab(pair[0], this.chordMode === pair[1], () => {
+        this.chordMode = pair[1];
+        this.fillChordBar();
+      }));
+    });
+    this.catEl.innerHTML = "";
+    if (this.chordMode === "prog") {
+      PROGRESSION_CATS.forEach((c) => this.catEl.appendChild(tab(c, this.chordCat === c, () => {
+        this.chordCat = c; this.fillChordBar();
+      })));
+    } else {
+      edChordTypeGroups().forEach((g) => this.catEl.appendChild(tab(g[0], this.chordTypeCat === g[0], () => {
+        this.chordTypeCat = g[0]; this.refreshChordInvOptions(); this.fillChordBar();
+      })));
+    }
+    // 設定のセレクトはコードのときだけ。進行は度数で決まるのでルートを取らない
+    this.modsEl.hidden = this.chordMode !== "chord";
+    this.fillChordChips();
+  }
+
+  // 的。上段が名前、下段が「そのキー・そのルートで実際に鳴るコード名」。
+  // 度数（I–V–vi–IV）にしないのは、この画面の相手がコード名を知らない人だから。
+  fillChordChips() {
+    const chip = (name, sub, title, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chordbar-chip";
+      b.title = title || "";
+      b.disabled = !this.song;
+      const nm = document.createElement("b");
+      nm.textContent = name;
+      const sb = document.createElement("u");
+      sb.textContent = sub;
+      b.appendChild(nm); b.appendChild(sb);
+      b.addEventListener("click", fn);
+      return b;
+    };
+    this.chipEl.innerHTML = "";
+    if (this.chordMode === "prog") {
+      Object.keys(PROGRESSIONS).forEach((k) => {
+        const pr = PROGRESSIONS[k];
+        if (pr.cat !== this.chordCat) return;
+        this.chipEl.appendChild(chip(pr.name || pr.roman, this.progChordNames(pr), pr.desc,
+          () => this.insertProgression(k)));
+      });
+    } else {
+      const group = edChordTypeGroups().find((g) => g[0] === this.chordTypeCat);
+      (group ? group[1] : []).forEach((key) => {
+        const t = CHORD_TYPES[key];
+        this.chipEl.appendChild(chip(t.label, this.builtChordName(key), t.symbol || t.label,
+          () => this.addBuiltChord(key)));
+      });
+    }
+  }
+
+  // 進行が実際に鳴るときのコード名（そのキーで）。度数ではなく音で見せる
+  progChordNames(p) {
+    const tonic = this.song ? (this.song.tonicPc || 0) : 0;
+    return (p.chords || []).map((c) =>
+      makeChordName(this.pcNameInKey((tonic + c.semi) % 12, tonic), c.type)).join(" ");
+  }
+
+  // いま選んでいるルート・分数でその種類を置いたときのコード名
+  builtChordName(typeKey) {
+    const tonic = this.song ? (this.song.tonicPc || 0) : 0;
+    const rootPc = parseInt(this.chordRootSel.value, 10) || 0;
+    const plain = makeChordName(this.pcNameInKey(rootPc, tonic), typeKey);
+    const bv = this.chordBassSel ? this.chordBassSel.value : "";
+    return bv === "" ? plain : plain + "/" + this.pcNameInKey(parseInt(bv, 10), tonic);
+  }
+
+  // 転回の選択肢は構成音数で変わる。いま見ているカテゴリの先頭の種類を代表に使う
+  refreshChordInvOptions() {
+    const group = edChordTypeGroups().find((g) => g[0] === this.chordTypeCat);
+    const typeKey = (group && group[1][0]) || "maj";
+    const t = CHORD_TYPES[typeKey] || CHORD_TYPES.maj;
+    this.fillInvOptions(this.chordInvSel, t.intervals.length,
+      { rootPc: parseInt(this.chordRootSel.value, 10) || 0, typeKey });
   }
 
   // ルート/タイプと転回番号から、オンコード表記のコード名を作る（第1転回形の C なら "C/E"）。
@@ -1379,13 +1634,6 @@ class EditorMode {
       sel.appendChild(o);
     }
     sel.value = String(Math.max(0, Math.min(cur, count - 1)));
-  }
-
-  refreshChordInvOptions() {
-    const typeKey = this.chordTypeSel.value || "maj";
-    const t = CHORD_TYPES[typeKey] || CHORD_TYPES.maj;
-    this.fillInvOptions(this.chordInvSel, t.intervals.length,
-      { rootPc: parseInt(this.chordRootSel.value, 10) || 0, typeKey });
   }
 
 
@@ -1420,8 +1668,10 @@ class EditorMode {
   // ルートのセレクトに、このキーでの度数（I・ii…）を書き添える。
   // チップを 7 個並べる代わりに、どの音がキーに合うかをセレクトの中で示す
   // ＝「キーのコード」と「ほかのコード」を 1 つの操作にまとめるための仕掛け。
+  // ルートの選択肢に、このキーでの度数（・I など）を添える。
+  // どれがキーに合うコードかを、的を並べ替えずに読めるようにするため。
+  // 曲が替わればキーも替わるので、的の文字（実際に鳴るコード名）もここで作り直す。
   refreshChordRootMarks() {
-    const disabled = !this.song;
     if (this.chordRootSel && this.song) {
       const mark = {};
       for (let deg = 0; deg < 7; deg++) {
@@ -1431,11 +1681,9 @@ class EditorMode {
       [...this.chordRootSel.options].forEach((o) => {
         const pc = parseInt(o.value, 10);
         o.textContent = NOTE_NAMES[pc] + (mark[pc] ? "  ・" + mark[pc] : "");
-        o.dataset.deg = mark[pc] || "";
       });
     }
-    if (this.chordAddBtn) this.chordAddBtn.disabled = disabled;
-    if (this.progAddBtn) this.progAddBtn.disabled = disabled;
+    if (this.chipEl) this.fillChordChips();
   }
 
   // 選択位置の直後にコードを1つ挿入して選択・試聴する。
@@ -1453,11 +1701,10 @@ class EditorMode {
   }
 
   // 「コード」欄で選んだルート/種類/オクターブ/転回（＋分数ベース）のコードを挿入する。
-  addBuiltChord() {
+  addBuiltChord(typeKey) {
     if (!this.song) return;
     const tonic = this.song.tonicPc || 0;
     const rootPc = parseInt(this.chordRootSel.value, 10) || 0;
-    const typeKey = this.chordTypeSel.value || "maj";
     const inv = parseInt(this.chordInvSel.value, 10) || 0;
     const rootMidi = 12 * (this.chordOct + 1) + rootPc;
     const rootName = spellInKey(rootMidi, tonic).replace(/-?\d+$/, "");
@@ -1608,17 +1855,24 @@ class EditorMode {
     // 全体で小節のかたまりを選んでいれば、その頭から。ほかは入力位置から。
     // 「選んだ範囲を確かめる」つもりで Space を押したときに、見えていない場所から
     // 鳴り出さないようにする（入力位置は 2 つあるので、見ている側を優先する）。
-    const startBeat = this.onArrange() && this.arr.sel
+    const loop = this.loopRange();
+    const startBeat = loop ? loop.from
+      : this.onArrange() && this.arr.sel
       ? this.arr.sel.b0 * edBarBeats(this.song)
       : this.roll.at;
     this.playCtl = playSong(this.piano, this.song, this.host, {
       bpm,
       startBeat,
+      loop,
       scrollEl: this.staffEl,
       onEnd: () => {
         this.playCtl = null;
         if (this.roll) this.roll.setPlayhead(null);
         if (this.arr) this.arr.setPlayhead(null);
+        // 区間の終わりまで来たら、頭から鳴らし直す＝ループ。
+        // 止めたときは playCtl を先に落としてから onEnd が来るので、
+        // ここで loopRange() を見直せば「止めたのに鳴り続ける」は起きない。
+        if (this.active && this.loopRange()) setTimeout(() => { if (!this.playCtl) this.play(); }, 0);
       },
       onBeat: (b) => {
         if (this.roll) this.roll.setPlayhead(b);

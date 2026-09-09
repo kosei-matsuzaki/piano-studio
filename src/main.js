@@ -38,56 +38,38 @@ function switchMode(mode) {
 }
 document.body.dataset.mode = currentMode;
 
-// ---- 左の列のタブ（楽譜 / AI生成 / Tips）----
-// 楽譜はこの列の中に出る。AI生成と Tips は幅が要るのでドロワーとして左から出し、
-// 開いている間はそちらが鍵盤入力を受け取る。楽譜へ戻すとエディタへ戻る。
+// ---- AI生成 / 音楽Tips（右上の道具）----
+// どちらも曲づくりの本筋ではないので、曲の一覧と同じ列には並べない
+// （docs/design.md「別枠のものを並べない」）。幅が要るのでドロワーとして左から出し、
+// 開いている間はそちらが鍵盤入力を受け取る。閉じるとエディタへ戻る。
 const scrim = document.getElementById("drawer-scrim");
 const DRAWERS = {
   "drawer-ai": { btn: "tab-ai", mode: "compose" },
   "drawer-tips": { btn: "tab-tips", mode: "learn" },
 };
-const libTab = document.getElementById("tab-lib");
 let openDrawer = null;
-
-function markTab(btn, on) {
-  if (!btn) return;
-  btn.classList.toggle("on", on);
-  btn.setAttribute("aria-selected", on ? "true" : "false");
-}
 
 function setDrawer(id) {
   Object.entries(DRAWERS).forEach(([did, d]) => {
     const el = document.getElementById(did);
     const on = did === id;
     if (el) el.hidden = !on;
-    markTab(document.getElementById(d.btn), on);
+    const btn = document.getElementById(d.btn);
+    if (btn) {
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-expanded", on ? "true" : "false");
+    }
   });
-  markTab(libTab, !id);
   if (scrim) scrim.hidden = !id;
   document.body.classList.toggle("drawer-open", !!id);
   openDrawer = id;
   switchMode(id ? DRAWERS[id].mode : "editor");
 }
 
-// タブなので、選んであるものをもう一度押しても閉じない。楽譜へ戻すのが「閉じる」。
+// タブではなく開閉なので、開いているものをもう一度押したら閉じる。
 Object.entries(DRAWERS).forEach(([id, d]) => {
   const btn = document.getElementById(d.btn);
-  if (btn) btn.addEventListener("click", () => setDrawer(id));
-});
-if (libTab) libTab.addEventListener("click", () => setDrawer(null));
-
-// タブの帯の中は ←→ ↑↓ で移動する（畳むと縦に並ぶので両方受ける）。
-const tabStrip = ["tab-lib", "tab-ai", "tab-tips"].map((id) => document.getElementById(id));
-tabStrip.forEach((btn, i) => {
-  if (!btn) return;
-  btn.addEventListener("keydown", (e) => {
-    const step = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1
-      : (e.key === "ArrowLeft" || e.key === "ArrowUp") ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = tabStrip[(i + step + tabStrip.length) % tabStrip.length];
-    if (next) { next.focus(); next.click(); }
-  });
+  if (btn) btn.addEventListener("click", () => setDrawer(openDrawer === id ? null : id));
 });
 document.querySelectorAll("[data-close]").forEach((b) =>
   b.addEventListener("click", () => setDrawer(null)));
@@ -96,6 +78,81 @@ window.addEventListener("keydown", (e) => {
   // Esc はドロワーを閉じる。エディタ側の Esc（選択解除）より先に処理する。
   if (e.key === "Escape" && openDrawer) { e.preventDefault(); e.stopPropagation(); setDrawer(null); }
 }, true);
+
+// ---- 丸ボタンの列：値を持つものは触れると開く ----
+// ホバーで開き、クリック（Enter/Space も同じ）で固定する。ホバーだけにすると
+// タッチとキーボードで届かないので、必ずクリックでも開けるようにしてある。
+// 固定してあるものは、外を押すか Esc で閉じる。
+(function initRoundPops() {
+  const wraps = [...document.querySelectorAll(".rwrap[data-pop]")];
+  let pinned = null;
+  let hovered = null;
+
+  // セレクトの一覧（selectmenu.js）は body 直下に出る。ポップの外側だが「中の続き」なので、
+  // ここを外だと判定すると、選ぼうとした瞬間にポップごと閉じてしまう。
+  const inside = (w, el) => !!(w && el && (w.contains(el) || (el.closest && el.closest(".selmenu"))));
+  const menuOpen = () => typeof SelectMenu !== "undefined" && SelectMenu.isOpen();
+
+  const setOpen = (w, on) => {
+    w.classList.toggle("open", on);
+    const b = w.querySelector(".rbtn");
+    if (b) b.setAttribute("aria-expanded", on ? "true" : "false");
+  };
+  const unpin = () => { if (pinned) { setOpen(pinned, false); pinned = null; } };
+
+  wraps.forEach((w) => {
+    const btn = w.querySelector(".rbtn");
+    w.addEventListener("pointerenter", () => {
+      hovered = w;
+      if (!pinned && !menuOpen()) setOpen(w, true);
+    });
+    w.addEventListener("pointerleave", () => {
+      if (hovered === w) hovered = null;
+      // 一覧が開いている間は閉じない（一覧はポップの外に出るので、
+      // マウスがそちらへ移ると pointerleave が来る）
+      if (pinned !== w && !menuOpen()) setOpen(w, false);
+    });
+    if (btn) btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (pinned === w) { unpin(); return; }
+      unpin();
+      pinned = w;
+      setOpen(w, true);
+      // 開いたら中の最初の操作へフォーカスを移す（キーボードで辿り着けるように）
+      const first = w.querySelector("select, button, input");
+      if (first) first.focus();
+    });
+    // フォーカスが外れたら閉じる。ただし一覧へ移っただけのときは閉じない
+    w.addEventListener("focusout", () => {
+      setTimeout(() => {
+        if (pinned === w || menuOpen()) return;
+        if (!inside(w, document.activeElement)) setOpen(w, false);
+      }, 0);
+    });
+  });
+
+  // 外を押したら、開いているものは全部畳む。固定したものだけを見ていると、
+  // ホバーで開いたまま一覧へ手が移ったものが取り残される（マウスがもう戻ってこない）。
+  window.addEventListener("pointerdown", (e) => {
+    wraps.forEach((w) => {
+      if (!w.classList.contains("open")) return;
+      if (inside(w, e.target)) return;
+      setOpen(w, false);
+      if (pinned === w) pinned = null;
+    });
+  }, true);
+  // 一覧を閉じたあと、マウスがポップの外にあるなら畳む
+  // （一覧のせいで開けたままになっていたものを片づける）
+  window.addEventListener("pointerup", () => {
+    setTimeout(() => {
+      if (menuOpen()) return;
+      wraps.forEach((w) => { if (w !== pinned && w !== hovered) setOpen(w, false); });
+    }, 0);
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pinned && !menuOpen()) { e.stopPropagation(); unpin(); }
+  }, true);
+})();
 
 // ---- 左の列の開閉 ----
 // 楽譜の幅を最大化したいときに畳める。

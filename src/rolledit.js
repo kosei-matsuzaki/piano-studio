@@ -1,6 +1,6 @@
 // rolledit.js — ピアノロールの編集画面。
 //
-// 正本は part.roll（絶対時刻の 1 音 1 件）。ここが唯一の編集の入口で、
+// 編集するのは **1 つのブロックの中**（editor.curBlock()）。音はブロックの頭からの相対位置で、
 // 楽譜は roll.js が組み立てる見るだけの表示になる。
 //
 // 音は div で置く（canvas ではない）。数百個までなら十分速く、
@@ -33,10 +33,11 @@ class RollEditor {
   }
 
   // ---- 座標 ----
+  // 横の長さ＝ブロックの長さ。ブロックの中だけを見せる画面なので、外は描かない
   beats() {
     const bb = edBarBeats(this.ed.song);
-    const end = songEnd(this.ed.song);
-    return Math.max(bb * 2, Math.ceil((end + bb) / bb) * bb);
+    const b = this.block();
+    return b ? b.len : bb * 2;
   }
   get beatW() { return ROLL_ZOOM[this.zoom]; }
   xOf(beat) { return beat * this.beatW; }
@@ -51,11 +52,18 @@ class RollEditor {
     return { x: e.clientX - g.left, y: e.clientY - g.top };
   }
 
+  // いま編集しているブロック。無ければ null（描くものが無い）
+  block() { return this.ed.curBlock ? this.ed.curBlock() : null; }
+  // ブロックの頭（曲の頭からの拍）。目盛りと再生ヘッドはこのぶんずらして読む
+  origin() { const b = this.block(); return b ? b.at : 0; }
+
   rollOf(i) {
-    const pt = this.ed.song && this.ed.song.parts[i];
-    if (!pt) return [];
-    if (!Array.isArray(pt.roll)) pt.roll = [];
-    return pt.roll;
+    // i はパート番号だが、書き込み先はそのパートの「いま開いているブロック」だけ。
+    // ほかのパートは見えるだけなので、置き先は常に 1 つに絞られる。
+    const b = i === this.ed.track ? this.block() : null;
+    if (!b) return [];
+    if (!Array.isArray(b.roll)) b.roll = [];
+    return b.roll;
   }
 
   // ---- 描画 ----
@@ -116,7 +124,7 @@ class RollEditor {
       const mark = document.createElement("div");
       mark.className = "roll-tick";
       mark.style.left = this.xOf(b) + "px";
-      mark.textContent = String(Math.round(b / bb) + 1);
+      mark.textContent = String(Math.round((b + this.origin()) / bb) + 1);
       ruler.appendChild(mark);
     }
     ruler.addEventListener("pointerdown", (e) => {
@@ -146,9 +154,15 @@ class RollEditor {
     for (let b = 0; b <= total; b++) line(b, false);
     for (let b = 0; b <= total + 1e-6; b += bb) line(b, true);
     // 音。いま編集しているパートを主役に、ほかのパートは後ろへ引く
+    // 編集しているブロックの音と、同じ時間帯に鳴るほかのパートの音（見えるだけ）。
+    // ほかのパートを消すと「何に合わせて置いているのか」が分からなくなる。
+    const org = this.origin(), len = this.beats();
     (song.parts || []).forEach((pt, pi) => {
-      const range = rollRange(pt.roll);
-      (pt.roll || []).forEach((n) => grid.appendChild(this.noteEl(n, pi, range)));
+      const notes = pi === this.ed.track ? (this.rollOf(pi) || []).map((n) => ({ ...n, _src: n }))
+        : partNotes(pt).filter((n) => n.at + n.dur > org && n.at < org + len)
+            .map((n) => ({ ...n, at: n.at - org }));
+      const range = rollRange(notes);
+      notes.forEach((n) => grid.appendChild(this.noteEl(n._src || n, pi, range, n.at)));
     });
 
     this.caretEl = document.createElement("div");
@@ -166,11 +180,12 @@ class RollEditor {
     return grid;
   }
 
-  noteEl(n, pi, range) {
+  // at を別に受けるのは、ほかのパートの音を「ブロックの中の位置」に直して描くため
+  noteEl(n, pi, range, at) {
     const el = document.createElement("div");
     el.className = "roll-note" + (pi === this.ed.track ? "" : " other") + (this.sel.has(n) ? " sel" : "");
     rollPaintNote(el, pi, n.midi, range.lo, range.hi);
-    el.style.left = this.xOf(n.at) + "px";
+    el.style.left = this.xOf(at == null ? n.at : at) + "px";
     el.style.top = this.yOf(n.midi) + "px";
     const w = Math.max(6, this.xOf(n.dur) - 2);
     el.style.width = w + "px";
@@ -271,6 +286,7 @@ class RollEditor {
     this.drag = null;
     if (this.bandEl) this.bandEl.hidden = true;
     if (wasBand) { this.paint(); return; }
+    this.grow();
     this.ed.save();
     this.ed.render();
   }
@@ -307,6 +323,17 @@ class RollEditor {
     else if (x > this.el.scrollLeft + w - 120) this.el.scrollLeft = x - w + 120;
   }
 
+  // 置いた音がブロックからはみ出したら、小節単位で伸ばす。
+  // 「置けない」で止めず、置いたぶんだけ箱が育つ（決めた挙動）。
+  grow() {
+    const b = this.block();
+    if (!b) return;
+    const bb = edBarBeats(this.ed.song);
+    const need = rollEnd(b.roll);
+    if (need <= b.len) return;
+    b.len = Math.ceil(need / bb) * bb;
+  }
+
   // ---- 入力位置 ----
   // 鍵盤・コード・進行は、ここへ置かれて長さぶん進む。
   setAt(beat) {
@@ -323,6 +350,7 @@ class RollEditor {
     const dur = beats > 0 ? beats : (this.ed.curBeats || 1);
     (midis || []).forEach((m) => arr.push({ midi: m, at: this.at, dur, ...(extra || {}) }));
     this.setAt(this.at + dur);
+    this.grow();
     this.ed.save();
     this.ed.render();
   }
@@ -374,6 +402,7 @@ class RollEditor {
       this.rec = null;
     }
     if (L.map.size) this.setAt(L.at + L.dur);
+    this.grow();
     this.ed.save();
     this.ed.render();
   }
@@ -385,6 +414,7 @@ class RollEditor {
     this.ed.pushUndo();
     [...this.sel].forEach((n) => { const i = arr.indexOf(n); if (i >= 0) arr.splice(i, 1); });
     this.sel = new Set();
+    this.grow();
     this.ed.save();
     this.ed.render();
   }
@@ -404,6 +434,7 @@ class RollEditor {
     const put = this.clip.map((n) => ({ ...n, at: this.snap(this.at + n.at) }));
     arr.push(...put);
     this.sel = new Set(put);
+    this.grow();
     this.ed.save();
     this.ed.render();
   }
@@ -413,11 +444,14 @@ class RollEditor {
     this.paint();
   }
 
+  // 再生ヘッドは曲の頭からの拍で来る。この画面はブロックの中なので、頭のぶんを引く。
+  // ブロックの外を鳴らしているあいだは出さない（出すと端に貼り付いて嘘になる）
   setPlayhead(beat) {
     if (!this.headEl) return;
-    this.headEl.hidden = beat == null || beat < 0;
+    const b = beat == null ? null : beat - this.origin();
+    this.headEl.hidden = b == null || b < 0 || b > this.beats();
     if (this.headEl.hidden) return;
-    this.headEl.style.left = this.xOf(beat) + "px";
-    this.follow(beat);
+    this.headEl.style.left = this.xOf(b) + "px";
+    this.follow(b);
   }
 }

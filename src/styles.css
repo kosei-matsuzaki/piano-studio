@@ -440,7 +440,7 @@ button, select, input { font-family: inherit; }
   box-shadow: var(--glow-soft);
 }
 
-.topbar-end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
 /* 上端バーの中の帯は伸ばさない。入り切らないときは帯の中だけ横に送る
    （行を増やして楽譜を削らないため） */
 
@@ -449,19 +449,6 @@ button, select, input { font-family: inherit; }
    間隔を広げて対応づけを作る必要がないぶん、項目どうしは詰めてよい。
    札を外に置くテンポ（.song-field）だけ、ラベルと入力の間より広い間が要る。 */
 .topbar-song { display: flex; align-items: center; gap: 12px; row-gap: 8px; min-width: 0; flex-wrap: wrap; }
-.song-title {
-  height: var(--ctl-h);
-  width: clamp(120px, 18vw, 240px);
-  padding: 0 11px;
-  background: var(--surface-1);
-  color: var(--text);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-md); font-weight: 700;
-  transition: border-color var(--dur-base), background var(--dur-base);
-}
-.song-title:hover { border-color: var(--border); }
-.song-title:focus-visible { background: var(--surface-2); }
 .song-field { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted-2); white-space: nowrap; }
 #ed-key { max-width: 84px; }
 #ed-mode { max-width: 84px; }
@@ -539,67 +526,25 @@ body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr); }
 .side-brand .pane-collapse { margin-left: auto; }
 /* 左の列のタブ。道具の切り替えはここ 1 か所だけに置く。
    選んであるものは共通の「オンである」＝凹み＋下端 2px の線で示す。 */
-.side-tabs {
-  flex: 0 0 auto;
-  display: flex;
-  /* 下端の padding を持たない。選んであるタブの線が、この列の下罫の一部として続く */
-  padding: 6px 8px 0;
-  border-bottom: 1px solid var(--border-soft);
-}
-.side-tab { flex: 1 1 0; min-width: 0; height: var(--ctl-h); }
-.side-tab > span[data-icon] { flex: none; display: block; }
-
 /* ===== 刻印（--font-legend）を当てるところ =====
    機材の前面パネルの legend。**ラベルと目盛りだけ**で、読む字には当てない。
    ここに 1 つにまとめてあるのは、「何がラベルか」の定義そのものだから。 */
 .side-brand h1,
-.side-tab,
-.viewsel-btn,
 .btn,
 .ctl,
 .selbox > .selcap,
 .ed-label,
 .arr-name-t,
-.ed-part-tag {
+.ed-part-tag,
+.rbtn-v b,
+.ed-back {
   font-family: var(--font-legend);
   letter-spacing: 0.3px;
 }
 /* 和文には凝縮が効かない（Barlow に仮名が無く Noto Sans JP に落ちる）。
    字間だけ掛かると和文が間延びするので、和文が主のラベルでは字間を戻す。 */
-.side-tab, .viewsel-btn, .btn, .ctl { letter-spacing: 0; }
+.btn, .ctl, .chordbar-tab, .rbtn-v b { letter-spacing: 0; }
 
-/* ===== 下線タブ — 行き先を選ぶもの =====
-   面もトラックも持たず、選んであるものを下端 2px の線だけで示す。
-   面を持つセレクトやボタンとは役割が違うことを、形で言う。
-   線は border ではなく inset shadow で引く ＝ どの寸法に当てても箱が動かない。
-   色は --accent-deep。ライトでは --accent が薄い面に対して弱く、文字と線に使えるのはこちらだけ。
-   選んであるタブの文字は --text（いちばん強い文字色）で、色は線だけが持つ。
-   文字そのものが的なので、読みやすさを優先する。 */
-.side-tab,
-.viewsel-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 0 12px;
-  background: transparent;
-  border: 0;
-  color: var(--muted);
-  font-size: var(--fs-xs); font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow: inset 0 -2px 0 transparent;
-  transition: color var(--dur-base), background-color var(--dur-base);
-}
-.side-tab:hover,
-.viewsel-btn:hover { color: var(--text); background: var(--surface-hover); }
-.side-tab:active,
-.viewsel-btn:active { color: var(--accent-deep); }
-.side-tab.on,
-.viewsel-btn.active { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent-deep); }
-.side-tab:focus-visible,
-.viewsel-btn:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: -3px; }
-
-/* 表示の切り替え（ロール / 全体 / 楽譜）。器を持たないので、隣のセレクトやボタンだけが箱に見える */
-.viewsel { display: inline-flex; }
-.viewsel-btn { height: var(--ctl-h); font-size: var(--fs-sm); font-weight: 600; }
 .side-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; padding: 0; }
 .side-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -626,16 +571,10 @@ body.lib-hidden .workspace { grid-template-columns: 34px minmax(0, 1fr); }
   transition: color var(--dur-base), background var(--dur-base);
 }
 .pane-collapse:hover { color: var(--text); background: var(--surface-hover); }
-/* 畳んだ側はヘッダの開閉ボタンだけを残す */
+/* 畳んだ側はヘッダの開閉ボタンだけを残す。AI生成と音楽Tips は右上にあるので、
+   畳んでも行き先を失わない（以前は左の列にタブがあり、畳むと辿れなくなっていた） */
 body.lib-hidden .side-brand h1, body.lib-hidden .side-body { display: none; }
 body.lib-hidden .side-brand { padding: 12px 6px; justify-content: center; }
-/* 畳んだ列でもタブは残す。ここが消えると、開き直すまで AI生成 と Tips へ行けなくなる */
-body.lib-hidden .side-tabs { flex-direction: column; gap: 4px; padding: 8px 4px; }
-body.lib-hidden .side-tab { flex: none; width: 26px; height: 26px; padding: 0; }
-/* 縦に積んだタブでは、下端の線は「次のタブとの仕切り」に見える。左端へ回す
-   （全体画面のパート名 .arr-name.cur と同じ向き＝縦に並ぶものの「いま」はここ、で統一） */
-body.lib-hidden .side-tab.on { box-shadow: inset 2px 0 0 var(--accent-deep); }
-body.lib-hidden .side-tab-label { display: none; }
 body.lib-hidden .side-brand .brand-logo { display: none; }
 /* 開閉の向きは、線画を 2 つ入れて切り替える。
    文字グリフ時代は font-size:0 と ::before の content で入れ替えていたが、
@@ -670,26 +609,81 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 /* --arr-lane と .arr-names の width は arrange.js の ARR_LANE / ARR_NAME と同じ事実。
    JS はレーンの上端と罫の位置を px で置き、CSS は面の高さと左の列幅を決める。
    片方だけ変えると、パート名と音のレーンが縦にずれる。 */
-.arr { display: flex; width: max-content; min-width: 100%; --arr-ruler: 22px; --arr-lane: 56px; }
+.arr { display: flex; width: max-content; min-width: 100%; --arr-ruler: 22px; --arr-lane: 72px; }
 .arr-names {
   position: sticky; left: 0; z-index: 2;
-  flex: none; width: 116px;
+  flex: none; width: 188px;
   background: var(--bar-2);
   border-right: 1px solid var(--border);
 }
 .arr-namepad { height: var(--arr-ruler); border-bottom: 1px solid var(--border); }
+.arr-names select:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: -2px; }
+/* パートの操作盤。1 行で完結させる（別の画面へ設定を探しに行かせない） */
 .arr-name {
   height: var(--arr-lane);
   display: flex; flex-direction: column; justify-content: center; gap: 4px;
-  padding: 0 12px;
+  padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--border-soft);
+}
+.arr-name.cur { background: var(--surface-inset); box-shadow: inset 2px 0 0 var(--accent); }
+/* 鳴らさないパートは、名前も音の印も引く（消さない。そこに在ることは見えていてよい） */
+.arr-name.off { opacity: 0.45; }
+.arr-name-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* 名前はその場で直せる。入力欄に見せず、押したときだけ枠が出る */
+.arr-name-t {
+  min-width: 0; width: 100%;
+  padding: 1px 3px;
+  background: none; border: 1px solid transparent; border-radius: var(--radius-xs);
+  color: var(--text); font-family: inherit; font-size: var(--fs-xs); font-weight: 700;
+  text-overflow: ellipsis;
+}
+.arr-name-t:hover { border-color: var(--border); }
+.arr-name-t:focus { background: var(--surface-1); border-color: var(--accent-deep); outline: none; }
+.arr-name-i {
+  min-width: 0; width: 100%;
+  padding: 0 3px;
+  background: none; border: 0; border-radius: var(--radius-xs);
+  color: var(--muted-2); font-family: inherit; font-size: var(--fs-micro);
   cursor: pointer;
 }
-.arr-name:hover { background: var(--surface-hover); }
-/* いま編集しているパートは、ロールと同じ「オンである」の読み方で示す */
-.arr-name.cur { background: var(--surface-inset); box-shadow: inset 2px 0 0 var(--accent); }
-.arr-name-t { color: var(--text); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arr-name-i { color: var(--muted-2); font-size: var(--fs-micro); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arr-name-i:hover { color: var(--text); }
+.arr-name-i:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
+.arr-name-tools { display: flex; align-items: center; gap: 2px; }
+.arr-tool-sp { flex: 1; }
+.arr-tool {
+  width: 20px; height: 18px;
+  display: grid; place-items: center;
+  background: none; border: 1px solid transparent; border-radius: var(--radius-xs);
+  color: var(--muted-2);
+  font-family: var(--font-legend); font-size: var(--fs-micro); font-weight: 700;
+  cursor: pointer;
+  transition: color var(--dur-base), background-color var(--dur-base), border-color var(--dur-base);
+}
+.arr-tool:hover { color: var(--text); background: var(--surface-hover); }
+.arr-tool[disabled] { opacity: 0.3; cursor: default; }
+.arr-tool[disabled]:hover { color: var(--muted-2); background: none; }
+/* 鳴らす・鳴らさないは「値が入っている」の規則。ソロだけランプで、いちばん強い指示だと示す */
+.arr-tool.m.on { color: var(--accent-deep); background: var(--accent-soft); border-color: var(--accent-deep); }
+.arr-tool.s.on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.arr-tool.del:hover { color: var(--danger); background: var(--danger-soft); }
+/* パートを足す。楽器を選んでから足すので、勝手に決まらない */
+.arr-add { padding: 8px 8px 10px 12px; }
+.arr-add-row { display: flex; align-items: center; gap: 4px; }
+.arr-add-inst {
+  flex: 1; min-width: 0;
+  height: var(--ctl-h-sm);
+  padding: 0 4px;
+  background: var(--surface-inset); border: 1px solid var(--border); border-radius: var(--radius-xs);
+  color: var(--text); font-family: inherit; font-size: var(--fs-micro);
+  cursor: pointer;
+}
+.arr-add-btn {
+  flex: none; height: var(--ctl-h-sm); padding: 0 9px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-xs);
+  color: var(--muted); font-family: var(--font-legend); font-size: var(--fs-xs); font-weight: 700;
+  white-space: nowrap; cursor: pointer;
+}
+.arr-add-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
 .arr-lanes { position: relative; flex: 1 1 auto; min-width: 0; }
 .arr-ruler {
   position: sticky; top: 0; z-index: 3;
@@ -711,7 +705,23 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .arr-lane { position: absolute; left: 0; right: 0; height: var(--arr-lane); border-bottom: 1px solid var(--stage-rule); }
 .arr-lane.cur { background: rgba(255, 255, 255, 0.03); }
 .arr-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--stage-rule-bar); }
+/* ブロック。掴めるものなので箱として立てる。中の音は形と密度だけの小さな印 */
+.arr-block {
+  position: absolute;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--note-c) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--note-c) 55%, transparent);
+  cursor: grab;
+  overflow: hidden;
+}
+.arr-block:hover { background: color-mix(in srgb, var(--note-c) 28%, transparent); }
+.arr-block.sel { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick); }
+.arr-block.off { opacity: 0.34; }
+/* 右端をつかむと長さを変えられる。掴める場所は形で言う */
+.arr-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+.arr-block:hover .arr-grip { background: color-mix(in srgb, var(--note-c) 45%, transparent); }
 .arr-note { position: absolute; height: 3px; background: var(--note-c); }
+.arr-note.off { opacity: 0.3; }
 /* 選んだブロック。面は薄く、枠で範囲を示す */
 .arr-sel {
   position: absolute;
@@ -794,7 +804,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
    値はすべてトークンから引くので、テーマを替えれば向きごと入れ替わる
    （暗い地では高い音ほど明るく、明るい地では高い音ほど濃い）。
    JS が渡すのは「どのパートか」と「どのくらい高いか」だけ。 */
-.roll-note, .arr-note {
+.roll-note, .arr-note, .arr-block {
   --h: var(--part-h-1);
   --t: 0.5;
   --note-c: hsl(var(--h) var(--part-s) calc(var(--part-l-lo) + (var(--part-l-hi) - var(--part-l-lo)) * var(--t)));
@@ -839,7 +849,6 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 /* 再生ヘッド。楽譜側のプレイヘッドと同じ色で、同じものだと分かるようにする */
 .roll-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
 .roll-head[hidden] { display: none; }
-.ed-viewsel { flex: none; }
 .roll-only[hidden], .zoom-only[hidden] { display: none; }
 /* 上のバーは道具が多い。詰まったら折り返し、状態表示は最後に回す */
 .ed-staff-bar { flex-wrap: wrap; row-gap: 6px; }
@@ -848,21 +857,178 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 #ed-roll-grid { min-width: 62px; }
 .ed-undo-seg { flex: none; }
 /* コード・進行は使う頻度が低いので畳んでおく。開くと今までの 2 行が出る */
-.topbar-chords-fold { flex: 1 1 100%; }
-.topbar-chords-fold > summary {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: var(--ctl-h-sm);
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-size: var(--fs-xs); font-weight: 700;
-  cursor: pointer;
-  list-style: none;
+/* 向きの分かる印。開くと 90° 回る */
+
+/* ===== 丸ボタンの列 =====
+   道具はここに 1 列で並ぶ。値を持つものはボタンに「いまの値」が出ていて、
+   触れると（ホバー／クリック）中身が開く。クリックで開いたものは固定される。
+   ホバーだけにするとタッチとキーボードで届かないので、両方受ける
+   （docs/design.md「丸ボタンの列」）。 */
+.rrow {
+  display: flex; align-items: center; gap: 4px;
+  flex: 1 1 100%; min-width: 0;
+  flex-wrap: wrap;
+  padding-top: 2px;
 }
-.topbar-chords-fold > summary::-webkit-details-marker { display: none; }
-.topbar-chords-fold > summary:hover { color: var(--text); background: var(--surface-hover); }
-.topbar-chords-fold[open] > summary { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
-.topbar-chords-fold[open] .topbar-chords { padding-top: 8px; }
+.rgrow { flex: 1 1 auto; }
+.rsep { width: 1px; height: 20px; background: var(--border); margin: 0 5px; flex: none; }
+.rbtn {
+  flex: none;
+  width: var(--ctl-h); height: var(--ctl-h);
+  display: grid; place-items: center;
+  padding: 0;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--dur-base), border-color var(--dur-base), color var(--dur-base);
+}
+.rbtn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+.rbtn:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 2px; }
+.rbtn[disabled] { opacity: 0.35; cursor: default; }
+.rbtn[disabled]:hover { background: var(--surface-1); color: var(--muted); border-color: var(--border); }
+.rbtn svg { display: block; }
+/* 値を名乗るボタン。丸の中に収めるので刻印の凝縮書体が効く */
+.rbtn-v { width: auto; min-width: var(--ctl-h); padding: 0 12px; }
+.rbtn-v b {
+  font-family: var(--font-legend); font-size: var(--fs-sm); font-weight: 700;
+  letter-spacing: 0.3px; color: var(--text);
+  font-feature-settings: var(--num);
+  white-space: nowrap;
+}
+/* 押しっぱなしにしてあるもの（ループ・メトロノーム・コード帯） */
+.rbtn.on {
+  background: var(--accent-soft);
+  border-color: var(--accent-deep);
+  color: var(--accent-deep);
+}
+/* 再生だけ塗る。1 領域に塗ったボタンは 1 つ（docs/design.md「ボタン」） */
+.rbtn-play {
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
+  color: var(--accent-ink);
+}
+.rbtn-play:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* 開いて出る中身。丸ボタンのすぐ下へ、押した場所に付いて出る */
+.rwrap { position: relative; display: inline-flex; }
+.rpop {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 40;
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px;
+  background: var(--bg-2);
+  background-image: linear-gradient(var(--surface-3), var(--surface-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+  /* 触れてから出るまでの動き。開くのは「応答」なので --dur-base（演出ではない） */
+  opacity: 0; transform: translateY(-4px) scale(0.98);
+  pointer-events: none;
+  transition: opacity var(--dur-base), transform var(--dur-base);
+}
+.rwrap.open .rpop { opacity: 1; transform: none; pointer-events: auto; }
+/* ポップは中身の幅に合わせる。セレクトは縮ませない（潰れると値が読めない）が、
+   伸ばしもしない（枠より広いと、文字だけが枠の外へ出る）。
+   .selv も select も既定は「縮む・100%」なので、ここだけ両方を止める。 */
+.rpop { width: max-content; max-width: min(92vw, 460px); }
+.rpop .selbox { flex: none; }
+.rpop .selv { flex: 0 0 auto; }
+.rpop .selbox select { width: auto; min-width: 88px; }
+.rwrap[hidden] { display: none; }
+
+/* 全体へ戻る。ロールと楽譜は全体から降りた先なので、必ず戻り道を出す */
+.ed-back {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: var(--ctl-h-sm); padding: 0 11px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--font-legend); font-size: 13px; letter-spacing: 0.3px;
+  cursor: pointer;
+}
+.ed-back:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+.ed-back[hidden] { display: none; }
+
+/* 全体のブロックから降りる先。押した場所の隣に出す */
+.arr-goto {
+  position: absolute; z-index: 30;
+  min-width: 176px;
+  padding: 4px;
+  background: var(--bg-2);
+  background-image: linear-gradient(var(--surface-3), var(--surface-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+}
+.arr-goto-item {
+  width: 100%;
+  display: grid; grid-template-columns: 18px 1fr; align-items: center; gap: 2px 8px;
+  padding: 6px 8px;
+  background: none; border: 0; border-radius: var(--radius-xs);
+  color: var(--text); text-align: left; cursor: pointer;
+}
+.arr-goto-item:hover { background: var(--surface-hover); }
+.arr-goto-item svg { grid-row: span 2; color: var(--muted); }
+.arr-goto-t { font-size: var(--fs-xs); font-weight: 700; }
+.arr-goto-s { grid-column: 2; font-size: var(--fs-micro); color: var(--muted-2); }
+
+/* ループ区間。目盛りの上に帯で出す。オフのときは引いてあることだけ示す */
+.arr-loop {
+  position: absolute; top: 0; bottom: 0;
+  background: var(--surface-hover);
+  border-left: 2px solid var(--muted-2);
+  border-right: 2px solid var(--muted-2);
+  pointer-events: none;
+}
+.arr-loop.on {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  border-right-color: var(--accent);
+}
+
+/* ===== コードを置く帯 =====
+   進行とコードを同じ読み方にする。上位（進行 / コード）→ カテゴリ → 的。
+   的は押すと入力位置に置かれる（選んでから置くボタンを押す形にしない）。 */
+.chordbar-cats { display: flex; align-items: center; flex-wrap: wrap; }
+.chordbar-mode { display: inline-flex; }
+.chordbar-catlist { display: inline-flex; flex-wrap: wrap; }
+.chordbar-dash { width: 1px; height: 16px; background: var(--border); margin: 0 10px; }
+.chordbar-tab {
+  padding: 4px 11px 5px;
+  background: none; border: 0;
+  color: var(--muted);
+  font-family: var(--font-legend); font-size: 13.5px; letter-spacing: 0.3px;
+  white-space: nowrap; cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color var(--dur-base), background-color var(--dur-base);
+}
+.chordbar-tab:hover { color: var(--text); background: var(--surface-hover); }
+.chordbar-tab.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent-deep); }
+.chordbar-tab:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: -3px; }
+/* 置き先の説明。独立した行を持たせず、カテゴリ行の空いている右端へ */
+.chordbar-note { margin-left: auto; font-size: var(--fs-xs); color: var(--muted-2); }
+.chordbar-mods { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.chordbar-mods[hidden] { display: none; }
+.chordbar-chips { display: flex; align-items: center; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+/* 的。上段が名前、下段がそのキー・そのルートで実際に鳴るコード名 */
+.chordbar-chip {
+  padding: 5px 11px 6px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-align: left; cursor: pointer;
+  transition: background-color var(--dur-base), border-color var(--dur-base);
+}
+.chordbar-chip:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.chordbar-chip:active { background: var(--accent-soft); border-color: var(--accent-deep); }
+.chordbar-chip[disabled] { opacity: 0.35; cursor: default; }
+.chordbar-chip[disabled]:hover { background: var(--surface-1); border-color: var(--border); }
+.chordbar-chip b { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--text); white-space: nowrap; }
+.chordbar-chip u {
+  display: block; text-decoration: none;
+  font-family: var(--font-legend); font-size: var(--fs-micro); letter-spacing: 0.5px;
+  color: var(--muted-2); white-space: nowrap;
+}
 #ed-part-sel { min-width: 96px; }
 
 /* ===== 浮かせるパネル（選択中の音符 / いま鳴っている和音）=====
@@ -1597,10 +1763,18 @@ body[data-mode="learn"] .stage,
 .ed-song-item.active { background: var(--accent-soft); }
 .ed-song-item.active .ed-song-title { color: var(--accent-deep); font-weight: 700; }
 .ed-song-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* 題名は一覧の行で直す。開いている曲だけ input になり、触るまで入力欄に見せない
+   （一覧が「欄の並び」に見えると、読むための一覧でなくなる） */
 .ed-song-title {
-  font-weight: 600; font-size: var(--fs-sm); color: var(--text);
+  min-width: 0; width: 100%;
+  padding: 0;
+  background: none; border: 1px solid transparent; border-radius: var(--radius-xs);
+  font-family: inherit; font-weight: 600; font-size: var(--fs-sm); color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+input.ed-song-title { padding: 1px 4px; margin: -1px -4px; }
+input.ed-song-title:hover { border-color: var(--border); }
+input.ed-song-title:focus { background: var(--surface-1); border-color: var(--accent-deep); outline: none; }
 .ed-song-meta { font-size: var(--fs-xs); color: var(--muted-2); }
 .ed-song-del, .ed-song-export {
   flex: none;
@@ -1657,9 +1831,12 @@ body[data-mode="learn"] .stage,
 .ed-group { display: flex; align-items: center; gap: 8px; }
 /* コードは上端バーの中の 1 群。群どうしは細い縦罫だけで仕切る（箱にしない） */
 .topbar-chords {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  row-gap: 8px; min-width: 0; flex: 1 1 100%;
+  display: block;
+  min-width: 0; flex: 1 1 100%;
+  padding-top: 8px;
 }
+/* display を持つ規則の「あと」に置く。前に置くと同じ詳細度で負けて、閉じているのに出る */
+.topbar-chords[hidden] { display: none; }
 .topbar-chords > .ed-group + .ed-group {
   padding-left: 12px;
   border-left: 1px solid var(--border-soft);
@@ -1974,7 +2151,6 @@ body.kbd-hidden .piano-wrap { padding-bottom: 8px; }
   .topbar { gap: 8px 14px; }
   .topbar-song { flex: 1 1 100%; }
   .topbar-end { margin-left: 0; }
-  .song-title { flex: 1 1 140px; width: auto; }
 }
 @media (max-width: 860px) {
   .workspace { grid-template-columns: 34px minmax(0, 1fr) !important; }

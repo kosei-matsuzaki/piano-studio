@@ -39,16 +39,19 @@ function playSong(piano, song, host, opts) {
   if (scrollEl) follow(startBeat);   // 開始位置の段が見えるようスクロール（先頭なら先頭へ）
   // 楽譜と同じ組み立て方でロールを記譜の形へ直す。ハイライトの枠は
   // その並びに付いているので、鳴らす側も同じ並びを歩く必要がある。
-  const scored = parts.map((p) => rollToNotes((p && p.roll) || []));
-  const schedule = (pi, vel, voice) => {
+  const scored = parts.map((p) => rollToNotes(partNotes(p)));
+  const schedule = (pi, gain, voice) => {
     const part = parts[pi] || {};
     const arr = (voice === 1 ? scored[pi].notes2 : scored[pi].notes) || [];
     const inst = part.inst || "piano";
     const marks = trackMarks(host, pi, voice || 0);
     let cur = 0;
+    let dyn = null;                       // 強弱記号は「そこから先ずっと」効くので持ち回る
     arr.forEach((n, i) => {
       const pos = cur;
       cur += n.beats;
+      if (n.dyn) dyn = n.dyn;
+      const vel = Math.max(0.05, Math.min(1, rollVelocity(n, dyn) * gain));
       if (cur <= startBeat + 1e-6) return;                          // 開始位置より前に終わる音符は飛ばす
       const when = Math.max(0, (pos - startBeat) * beatMs);         // 開始位置を起点にした時刻
       const heads = (n.midis || []).map((m) => ({ midi: m, beats: n.beats }));
@@ -60,21 +63,29 @@ function playSong(piano, song, host, opts) {
         // パートごとの楽器で鳴らす（複数パートが同時に、それぞれの音色で鳴る）
         if (!edIsRest(n)) heads.forEach(({ midi, beats }) => {
           const dur = (pos + beats) - Math.max(pos, startBeat);
-          if (dur > 0) piano.playTonesOn(inst, [midiToName(midi)], dur * beatMs / 1000 * 0.93, vel);
+          if (dur > 0) piano.playTonesOn(inst, [midiToName(midi)], dur * beatMs / 1000 * rollGate(n), vel);
         });
       }, when));
     });
     return cur;
   };
-  // 先頭のパートを少し強く、以降は控えめに（主旋律が埋もれないように）
+  // 強さは音符が持つ（強弱記号と vel）。ここでパートに掛けるのは「混ぜ方」だけで、
+  // 先頭のパート＝主旋律をわずかに前へ出す。以前はここで強さを決め打ちしていたので、
+  // 楽譜に書かれた強弱も AI が付けた強弱も、音にならなかった。
+  // ソロが 1 つでもあれば、ソロでないパートは鳴らさない（ミュートより強い）。
+  const anySolo = parts.some((p) => p && p.solo);
+  const audible = (p) => (anySolo ? !!(p && p.solo) : !(p && p.mute));
   // 声部を持つパートは 2 本ぶん流す（同じ段の上下の声部）
   const ends = parts.flatMap((p, i) => {
-    const vel = i === 0 ? 0.95 : 0.72;
-    const out = [schedule(i, vel, 0)];
-    if (scored[i].notes2 && scored[i].notes2.length) out.push(schedule(i, vel, 1));
+    if (!audible(p)) return [rollEnd(partNotes(p))];          // 鳴らさないが曲の長さには数える
+    const gain = i === 0 ? 1 : 0.82;
+    const out = [schedule(i, gain, 0)];
+    if (scored[i].notes2 && scored[i].notes2.length) out.push(schedule(i, gain, 1));
     return out;
   });
-  const totalBeats = Math.max(0, ...ends);
+  // ループ区間があれば、その終わりで曲を終える（そこから先は鳴らさない）
+  const loopTo = opts.loop ? opts.loop.to : null;
+  const totalBeats = loopTo != null ? loopTo : Math.max(0, ...ends);
   const playBeats = totalBeats - startBeat;                         // 実際に再生する長さ（拍）
   // メトロノーム: オンなら曲の各拍でクリック（音符と同じ「今」発音でタイミングを揃える）。
   // フリー刻みは bindSong(true) の間だけ止める。小節頭を強拍に。開始位置以降だけ鳴らす。
