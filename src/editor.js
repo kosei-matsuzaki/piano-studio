@@ -109,13 +109,7 @@ function edDownloadJSON(obj, filename) {
 
 
 // 拍子（ED_TIME_SIGS）と 1 小節の拍数（edBarBeats）は src/roll.js。拍とロールは同じ事実。
-// select を .selv の枠に入れる。矢印はこの枠が描き、selectmenu.js はこれを目印に一覧を出す。
-function selSlot(sel) {
-  const slot = document.createElement("span");
-  slot.className = "selv";
-  slot.appendChild(sel);
-  return slot;
-}
+// セレクトの組み立て（selSlot / selBox）は src/selectmenu.js。.selbox の形はあちらの持ち物。
 
 // 連符。num 個の音符を den 個ぶんの時間に詰める（3連符 = 3個を2個ぶんの長さで）。
 // 音符の beats には「実際に鳴る長さ」を入れ、楽譜には「書かれる音価」で描く。

@@ -109,7 +109,9 @@ class ArrangeView {
     return names;
   }
 
-  // 名前と楽器。名前はその場で直せる（別の画面へ行かせない）
+  // 名前と楽器。名前はその場で直せる（別の画面へ行かせない）。
+  // どちらも触れるまで枠を出さない。操作盤は「設定の画面」ではないので、
+  // 箱が常に並んでいると、読むものより操作するものが多い列に見える。
   nameHead(pt, i) {
     const head = document.createElement("div");
     head.className = "arr-name-head";
@@ -131,7 +133,7 @@ class ArrangeView {
     inst.value = pt.inst;
     inst.addEventListener("change", () => this.ed.setPartProp(i, "inst", inst.value));
     head.appendChild(nm);
-    head.appendChild(inst);
+    head.appendChild(selBox(inst, "sm quiet"));
     return head;
   }
 
@@ -161,7 +163,9 @@ class ArrangeView {
     return row;
   }
 
-  // パートを足す。楽器を選んでから足す（勝手に決めない）
+  // パートを足す。楽器を選んでから足す（勝手に決めない）。
+  // 選ぶ欄と足すボタンを横に並べると、188px の列では楽器名が字の途中で切れる。
+  // 縦に積んで、どちらにも列の幅をぜんぶ渡す（下は空いているので縦は惜しくない）。
   addRow() {
     const row = document.createElement("div");
     row.className = "arr-add-row";
@@ -181,7 +185,7 @@ class ArrangeView {
     b.textContent = "＋ 追加";
     b.title = "この楽器でパートを足す";
     b.addEventListener("click", () => this.ed.addPart(sel.value));
-    row.appendChild(sel);
+    row.appendChild(selBox(sel, "sm"));
     row.appendChild(b);
     return row;
   }

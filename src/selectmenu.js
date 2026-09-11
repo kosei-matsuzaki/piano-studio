@@ -216,3 +216,21 @@ const SelectMenu = (() => {
 
   return { open, close, isOpen };
 })();
+
+// select を .selv の枠に入れる。矢印はこの枠が描き、SelectMenu はこれを目印に一覧を出す。
+function selSlot(sel) {
+  const slot = document.createElement("span");
+  slot.className = "selv";
+  slot.appendChild(sel);
+  return slot;
+}
+
+// select を .selbox ごと組み立てる。素の <select> を画面に直接置かないための入口
+// （置くとブラウザの矢印と切り詰めが出て、寸法も一覧もこのアプリのものにならない）。
+// mods は寸法（"sm" / "lg"）などの修飾クラス。
+function selBox(sel, mods) {
+  const box = document.createElement("span");
+  box.className = "selbox" + (mods ? " " + mods : "");
+  box.appendChild(selSlot(sel));
+  return box;
+}

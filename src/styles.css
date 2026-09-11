@@ -639,15 +639,13 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 }
 .arr-name-t:hover { border-color: var(--border); }
 .arr-name-t:focus { background: var(--surface-1); border-color: var(--accent-deep); outline: none; }
-.arr-name-i {
-  min-width: 0; width: 100%;
-  padding: 0 3px;
-  background: none; border: 0; border-radius: var(--radius-xs);
-  color: var(--muted-2); font-family: inherit; font-size: var(--fs-micro);
-  cursor: pointer;
+.arr-name-head > .selbox { width: 100%; }
+/* 楽器は名前の添え物なので、字は小さく色は引く。箱は .selbox.quiet が持つ */
+.arr-name-head .selbox select {
+  color: var(--muted-2); font-size: var(--fs-micro); font-weight: 500;
+  padding-left: 3px;
 }
-.arr-name-i:hover { color: var(--text); }
-.arr-name-i:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
+.arr-name-head .selbox:hover select { color: var(--text); }
 .arr-name-tools { display: flex; align-items: center; gap: 2px; }
 .arr-tool-sp { flex: 1; }
 .arr-tool {
@@ -668,17 +666,14 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .arr-tool.del:hover { color: var(--danger); background: var(--danger-soft); }
 /* パートを足す。楽器を選んでから足すので、勝手に決まらない */
 .arr-add { padding: 8px 8px 10px 12px; }
-.arr-add-row { display: flex; align-items: center; gap: 4px; }
-.arr-add-inst {
-  flex: 1; min-width: 0;
-  height: var(--ctl-h-sm);
-  padding: 0 4px;
-  background: var(--surface-inset); border: 1px solid var(--border); border-radius: var(--radius-xs);
-  color: var(--text); font-family: inherit; font-size: var(--fs-micro);
-  cursor: pointer;
-}
+/* 縦に積む。横に並べると 188px の列では楽器名が字の途中で切れる（「エレクトリックピ…」）。
+   下は空いているので、縦を使って両方に列の幅をぜんぶ渡すほうが安い */
+.arr-add-row { display: grid; gap: 4px; }
+.arr-add-row > .selbox { width: 100%; }
+/* いちばん長い「エレクトリックピアノ」がこの幅に収まる字の大きさ。値ではなく足す対象の名前 */
+.arr-add-row .selbox select { font-size: var(--fs-xs); }
 .arr-add-btn {
-  flex: none; height: var(--ctl-h-sm); padding: 0 9px;
+  width: 100%; height: var(--ctl-h-sm); padding: 0 9px;
   background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-xs);
   color: var(--muted); font-family: var(--font-legend); font-size: var(--fs-xs); font-weight: 700;
   white-space: nowrap; cursor: pointer;
@@ -1328,6 +1323,14 @@ body[data-mode="learn"] .stage,
 .selbox.sm > .selcap { padding: 0 8px; }
 .selbox.sm > .selv::after { right: 9px; }
 .selbox.lg select { height: var(--ctl-h-lg); font-size: var(--fs-md); }
+/* 静かなセレクト。面と枠は触れるまで出さない。
+   読むものの中に置くセレクト（パート名の下の楽器）はこれ。値であることは矢印だけで足り、
+   箱まで常に出すと、その列が「設定の並び」に見えてしまう。 */
+.selbox.quiet { background: none; border-color: transparent; }
+.selbox.quiet:hover { background: var(--surface-inset); border-color: var(--border); }
+/* 高さは 3 段に乗せない。これは操作の的ではなく字の行で、隣の入力欄と行の高さをそろえる。
+   的の大きさが要らないのは、すぐ横に同じ幅の的（M / S / ↑ / ↓ / ✕）が並んでいるため。 */
+.selbox.quiet select { height: auto; padding-top: 2px; padding-bottom: 2px; }
 
 /* ===== セレクトの一覧 =====
    行は「箱」ではなく、楽譜の段と同じで左右いっぱいに走る。角丸を付けて内側に浮かせ、
