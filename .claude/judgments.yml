@@ -68,16 +68,6 @@ judgments:
     at: 107
     date: 2026-09-06
 
-  - key: "function_lines:src/editor.js:playSong"
-    path: src/editor.js
-    decision: "関数として割らない"
-    why: >-
-      97 行。タイマ列・メトロノーム bind・カーソル rAF・スクロール追従・ヒント合成が
-      同一の beatMs / startBeat / timers を共有し、finish() で一斉に片付ける。
-      割ると片付け漏れの経路が増える。ファイルとして切り出すのは可。
-    at: 97
-    date: 2026-09-06
-
   # ---- まとめない ----
   - key: "similar:src/neural.js:bias*"
     path: src/neural.js
