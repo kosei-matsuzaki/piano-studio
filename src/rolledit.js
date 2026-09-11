@@ -216,9 +216,10 @@ class RollEditor {
     const el = document.createElement("div");
     el.className = "roll-note" + (pi === this.ed.track ? "" : " other") + (this.sel.has(n) ? " sel" : "");
     rollPaintNote(el, pi, n.midi, range.lo, range.hi);
-    el.style.left = this.xOf(at == null ? n.at : at) + "px";
+    // 拍の線の内側（線の右隣から次の線まで）に置く。線に重ねると、音が左へずれて見える
+    el.style.left = this.xOf(at == null ? n.at : at) + 1 + "px";
     el.style.top = this.yOf(n.midi) + "px";
-    const w = Math.max(6, this.xOf(n.dur) - 2);
+    const w = Math.max(6, this.xOf(n.dur) - 1);
     el.style.width = w + "px";
     if (w >= 34) el.textContent = midiToName(n.midi);
     el.title = midiToName(n.midi) + " ・ " + n.dur + " 拍";

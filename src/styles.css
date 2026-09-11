@@ -739,7 +739,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   pointer-events: none;
 }
 .arr-sel[hidden] { display: none; }
-.arr-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
+.arr-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink-cursor); pointer-events: none; }
 .arr-head[hidden] { display: none; }
 /* ループ中は区間の外を引く。鳴らないところは薄く ＝ ミュートしたパートと同じ読み方。
    色は足さず、面の地を重ねて沈める。区間の端だけランプの線（オンである） */
@@ -818,7 +818,8 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 /* 黒鍵の段に地色を敷く。鍵盤と同じ並びが横にも続くので、音高を数えずに読める */
 .roll-row { position: absolute; left: 0; right: 0; height: var(--roll-row); background: var(--stage-row); }
 .roll-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--stage-rule); }
-.roll-line.bar { background: var(--stage-rule-bar); width: 2px; }
+/* 2px の線は境目の真上に置く（右へはみ出すと、その小節の音が左へずれて見える） */
+.roll-line.bar { background: var(--stage-rule-bar); width: 2px; margin-left: -1px; }
 /* 音の色。色相＝パート（--h）、明度＝そのパートの中での音高（--t は 0〜1）。
    値はすべてトークンから引くので、テーマを替えれば向きごと入れ替わる
    （暗い地では高い音ほど明るく、明るい地では高い音ほど濃い）。
@@ -852,7 +853,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .roll-note.other { opacity: 0.34; pointer-events: none; }
 /* 入力位置。鍵盤・コード・進行はここへ置かれて、長さぶん右へ進む。全体では貼り付け先でもある */
 .roll-caret, .arr-caret {
-  position: absolute; top: 0; bottom: 0; width: 2px;
+  position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px;
   background: var(--accent);
   pointer-events: none;
 }
@@ -866,9 +867,9 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 }
 .roll-band[hidden] { display: none; }
 /* 再生ヘッド。楽譜側のプレイヘッドと同じ色で、同じものだと分かるようにする */
-.roll-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
+.roll-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink-cursor); pointer-events: none; }
 .roll-head[hidden] { display: none; }
-.roll-only[hidden], .zoom-only[hidden] { display: none; }
+.roll-only[hidden] { display: none; }
 /* 上のバーは道具が多い。詰まったら折り返し、状態表示は最後に回す */
 .ed-staff-bar { flex-wrap: wrap; row-gap: 6px; }
 .ed-staff-bar .ed-status { order: 9; flex: 1 1 100%; }

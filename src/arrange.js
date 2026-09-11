@@ -368,9 +368,10 @@ class ArrangeView {
     });
   }
 
+  // 箱は小節線の内側に、左右 1px ずつ空けて置く（線の上に重ねると、箱が左へずれて見える）
   placeEl(el, part, at, len) {
-    el.style.left = this.xOf(at) + "px";
-    el.style.width = Math.max(6, this.xOf(len) - 2) + "px";
+    el.style.left = this.xOf(at) + 2 + "px";
+    el.style.width = Math.max(6, this.xOf(len) - 3) + "px";
     el.style.top = (part * ARR_LANE + 4) + "px";
     el.style.height = (ARR_LANE - 9) + "px";
   }
