@@ -405,6 +405,7 @@ function renderSongStaff(song, fitWidth) {
     barBeats: bb,
     // 詰めるぶん 1 段に多く入る。拍数の少ない拍子はさらに多く
     measuresPerRow: bb <= 3 ? 10 : 8,
+    ottava: true,                         // 高すぎる・低すぎる音は 8va / 8vb でまとめる（五線から飛び出させない）
     fitWidth: w,
     clef: staves[0].clef,
     staveNames: staves.map((s) => s.name),

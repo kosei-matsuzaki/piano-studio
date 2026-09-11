@@ -1638,6 +1638,9 @@ body[data-mode="learn"] .stage,
 .staff-barline { stroke: var(--ink); stroke-width: 1.2; }
 .staff-dyn { font-family: var(--font-score); font-style: italic; font-weight: 700; font-size: 15px; fill: var(--ink-dyn); }
 .staff-expr { font-family: var(--font-score); font-style: italic; font-size: 13px; fill: var(--ink-2); }
+/* オクターブ記号（8va / 8vb）。発想標語と同じ書体とインク。破線は括りの長さで、終わりに鉤 */
+.staff-ottava { font-family: var(--font-score); font-style: italic; font-weight: 700; font-size: 13px; fill: var(--ink-2); }
+.staff-ottava-line { fill: none; stroke: var(--ink-2); stroke-width: 1.1; stroke-dasharray: 4 3; }
 .staff-slur { fill: none; stroke: var(--ink); stroke-width: 1.4; opacity: 0.85; }
 .staff-hairpin { fill: none; stroke: var(--ink-dyn); stroke-width: 1.3; opacity: 0.9; }
 .staff-measure-num { font-size: 10px; font-weight: 700; fill: var(--ink-3); }

@@ -31,7 +31,7 @@ python -m http.server 8000
 | `src/roll.js` | ロールと記譜のあいだの変換（和音のまとめ・声部の振り分け・休符埋め）と、ブロック／音の強さ／音の色といった全体で使う決まり |
 | `src/piano.js` | 鍵盤の描画・キーマッピング・楽器（音色）と発音（Tone.js）。サンプル音源は GM サウンドフォント（FluidR3_GM / CC-BY 3.0）を選んだ音色だけ読む |
 | `src/modes.js` | 「いま鳴っている和音」の表示と、音楽Tipsのスライド進行 |
-| `src/visuals.js` | 五線譜（VexFlow）・リズムグリッドなどの描画 |
+| `src/visuals.js` | 五線譜（VexFlow。高すぎる・低すぎる音のオクターブ記号 8va / 8vb も）・リズムグリッドなどの描画 |
 | `src/curriculum.js` | 音楽Tipsの実データ（全52パート） |
 | `src/compose.js` | AI生成のUI・伴奏アレンジ・再生 |
 | `src/neural.js` | 自作のニューラルネット推論エンジン（Transformer/LSTM、生成時バイアス） |

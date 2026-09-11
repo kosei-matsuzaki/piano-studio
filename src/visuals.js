@@ -112,6 +112,75 @@ const CLEF_LINES = {
 // 調号のシャープ/フラット数（横幅の見積り用）
 const KEYSIG_COUNT = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, "F#": 6, "C#": 7, F: 1, Bb: 2, Eb: 3, Ab: 4, Db: 5, Gb: 6, Cb: 7 };
 
+// オクターブ記号（8va / 8vb）。加線が 3 本以上になる音が続くところを 1 オクターブずらして書き、括弧で括る。
+// 五線から飛び出した音は読みにくく、段の高さも曲でいちばん高い音に引っ張られる。
+// ト音記号は上（高い音）、ヘ音記号は下（低い音）だけを見る。
+// edge はそこまで出たら括る音、keep は括りに入れてよい音（五線の外側だけ。ずらしても五線の中に収まり、
+// 括弧が高い〔低い〕ところだけに掛かる）
+const OTTAVA = {
+  treble: { dir: 1, text: "8va", edge: 44, keep: 38 },    // E6 以上で括る。上線の F5 以上なら括りに入れる
+  bass:   { dir: -1, text: "8vb", edge: 12, keep: 18 },   // A1 以下で括る。下線の G2 以下なら括りに入れる
+};
+
+// 1 段ぶんのエントリに括りを付け、括った音を書く高さへずらす（鳴る高さは元のまま）。
+// 括りの外の音が来たら閉じる。休符は括りの途中なら入れ、端では外す。括りを 1 つでも作ったら true
+function ottavaRuns(entries, clef) {
+  const o = OTTAVA[clef];
+  if (!o) return false;
+  let run = [], far = false, id = 0;
+  const close = () => {
+    while (run.length && run[run.length - 1].rest) run.pop();
+    if (far && run.length) {
+      id++;
+      run.forEach((e) => {
+        e.ott = { id, text: o.text, dir: o.dir };
+        if (!e.rest) e.names = e.names.map((n) => String(n).replace(/(-?\d+)$/, (m) => String(parseInt(m, 10) - o.dir)));
+      });
+    }
+    run = []; far = false;
+  };
+  entries.forEach((e) => {
+    if (e.rest) { if (run.length) run.push(e); return; }
+    const dis = e.names.map(diOf), hi = Math.max(...dis), lo = Math.min(...dis);
+    if (o.dir > 0 ? lo < o.keep : hi > o.keep) { close(); return; }
+    run.push(e);
+    if (o.dir > 0 ? hi >= o.edge : lo <= o.edge) far = true;
+  });
+  close();
+  return id > 0;
+}
+
+// 1 段ぶんの音符（BarNote を含む）から、同じ括りが続くところを拾って 8va / 8vb を描く。
+// 字は括りの頭に置き、破線を最後の音符の右端まで引いて鉤で閉じる。返り値は描いた縦の範囲。
+// cap は上の括弧をそれより上に置く線（テンポ表記やコード名の行と重ねない）
+function drawOttava(svg, tickables, stave, cap) {
+  const runs = [];
+  tickables.forEach((t) => {
+    if (!t._ott) return;                                   // 小節線（BarNote）は括りを切らない
+    const last = runs[runs.length - 1];
+    if (last && last.o.id === t._ott.id) last.notes.push(t);
+    else runs.push({ o: t._ott, notes: [t] });
+  });
+  const ext = { top: Infinity, bot: -Infinity };
+  runs.forEach(({ o, notes }) => {
+    const boxes = notes.map((n) => n.getBoundingBox && n.getBoundingBox()).filter(Boolean);
+    const y = o.dir > 0
+      ? Math.min(cap, stave.getYForLine(0) - 14, ...boxes.map((b) => b.getY() - 8))
+      : Math.max(stave.getYForLine(4) + 24, ...boxes.map((b) => b.getY() + b.getH() + 16));
+    const last = notes[notes.length - 1];
+    const x1 = notes[0].getAbsoluteX() - 4;
+    const x2 = (last.getNoteHeadEndX ? last.getNoteHeadEndX() : last.getAbsoluteX() + 12) + 4;
+    const t = mkSvg("text", { x: x1, y, class: "staff-ottava" });
+    t.textContent = o.text;
+    svg.appendChild(t);
+    const lx = x1 + 24;                                    // 字の後ろから破線
+    if (x2 > lx + 6) svg.appendChild(mkSvg("path", { d: `M${lx} ${y - 4} H${x2} v${o.dir > 0 ? 6 : -6}`, class: "staff-ottava-line" }));
+    ext.top = Math.min(ext.top, y - 12);
+    ext.bot = Math.max(ext.bot, y + 4);
+  });
+  return ext;
+}
+
 // 1エントリ（音符/和音/休符）を VexFlow の StaveNote に変換。clef は "treble"|"bass"。
 function makeStaveNote(e, opts, VF, clef) {
   clef = clef || "treble";
@@ -191,6 +260,7 @@ function splitMeasures(entries, barBeats) {
 //   timeSig:"4/4"      … 拍子記号を先頭に表示。
 //   barBeats:4         … この拍数ごとに小節線を引く。
 //   measuresPerRow:n   … 段（システム）あたりの小節数の上限。
+//   ottava:bool        … 加線 3 本以上の音が続くところを 8va / 8vb で書く（楽譜エディタ。Tips は書いたとおりの高さ）。
 //   fitWidth:px        … 描画に使える幅（scale を掛ける前のユーザー座標）。密な小節で
 //                        縮小してつぶれないよう、この幅に収まる小節数まで自動で段を分ける。
 //   ※ SVG の表示寸法は CSS（.staff-host svg { max-width:100%; height:auto }）が
@@ -255,6 +325,7 @@ function renderStaff(noteSpecs, opts) {
 
   const entries = noteSpecs.map(normalizeEntry);
   entries.forEach((e, i) => { e._gi = i; });
+  const topOtt = !!opts.ottava && ottavaRuns(entries, opts.clef || "treble");   // 音域を見積もる前に書く高さへ
   host._marks = new Array(entries.length).fill(null);
 
   const hasBrackets = !!(opts.brackets && opts.brackets.length);
@@ -282,6 +353,7 @@ function renderStaff(noteSpecs, opts) {
     const cd = CLEF_LINES[d.clef] || CLEF_LINES.treble;
     const es = d.notes.map(normalizeEntry);
     es.forEach((e, i) => { e._gi = i; });
+    const ott = !!opts.ottava && ottavaRuns(es, d.clef) && OTTAVA[d.clef].dir;   // 1 = 8va を持つ、-1 = 8vb を持つ
     const marks = new Array(es.length).fill(null);
     host._lowerMarks[li] = marks;
     const dis = es.flatMap((e) => e.names.map(diOf));
@@ -290,9 +362,9 @@ function renderStaff(noteSpecs, opts) {
       notes: es,
       def: { clef: d.clef, topDi: cd.topDi, botDi: cd.botDi, marksArr: marks, voiceOf: d.voiceOf },
       measures: splitMeasures(es, opts.barBeats),
-      abovePx: Math.ceil((hi - cd.topDi) / 2) * 10,       // 上線より上へはみ出すぶん
-      belowPx: (cd.botDi - lo) * 5,                       // 下線より下へはみ出すぶん
-      belowExtent: Math.max(1, Math.ceil((cd.botDi - lo) / 2)),
+      abovePx: Math.ceil((hi - cd.topDi) / 2) * 10 + (ott > 0 ? 16 : 0),   // 上線より上へはみ出すぶん（8va の字も）
+      belowPx: (cd.botDi - lo) * 5 + (ott < 0 ? 20 : 0),                   // 下線より下へはみ出すぶん（8vb の字も）
+      belowExtent: Math.max(1, Math.ceil((cd.botDi - lo) / 2)) + (ott < 0 ? 2 : 0),
     };
   });
   // 相乗りの声部を持つ段は、その声部の音域ぶんも五線の上下に空けておく
@@ -325,8 +397,9 @@ function renderStaff(noteSpecs, opts) {
   const diMax = Math.max(topCd.topDi, ...allDi);
   const diMin = Math.min(topCd.botDi, ...allDi);
   const aboveExtent = Math.ceil((diMax - topCd.topDi) / 2);      // 上線より上の行数
-  const belowExtent = Math.max(1, Math.ceil((topCd.botDi - diMin) / 2)); // 下線より下の行数
-  const belowPx = Math.max(0, topCd.botDi - diMin) * 5;          // 最低音が下線より下にはみ出すpx
+  const topDown = topOtt && OTTAVA[topClef] && OTTAVA[topClef].dir < 0;   // 上段が 8vb を持つなら、字のぶん下を空ける
+  const belowExtent = Math.max(1, Math.ceil((topCd.botDi - diMin) / 2)) + (topDown ? 2 : 0); // 下線より下の行数
+  const belowPx = Math.max(0, topCd.botDi - diMin) * 5 + (topDown ? 20 : 0);  // 最低音が下線より下にはみ出すpx
   // 大譜表のときはコード名ラベルを上段の上に離して出すため、上余白を広げる。
   const aboveLn = Math.max(hasBrackets ? 3 : 2, aboveExtent + 2) + (hasBass && hasLabels ? 4 : 0);
 
@@ -477,6 +550,7 @@ function renderStaff(noteSpecs, opts) {
         tileMeasure(measure, opts.barBeats).forEach((p) => {
           const pe = { names: p.base.names, rest: p.base.rest, beats: p.beats, artic: p.base.artic };
           const sn = makeStaveNote(pe, opts, VF, clef);
+          if (p.base.ott) sn._ott = p.base.ott;           // オクターブ記号の括り（段ごとに drawOttava が描く）
           tickList.push(sn);
           grp.push({ sn, beats: p.beats, rest: !!p.base.rest, pos });
           pos += p.beats;
@@ -685,6 +759,17 @@ function renderStaff(noteSpecs, opts) {
         if (bb) topContentY = Math.min(topContentY, bb.getY());
       });
       const chordLabelY = Math.min(topLineY - 24, topContentY - 14);   // 五線から≥24px、音符からも離す
+
+      // オクターブ記号。段ごとに、ずらした音符が続くまとまりへ括弧を掛ける（段をまたぐ括弧は描けない）。
+      // 上段の括弧は、テンポ表記（先頭段）とコード名の行より上へ逃がす
+      if (svg) {
+        const cap = Math.min(ri === 0 && opts.tempo ? topLineY - 30 : Infinity, hasBass && hasLabels ? chordLabelY - 16 : Infinity);
+        [[tickables, stave, cap], ...lowers.map((L) => [L.tickables, L.stave, Infinity])].forEach(([ts, st, c]) => {
+          const ext = drawOttava(svg, ts, st, c);
+          contentTop = Math.min(contentTop, ext.top);
+          contentBot = Math.max(contentBot, ext.bot);
+        });
+      }
 
       // ラベル（単音のドレミ or コード名）。
       if (svg && hasLabels) {
