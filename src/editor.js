@@ -481,7 +481,6 @@ class EditorMode {
     this.redoStack = [];
 
     this.lastDeleted = null;     // 直近に削除した曲（「元に戻す」用）
-    this.loopOn = false;         // 繰り返すか。区間は曲が持つ（song.loop）
     this.blockId = null;         // ロールで開いているブロック（全体画面で選ぶ）
     this.view = "arrange";       // 基本の画面。ロールと楽譜はここから降りる先
     this.chordOct = 4;
@@ -631,7 +630,7 @@ class EditorMode {
     const chordBtn = document.getElementById("ed-chords-btn");
     if (chordBtn) chordBtn.addEventListener("click", () => this.toggleChords());
     const loopBtn = document.getElementById("ed-loop");
-    if (loopBtn) loopBtn.addEventListener("click", () => this.toggleLoop());
+    if (loopBtn) loopBtn.addEventListener("click", () => { if (this.arr) this.arr.toggleLoop(); });
     // キーボードショートカット（エディタ表示中のみ）
     window.addEventListener("keydown", (e) => this.onKeydown(e));
     document.addEventListener("click", () => this.closePartPop());
@@ -664,6 +663,9 @@ class EditorMode {
   restore(snap) {
     snap.song.title = this.song.title;
     snap.song.bpm = this.song.bpm;
+    // 区間を引いた／消した操作を戻したら、オン/オフもそれに合わせる。
+    // 区間だけ消えてオンが残ると、黙って曲全体の繰り返しに変わる
+    if (this.arr && !!this.song.loop !== !!snap.song.loop) this.arr.loopOn = !!snap.song.loop;
     this.song = snap.song;
     // 戻す前の記譜のキャッシュを捨てる。残したまま save すると、それをロールへ
     // 書き戻してしまい、undo が打ち消される。ロールの選択も別物になるので外す。
@@ -791,7 +793,7 @@ class EditorMode {
     // 選択は曲に属する。ロールは音そのものを持つので曲が替われば自然に外れるが、
     // 全体は「何小節目の何パート」という座標なので、捨てないと次の曲に効いてしまう。
     if (this.roll) { this.roll.sel.clear(); this.roll.setAt(0); }
-    if (this.arr) { this.arr.sel = null; }
+    if (this.arr) this.arr.reset();
     this.undoStack = []; this.redoStack = [];
     this.updateUndoBtns();
     // 拍子・長短は後から足した項目なので、古いデータには無い。既定へ寄せてから反映する。
@@ -932,7 +934,12 @@ class EditorMode {
 
   // 編集はロール、楽譜は組み上がりを見るだけ。切り替えても持っているデータは 1 つ。
   setView(v) {
-    this.view = ["roll", "arrange", "score"].includes(v) ? v : "roll";
+    const next = ["roll", "arrange", "score"].includes(v) ? v : "roll";
+    // ロールから上がるときは、ロールの入力位置を曲の位置として持ち帰る（書いていた場所から続けられる）
+    if (this.view === "roll" && next !== "roll" && this.arr && this.roll && this.song) {
+      this.arr.at = this.curBlockAt() + this.roll.at;
+    }
+    this.view = next;
     // 刻み（スナップ）は音を置くロールだけの操作。倍率はロールと全体の両方が持つ
     document.querySelectorAll(".roll-only").forEach((el) => { el.hidden = this.view !== "roll"; });
     document.querySelectorAll(".zoom-only").forEach((el) => { el.hidden = !this.zoomView(); });
@@ -942,7 +949,7 @@ class EditorMode {
     if (hint) hint.textContent = this.view === "roll"
       ? "空きを押して置く ／ つかんで動かす ／ 右端で長さ"
       : this.view === "arrange"
-        ? "なぞって小節のかたまりを選ぶ ／ Ctrl+C・V で写す ／ パート名で入力先を切り替え"
+        ? "空きをなぞって作る ／ つかんで動かす ／ ダブルクリックで開く ／ 目盛りをなぞってループ"
         : "ロールで編集した結果を組み上げた楽譜です";
     [["roll", this.rollEl], ["arrange", this.arrEl], ["score", this.staffEl]].forEach(([name, el]) => {
       if (el) el.hidden = this.view !== name;
@@ -952,14 +959,15 @@ class EditorMode {
 
   // ---- 描画 ----
   render() {
-    this.stopPlay();
+    // 描き直しでは再生を止めない。鳴っていれば、描き直した中身で積み直す（末尾）。
+    // 止めていた頃は、ループで聴きながら直すことができなかった
     // 音符を1つ足すたびに楽譜を作り直すが、スクロール位置は保つ（作り直しで先頭へ戻ると
     // 「上からスクロールし直す」ちらつきになるため）。作り直し前の位置を控えて即座に復元する。
     const prevScroll = this.staffEl.scrollTop;
     this.staffEl.innerHTML = "";
     this.host = null;
     this.refreshChordRootMarks();   // ダイアトニックチップを現在のキーに追従
-    if (!this.song) { this.renderRoll(); this.updateStatus(); return; }
+    if (!this.song) { this.stopPlay(); this.renderRoll(); this.updateStatus(); return; }
     const host = renderSongStaff(this.song, this.staffEl.clientWidth || 700);
     host.classList.add("editable");
     this.host = host;
@@ -971,6 +979,12 @@ class EditorMode {
     this.refreshPartSel();
     this.refreshRoundLabels();
     this.updateStatus();
+    if (this.playCtl) {
+      // 鳴らしたまま楽器が替わる・パートが増えることがあるので、音源の用意も追いかける
+      // （用意が済むまでは代わりの音で鳴り、読めたら差し替わる）
+      if (this.piano.prepareVoices) this.piano.prepareVoices(this.song.parts.map((pt) => pt.inst)).catch(() => {});
+      this.playCtl.refresh(this.song, this.host, this.loopRange());
+    }
   }
 
   // ---- いま編集しているブロック ----
@@ -985,6 +999,27 @@ class EditorMode {
 
   // いま開いているブロックの頭（曲の頭からの拍）。ロールの位置を曲の位置へ直すのに使う
   curBlockAt() { const b = this.curBlock(); return b ? b.at : 0; }
+
+  // 弾いた音・置いたコードの書き込み先を用意する。箱が無ければ作る — 行き場が無くて音が消える、を作らない
+  // （はみ出したら箱が伸びるのと同じ考え。置こうとした操作は正しく、無かったのは箱のほう）。
+  // ロールは開いているブロックへ、全体と楽譜は入力位置の小節にあるブロックへ書く
+  prepareInput() {
+    if (!this.curPart() || !this.roll) return;
+    if (this.onRoll()) this.roll.ensureBlock();
+    else if (this.arr) this.arr.inputBlock();
+  }
+
+  // 全体・楽譜で書いたあと、入力位置を書いたぶんだけ送る（次の音がその後ろに続く）
+  followInput() {
+    if (!this.onRoll() && this.arr) this.arr.setAt(this.curBlockAt() + this.roll.at);
+  }
+
+  // 全体と楽譜の入力位置は小節ずつ動く。ロールは roll.moveAt（刻みずつ）
+  move(step) { if (this.arr) this.arr.moveAt(step); }
+  moveEnd(end) {
+    if (this.onRoll()) this.roll.setAt(end ? this.roll.beats() : 0);
+    else if (this.arr) this.arr.setAt(end ? songEnd(this.song) : 0);
+  }
 
   // 空のブロックを足す（全体画面で空きをなぞる）
   addBlock(partIndex, at, len) {
@@ -1011,48 +1046,9 @@ class EditorMode {
   }
 
   // ---- ループ ----
-  // 区間は曲が持ち（保存される）、オン/オフは画面の状態。
-  // 区間が無いままオンにしたら曲全体を繰り返す ＝ 押しても何も起きない、を作らない。
-  toggleLoop(on) {
-    this.loopOn = on == null ? !this.loopOn : !!on;
-    this.refreshLoopBtn();
-    if (this.playCtl) this.play();          // 再生中なら効かせ直す
-    if (this.arr) this.arr.render();
-  }
+  // 繰り返す範囲（拍）。区間とオン/オフは、目盛りで引く全体画面が持つ（arrange.js）
+  loopRange() { return this.arr ? this.arr.loopRange() : null; }
 
-  refreshLoopBtn() {
-    const b = document.getElementById("ed-loop");
-    if (!b) return;
-    b.classList.toggle("on", !!this.loopOn);
-    b.setAttribute("aria-pressed", this.loopOn ? "true" : "false");
-  }
-
-  // 繰り返す範囲（拍）。区間が無ければ曲全体
-  loopRange() {
-    if (!this.loopOn || !this.song) return null;
-    const lp = this.song.loop;
-    if (lp) return { from: lp.from, to: lp.to };
-    const end = songEnd(this.song);
-    return end > 0 ? { from: 0, to: end } : null;
-  }
-
-  // 全体画面の目盛りをなぞって区間を決める
-  setLoopRange(fromBeat, toBeat) {
-    if (!this.song) return;
-    this.song.loop = edLoopOf({ from: fromBeat, to: toBeat });
-    if (this.song.loop && !this.loopOn) this.loopOn = true;   // 引いたのに鳴らない、を作らない
-    this.refreshLoopBtn();
-    this.save();
-    if (this.arr) this.arr.render();
-    if (this.playCtl) this.play();
-  }
-
-  clearLoopRange() {
-    if (!this.song) return;
-    this.song.loop = null;
-    this.save();
-    if (this.arr) this.arr.render();
-  }
 
   // コードの帯。丸ボタンの「オンである」と、帯の出し入れを 1 か所で持つ
   toggleChords(on) {
@@ -1084,6 +1080,7 @@ class EditorMode {
     if (g && g.selectedOptions[0]) set("rb-grid", g.selectedOptions[0].textContent);
     const z = document.getElementById("ed-zoom-label");
     if (z) set("rb-zoom", z.textContent);
+    if (this.arr) this.arr.refreshLoopBtn();
   }
 
   // 倍率を持つ画面（ロールと全体）。楽譜は組み上がりを見るだけなので持たない
@@ -1150,7 +1147,7 @@ class EditorMode {
     // 入力位置は曲の頭から数える（ブロックの中で 1 小節目と出すと、全体画面と食い違う）
     const blk = this.view === "roll" ? this.curBlock() : null;
     const bars = Math.max(1, Math.ceil((blk ? blk.len : songEnd(this.song)) / bb));
-    const beat = (this.roll ? this.roll.at : 0) + (blk ? blk.at : 0);
+    const beat = this.view === "roll" ? (this.roll ? this.roll.at : 0) + (blk ? blk.at : 0) : (this.arr ? this.arr.at : 0);
     const pos = `${Math.floor(beat / bb) + 1}小節 ${(beat % bb) + 1}拍目`;
     const cell = (label, value, mod) =>
       `<span class="ed-stat${mod ? " " + mod : ""}"><span class="ed-stat-k">${label}</span>` +
@@ -1243,9 +1240,7 @@ class EditorMode {
     pt[key] = !pt[key];
     if (key === "solo" && pt.solo) pt.mute = false;   // ソロにしたのに無音、を作らない
     this.save();
-    const wasPlaying = !!this.playCtl;
-    this.render();
-    if (wasPlaying) this.play();
+    this.render();                 // 鳴っていれば、描き直しがそのまま積み直す
   }
 
   // パートの属性（名前・楽器・音部記号）を変える。楽器を変えたら音部記号も既定へ合わせる。
@@ -1453,9 +1448,17 @@ class EditorMode {
   // 入力位置に音を置き、位置をその直後へ送る。
   // 置き先はロール。記譜の「何番目」ではなく拍位置で決まる。
   insertAtCaret(note) {
-    if (note.rest) this.roll.setAt(this.roll.at + (note.beats || this.curBeats));
-    else this.roll.insert(note.midis || [], note.beats, note.label ? { label: note.label } : null);
-    return this.roll.at;
+    // 休符は位置を送るだけ。音が無いので、書き込み先の箱を作らない
+    // （作ると、楽譜で X を押しただけで見えない空の箱が曲に増える）
+    if (note.rest) {
+      const beats = note.beats || this.curBeats;
+      if (this.onRoll()) this.roll.setAt(this.roll.at + beats);
+      else if (this.arr) this.arr.setAt(this.arr.at + beats);
+      return;
+    }
+    this.prepareInput();
+    this.roll.insert(note.midis || [], note.beats, note.label ? { label: note.label } : null);
+    this.followInput();
   }
 
 
@@ -1738,7 +1741,9 @@ class EditorMode {
       return { midis: chordVoicing(rootMidi, c.typeKey, 0), label: c.chordName, beats: c.beats, rootPc: c.rootPc };
     });
     // いま選んでいるパートのロールへ、進行データの指定した長さで順に置く
+    this.prepareInput();
     chords.forEach((c) => this.roll.insert(c.midis, c.beats, { label: c.label }));
+    this.followInput();
     this.audition({ midis: chords[0].midis });
   }
 
@@ -1759,6 +1764,7 @@ class EditorMode {
     else if (mod && (e.key === "x" || e.key === "X")) { if (this.viewEdit("copySel", true)) e.preventDefault(); }
     else if (mod && (e.key === "v" || e.key === "V")) { if (this.viewEdit("paste")) e.preventDefault(); }
     else if (mod && (e.key === "a" || e.key === "A")) { if (this.viewEdit("selectAll")) e.preventDefault(); }
+    else if (mod && (e.key === "d" || e.key === "D")) { if (this.viewEdit("duplicate")) e.preventDefault(); }
     // ロールを見ている間、←→ と Home/End は入力位置を動かす。
     // 残り（Enter ↑↓ X C）は楽譜側の編集操作なので通さない。
     else if (this.onRoll() && e.key === "ArrowLeft") { e.preventDefault(); this.roll.moveAt(-1); }
@@ -1793,10 +1799,11 @@ class EditorMode {
     }
     // Space = 再生/停止（ボタンにフォーカスがあるときはボタンのクリックを優先）
     else if (e.key === " " && tag !== "button") { e.preventDefault(); this.playCtl ? this.stopPlay() : this.play(); }
-    // Esc = 再生停止 → キャレットを先頭へ
+    // Esc = 開いている行き先を閉じる → 再生停止 → キャレットを先頭へ
     else if (e.key === "Escape") {
       e.preventDefault();
-      if (this.playCtl) this.stopPlay();
+      if (this.arr && this.arr.gotoEl) this.arr.closeGoTo();
+      else if (this.playCtl) this.stopPlay();
       else this.moveEnd(false);
     }
   }
@@ -1817,7 +1824,11 @@ class EditorMode {
     // どちらの場合も音は piano 側で鳴っていて、鍵盤の上にも和音が出る。
     if (!this.roll) return;
     if (!this.song || this.playCtl || !this.kbdInput) { this.roll.live([]); return; }
-    this.roll.live([...new Set(notes)].sort((a, b) => a - b));
+    const held = [...new Set(notes)].sort((a, b) => a - b);
+    const writing = !!this.roll.rec;
+    if (held.length && !writing) { this.pushUndo(); this.prepareInput(); }   // 箱を作るのも同じ 1 段に入れる
+    this.roll.live(held);
+    if (writing && !this.roll.rec) this.followInput();
   }
 
   // 楽譜に入力するか（オフ＝試し弾き）。
@@ -1845,28 +1856,20 @@ class EditorMode {
     // 使う楽器の音源を先に用意する（サンプル音源は読み込みが終わるまで鳴らせないため）
     if (this.piano.prepareVoices) await this.piano.prepareVoices(this.song.parts.map((pt) => pt.inst));
     this.stopPlay();
-    const bpm = (this.song && this.song.bpm) || 110;
-    // 全体で小節のかたまりを選んでいれば、その頭から。ほかは入力位置から。
-    // 「選んだ範囲を確かめる」つもりで Space を押したときに、見えていない場所から
-    // 鳴り出さないようにする（入力位置は 2 つあるので、見ている側を優先する）。
+    // 鳴らし始めるのは入力位置から。ループ中は区間の中からで、外にいたら区間の頭へ
+    // （ループをオンにしたのに区間の外が鳴る、を作らない）。
     const loop = this.loopRange();
-    const startBeat = loop ? loop.from
-      : this.onArrange() && this.arr.sel
-      ? this.arr.sel.b0 * edBarBeats(this.song)
-      : this.roll.at;
+    let startBeat = this.caretBeat();
+    if (loop && (startBeat < loop.from - 1e-6 || startBeat >= loop.to - 1e-6)) startBeat = loop.from;
     this.playCtl = playSong(this.piano, this.song, this.host, {
-      bpm,
       startBeat,
       loop,
       scrollEl: this.staffEl,
+      // 区間の折り返しは playSong が持つ。ここへ来るのは、ループせずに曲の終わりまで鳴ったとき
       onEnd: () => {
         this.playCtl = null;
         if (this.roll) this.roll.setPlayhead(null);
         if (this.arr) this.arr.setPlayhead(null);
-        // 区間の終わりまで来たら、頭から鳴らし直す＝ループ。
-        // 止めたときは playCtl を先に落としてから onEnd が来るので、
-        // ここで loopRange() を見直せば「止めたのに鳴り続ける」は起きない。
-        if (this.active && this.loopRange()) setTimeout(() => { if (!this.playCtl) this.play(); }, 0);
       },
       onBeat: (b) => {
         if (this.roll) this.roll.setPlayhead(b);
@@ -1874,6 +1877,9 @@ class EditorMode {
       },
     });
   }
+
+  // 入力位置（曲の頭からの拍）。ロールはブロックの中の位置なので、ブロックの頭を足す
+  caretBeat() { return this.onRoll() ? this.roll.at + this.curBlockAt() : (this.arr ? this.arr.at : 0); }
 
   stopPlay() {
     if (this.playCtl) { this.playCtl.stop(); this.playCtl = null; }

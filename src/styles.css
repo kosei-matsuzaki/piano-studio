@@ -712,6 +712,20 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .arr-block:hover { background: color-mix(in srgb, var(--note-c) 28%, transparent); }
 .arr-block.sel { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick); }
 .arr-block.off { opacity: 0.34; }
+/* 最初の画面の「ここに作れる」。箱の形だけを破線で示し、押すと本物の箱になる */
+.arr-ghost {
+  position: absolute;
+  display: grid; place-items: center;
+  background: none;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  font-family: var(--font-legend); font-size: var(--fs-xs); font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--dur-base), color var(--dur-base), border-color var(--dur-base);
+}
+.arr-ghost:hover { background: var(--surface-hover); color: var(--text); border-color: var(--muted); }
+.arr-ghost:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
 /* 右端をつかむと長さを変えられる。掴める場所は形で言う */
 .arr-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: ew-resize; }
 .arr-block:hover .arr-grip { background: color-mix(in srgb, var(--note-c) 45%, transparent); }
@@ -727,6 +741,16 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .arr-sel[hidden] { display: none; }
 .arr-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-cursor); pointer-events: none; }
 .arr-head[hidden] { display: none; }
+/* ループ中は区間の外を引く。鳴らないところは薄く ＝ ミュートしたパートと同じ読み方。
+   色は足さず、面の地を重ねて沈める。区間の端だけランプの線（オンである） */
+.arr-out {
+  position: absolute; top: 0; bottom: 0;
+  background: color-mix(in srgb, var(--stage) 60%, transparent);
+  pointer-events: none;
+}
+.arr-out.l { left: 0; border-right: 1px solid var(--accent-deep); }
+.arr-out.r { right: 0; border-left: 1px solid var(--accent-deep); }
+.arr-out[hidden] { display: none; }
 
 /* ===== ピアノロール（編集の入口）=====
    縦＝音高（1 半音 1 行）、横＝時間（拍）。楽譜はここから組み立てた見るだけの表示なので、
@@ -826,8 +850,8 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .roll-note.sel { box-shadow: 0 0 0 2px var(--pick); border-color: var(--pick); }
 /* いま編集していないパートは、同じ色のまま後ろへ引く */
 .roll-note.other { opacity: 0.34; pointer-events: none; }
-/* 入力位置。鍵盤・コード・進行はここへ置かれて、長さぶん右へ進む */
-.roll-caret {
+/* 入力位置。鍵盤・コード・進行はここへ置かれて、長さぶん右へ進む。全体では貼り付け先でもある */
+.roll-caret, .arr-caret {
   position: absolute; top: 0; bottom: 0; width: 2px;
   background: var(--accent);
   pointer-events: none;
@@ -892,6 +916,8 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   font-feature-settings: var(--num);
   white-space: nowrap;
 }
+/* ループは区間を名乗る（「3–6」）。印と数字を横に並べる。区間が無ければ印だけの丸 */
+.rbtn-loop { grid-auto-flow: column; gap: 4px; }
 /* 押しっぱなしにしてあるもの（ループ・メトロノーム・コード帯） */
 .rbtn.on {
   background: var(--accent-soft);
@@ -965,21 +991,39 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .arr-goto-item:hover { background: var(--surface-hover); }
 .arr-goto-item svg { grid-row: span 2; color: var(--muted); }
 .arr-goto-t { font-size: var(--fs-xs); font-weight: 700; }
-.arr-goto-s { grid-column: 2; font-size: var(--fs-micro); color: var(--muted-2); }
+.arr-goto-s { grid-column: 2; font-size: var(--fs-micro); color: var(--muted-2); font-feature-settings: var(--num); }
+/* 行き先（編集・楽譜）と、このブロックへの操作（ループ・複製・消す）を分ける */
+.arr-goto-sep { height: 1px; margin: 4px 0; background: var(--border-soft); }
+/* 消すは触るまで赤くしない（docs/design.md「ボタン」の危険） */
+.arr-goto-item.danger:hover { color: var(--danger); background: var(--danger-soft); }
+.arr-goto-item.danger:hover svg { color: var(--danger); }
 
-/* ループ区間。目盛りの上に帯で出す。オフのときは引いてあることだけ示す */
-.arr-loop {
+/* ループ区間。目盛りの上に帯で出す。オフのときは引いてあることだけ示す。
+   全体の目盛りでは端をつかんで伸び縮み、中をつかんで動かす。ロールの目盛りでは見るだけ */
+.arr-loop, .roll-loop {
   position: absolute; top: 0; bottom: 0;
   background: var(--surface-hover);
   border-left: 2px solid var(--muted-2);
   border-right: 2px solid var(--muted-2);
   pointer-events: none;
 }
-.arr-loop.on {
+.arr-loop.on, .roll-loop.on {
   background: var(--accent-soft);
   border-left-color: var(--accent);
   border-right-color: var(--accent);
 }
+/* 区間を引かずに曲全体を繰り返しているとき。つかめる端が無いので、端の線を出さない。
+   ロールでブロックの外へ続いている側も、そこは区間の端ではないので出さない */
+.arr-loop.whole, .roll-loop.whole { border-color: transparent; }
+.roll-loop.open-l { border-left-color: transparent; }
+.roll-loop.open-r { border-right-color: transparent; }
+.arr-loop[hidden], .roll-loop[hidden] { display: none; }
+/* 押せる・つかめる場所はカーソルの形で言う。端＝伸び縮み、帯の中＝動かす、ほか＝押す・なぞる */
+.arr-ruler { cursor: pointer; }
+.arr-ruler[data-spot="from"], .arr-ruler[data-spot="to"] { cursor: ew-resize; }
+.arr-ruler[data-spot="move"] { cursor: grab; }
+.arr-ruler[data-spot="from"] .arr-loop { border-left-color: var(--text); }
+.arr-ruler[data-spot="to"] .arr-loop { border-right-color: var(--text); }
 
 /* ===== コードを置く帯 =====
    進行とコードを同じ読み方にする。上位（進行 / コード）→ カテゴリ → 的。

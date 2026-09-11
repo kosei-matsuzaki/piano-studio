@@ -6,8 +6,9 @@
 // 縦がパート、横が小節。DAW のアレンジ画面と同じ読み方で、
 // 音そのものは小さな印としてだけ描く（読むのは形と密度）。
 //
-// ブロック＝1 パート × 1 小節。掴む単位がこれなので、コピーも貼り付けも
-// 「パートの範囲 × 小節の範囲」で決まる。
+// 掴む単位はブロック（1 パートの、1 小節以上のかたまり）。写すのも複製も消すのもブロックごとで、
+// 中の音はブロックからの相対位置なので、動かすときは箱の at を書き換えるだけで済む。
+// 時間の上の位置（入力位置とループ区間）もここが持つ。どちらも曲の頭からの拍で、目盛りで決める。
 
 const ARR_LANE = 72;              // 1 パートぶんの高さ(px)。styles.css の --arr-lane と同じ事実
 const ARR_NAME = 188;             // 左の操作盤の幅(px)。styles.css の .arr-names の width と同じ事実
@@ -15,6 +16,8 @@ const ARR_NAME = 188;             // 左の操作盤の幅(px)。styles.css の 
 // （32 小節を 1 画面に入れられる 40px を下端にした）。
 const ARR_ZOOM = [40, 60, 92, 140, 200];
 const ARR_GRIP = 8;               // ブロックの右端をつかんで長さを変えられる幅(px)
+const ARR_EDGE = 5;               // ループの帯の端をつかめる幅(px)
+const ARR_SLOP = 4;               // これより動かなければ「押しただけ」(px)
 
 class ArrangeView {
   constructor(el, ed) {
@@ -23,12 +26,19 @@ class ArrangeView {
     this.zoom = 2;                // ARR_ZOOM の何番目か
     // 選ぶのはブロック。マス目の矩形ではなく「どの箱を掴んでいるか」で持つ
     this.selBlocks = new Set();   // ブロックの id
-    this.sel = null;              // なぞっている最中の矩形（{p0,p1,b0,b1}）。掴む道具
-    this.clip = null;             // 控えたブロック [{ part, at, len, roll }]（相対位置）
+    this.sel = null;              // なぞって作っている最中の範囲（{p,b0,b1}）
+    this.clip = null;             // 控えたブロック [{ part, at, len, roll }]（先頭からの相対位置）
     this.drag = null;
+    // 入力位置（曲の頭からの拍）。貼り付け先で、鳴らし始める位置で、全体で弾いた音の置き先。
+    // ロールの入力位置はブロックの中の位置なので、ここは別に持つ
+    this.at = 0;
+    this.loopOn = false;          // 繰り返すか。区間は曲が持つ（song.loop）
     el.addEventListener("pointerdown", (e) => this.onDown(e));
+    el.addEventListener("dblclick", (e) => this.onDouble(e));
+    el.addEventListener("contextmenu", (e) => this.onContext(e));
     window.addEventListener("pointermove", (e) => this.onMove(e));
     window.addEventListener("pointerup", (e) => this.onUp(e));
+    window.addEventListener("pointercancel", () => this.cancelDrag());
   }
 
   get barW() { return ARR_ZOOM[this.zoom]; }
@@ -43,12 +53,26 @@ class ArrangeView {
 
   bb() { return edBarBeats(this.ed.song); }
   parts() { return (this.ed.song && this.ed.song.parts) || []; }
+  xOf(beat) { return (beat / this.bb()) * this.barW; }
 
   bars() {
+    const bb = this.bb();
     const end = songEnd(this.ed.song);
-    // 画面の幅ぶんは必ず引く。曲より短いと、罫の無い白い帯が右に残って読めなくなる
+    const lp = this.ed.song && this.ed.song.loop;
+    // 画面の幅ぶんは必ず引く。曲より短いと、罫の無い白い帯が右に残って読めなくなる。
+    // 入力位置とループの区間も入れる（曲の外にあっても、見えないところに置かない）
     const fit = Math.ceil((this.el.clientWidth - ARR_NAME) / this.barW);
-    return Math.max(4, fit, Math.ceil(end / this.bb()) + 1);
+    return Math.max(4, fit, Math.ceil(end / bb) + 1, Math.floor(this.at / bb) + 2, lp ? Math.ceil(lp.to / bb) + 1 : 0);
+  }
+
+  // 曲を開き直したときに捨てるもの。選択と入力位置は「何小節目の何パート」という座標なので、
+  // 残すと次の曲に効いてしまう
+  reset() {
+    this.selBlocks.clear();
+    this.sel = null;
+    this.drag = null;
+    this.at = 0;
+    this.closeGoTo();
   }
 
   // 押した場所 → どのパートの何小節目か
@@ -58,6 +82,10 @@ class ArrangeView {
       p: Math.max(0, Math.min(this.parts().length - 1, Math.floor((e.clientY - g.top) / ARR_LANE))),
       b: Math.max(0, Math.floor((e.clientX - g.left) / this.barW)),
     };
+  }
+  beatAt(e) {
+    const g = this.gridEl.getBoundingClientRect();
+    return Math.max(0, (e.clientX - g.left) / this.barW) * this.bb();
   }
 
   render() {
@@ -80,7 +108,9 @@ class ArrangeView {
     wrap.appendChild(lane);
     this.el.appendChild(wrap);
     this.gridEl = grid;
+    this.drawnBars = bars;
     this.paint();
+    this.paintLoop();
   }
 
   // 左はパートの操作盤。横に流れても残る（sticky）。
@@ -191,8 +221,8 @@ class ArrangeView {
   }
 
   // 上端の小節目盛り。押すと入力位置、なぞるとループ区間。
-  // 同じ場所に 2 つ載せているのは、どちらも「時間のどこか」を指す操作だから。
-  // 押しただけか引いたかで分ける（引いた距離が半小節に満たなければ「押した」）。
+  // 引いてある帯は、端をつかむと伸び縮み、中をつかむと動く。
+  // 同じ場所に載せているのは、どれも「時間のどこか」を指す操作だから。
   rulerOf(bars, bb) {
     const ruler = document.createElement("div");
     ruler.className = "arr-ruler";
@@ -203,45 +233,71 @@ class ArrangeView {
       t.textContent = String(b + 1);
       ruler.appendChild(t);
     }
-    // 引いてあるループ区間。目盛りの上に帯で出す
-    const lp = this.ed.song && this.ed.song.loop;
-    if (lp) {
-      const band = document.createElement("div");
-      band.className = "arr-loop" + (this.ed.loopOn ? " on" : "");
-      band.style.left = (lp.from / bb) * this.barW + "px";
-      band.style.width = Math.max(2, ((lp.to - lp.from) / bb) * this.barW) + "px";
-      band.title = "ループ区間。目盛りをなぞると引き直せます（右クリックで消す）";
-      ruler.appendChild(band);
-    }
-    const beatAt = (clientX) => {
-      const r = ruler.getBoundingClientRect();
-      return Math.max(0, ((clientX - r.left) / this.barW)) * bb;
-    };
-    const snap = (beat) => Math.round(beat / bb) * bb;      // 小節に吸い付く
-    let from = null;
-    ruler.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      from = beatAt(e.clientX);
-      ruler.setPointerCapture && ruler.setPointerCapture(e.pointerId);
-    });
-    ruler.addEventListener("pointerup", (e) => {
-      if (from == null) return;
-      const to = beatAt(e.clientX);
-      const far = Math.abs(to - from) >= bb / 2;
-      if (far) this.ed.setLoopRange(snap(from), snap(to));
-      else this.ed.roll.setAt(snap(from));
-      from = null;
-    });
-    // 右クリックで区間を消す（引いたものを取り消す道が要る）
-    ruler.addEventListener("contextmenu", (e) => {
-      if (!this.ed.song || !this.ed.song.loop) return;
-      e.preventDefault();
-      this.ed.clearLoopRange();
-    });
+    this.loopEl = document.createElement("div");
+    this.loopEl.className = "arr-loop";
+    ruler.appendChild(this.loopEl);
+    this.bindRuler(ruler, bb);
     return ruler;
   }
 
-  // レーン・小節線・音・選択の箱・再生ヘッド
+  // 押しただけか引いたかは、動いた距離で分ける（ARR_SLOP）
+  bindRuler(ruler, bb) {
+    const xIn = (e) => e.clientX - ruler.getBoundingClientRect().left;
+    let rd = null;
+    ruler.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !this.ed.song) return;
+      const x = xIn(e), lp = this.ed.song.loop;
+      rd = { mode: this.loopSpot(x), x0: x, beat0: this.rulerBeat(x), lp0: lp ? { ...lp } : null, range: null };
+      ruler.setPointerCapture(e.pointerId);
+      this.closeGoTo();
+    });
+    ruler.addEventListener("pointermove", (e) => {
+      const x = xIn(e);
+      if (!rd) { ruler.dataset.spot = this.loopSpot(x); return; }
+      if (!rd.range && Math.abs(x - rd.x0) < ARR_SLOP) return;
+      rd.range = this.loopDrag(rd, this.rulerBeat(x), bb);
+      this.paintLoop(rd.range);            // なぞっている間も帯を出す。離すまで何も見えない、を作らない
+    });
+    ruler.addEventListener("pointerup", () => {
+      if (!rd) return;
+      const d = rd;
+      rd = null;
+      if (d.range) this.setLoopRange(d.range.from, d.range.to);
+      else this.setAt(Math.floor(d.beat0 / bb) * bb);        // 押しただけ ＝ その小節の頭へ
+    });
+    ruler.addEventListener("pointercancel", () => { rd = null; this.paintLoop(); });
+    ruler.addEventListener("pointerleave", () => { if (!rd) delete ruler.dataset.spot; });
+    // 右クリックで区間を消す（ループも一緒に切れる）
+    ruler.addEventListener("contextmenu", (e) => { e.preventDefault(); this.clearLoopRange(); });
+  }
+
+  rulerBeat(x) { return Math.max(0, x / this.barW) * this.bb(); }
+
+  // 目盛りのその場所で何ができるか。カーソルの形もこれで変える（押せるものに見せる）
+  loopSpot(x) {
+    const lp = this.ed.song && this.ed.song.loop;
+    if (!lp) return "new";
+    const l = this.xOf(lp.from), r = this.xOf(lp.to);
+    if (Math.abs(x - l) <= ARR_EDGE) return "from";
+    if (Math.abs(x - r) <= ARR_EDGE) return "to";
+    return x > l && x < r ? "move" : "new";
+  }
+
+  // 目盛りをつかんで動かしている間の区間。端と帯は小節線に吸い付き、1 小節より短くしない
+  loopDrag(rd, beat, bb) {
+    const bar = (v) => Math.round(v / bb) * bb, lp = rd.lp0;
+    if (rd.mode === "from") return { from: Math.max(0, Math.min(bar(beat), lp.to - bb)), to: lp.to };
+    if (rd.mode === "to") return { from: lp.from, to: Math.max(bar(beat), lp.from + bb) };
+    if (rd.mode === "move") {
+      const from = Math.max(0, lp.from + bar(beat - rd.beat0));
+      return { from, to: from + (lp.to - lp.from) };
+    }
+    // なぞった小節をすべて含む。数字の「2」から「4」までなぞれば 2〜4 小節
+    const a = Math.floor(Math.min(rd.beat0, beat) / bb), z = Math.floor(Math.max(rd.beat0, beat) / bb);
+    return { from: a * bb, to: (z + 1) * bb };
+  }
+
+  // レーン・小節線・ブロック・ループの外・作っている範囲・入力位置・再生ヘッド
   gridOf(parts, bars, bb) {
     const grid = document.createElement("div");
     grid.className = "arr-grid";
@@ -260,16 +316,35 @@ class ArrangeView {
     }
     const anySolo = parts.some((p) => p.solo);
     parts.forEach((pt, i) => this.drawBlocks(grid, pt, i, bb, anySolo ? !pt.solo : pt.mute));
-
-    this.boxEl = document.createElement("div");
-    this.boxEl.className = "arr-sel";
-    this.boxEl.hidden = true;
-    grid.appendChild(this.boxEl);
-    this.headEl = document.createElement("div");
-    this.headEl.className = "arr-head";
-    this.headEl.hidden = true;
-    grid.appendChild(this.headEl);
+    if (!parts.some((p) => (p.blocks || []).length)) grid.appendChild(this.ghostOf(bb));
+    const layer = (cls) => {
+      const el = document.createElement("div");
+      el.className = cls;
+      el.hidden = true;
+      grid.appendChild(el);
+      return el;
+    };
+    this.outL = layer("arr-out l");
+    this.outR = layer("arr-out r");
+    this.boxEl = layer("arr-sel");
+    this.caretEl = layer("arr-caret");
+    this.caretEl.hidden = false;
+    this.caretEl.style.left = this.xOf(this.at) + "px";
+    this.headEl = layer("arr-head");
     return grid;
+  }
+
+  // 曲にブロックが 1 つも無いとき（最初の画面）は、作れる場所を 1 つだけ操作として置く。
+  // 空のレーンだけでは「なぞって作る」に気づけず、何もできない画面に見える
+  ghostOf(bb) {
+    const g = document.createElement("button");
+    g.type = "button";
+    g.className = "arr-ghost";
+    g.textContent = "押してブロックを作る";
+    g.title = "4 小節の空のブロックを作ります。空きをなぞれば好きな長さで作れます";
+    this.placeEl(g, this.ed.track, 0, 4 * bb);
+    g.addEventListener("click", () => this.ed.addBlock(this.ed.track, 0, 4 * bb));
+    return g;
   }
 
   // ブロックを描く。箱そのものが掴めるもので、中の音は形と密度だけの小さな印。
@@ -279,13 +354,10 @@ class ArrangeView {
       const el = document.createElement("div");
       el.className = "arr-block" + (off ? " off" : "")
         + (this.selBlocks.has(b.id) ? " sel" : "");
-      el.style.left = (b.at / bb) * this.barW + "px";
-      el.style.width = Math.max(6, (b.len / bb) * this.barW - 2) + "px";
-      el.style.top = (i * ARR_LANE + 4) + "px";
-      el.style.height = (ARR_LANE - 9) + "px";
+      this.placeEl(el, i, b.at, b.len);
       el.dataset.block = b.id;
       el.dataset.part = String(i);
-      el.title = (pt.name || "") + " ・ " + Math.round(b.len / bb) + " 小節";
+      el.title = (pt.name || "") + " ・ " + Math.round(b.len / bb) + " 小節（ダブルクリックで開く）";
       rollPaintNote(el, i, 60, 48, 84);            // 色相はパート。箱の色もそこから
       this.drawNotes(el, b, i, bb);
       // 右端をつかむと長さを変えられる
@@ -296,12 +368,18 @@ class ArrangeView {
     });
   }
 
+  placeEl(el, part, at, len) {
+    el.style.left = this.xOf(at) + "px";
+    el.style.width = Math.max(6, this.xOf(len) - 2) + "px";
+    el.style.top = (part * ARR_LANE + 4) + "px";
+    el.style.height = (ARR_LANE - 9) + "px";
+  }
+
   // ブロックの中の音。箱の中に相対位置で散らす（読むのは形と密度だけ）
   drawNotes(box, b, i, bb) {
     const roll = b.roll || [];
     if (!roll.length) return;
     const { lo, hi } = rollRange(roll);
-    const w = (b.len / bb) * this.barW;
     roll.forEach((n) => {
       const el = document.createElement("div");
       el.className = "arr-note";
@@ -315,109 +393,200 @@ class ArrangeView {
 
   // ---- 掴む・作る ----
   // ブロックの上を押したら掴む（動かす／右端なら伸ばす）。
-  // 空いているところをなぞったら、その長さの空のブロックを作る。
+  // 空いているところは、押しただけなら入力位置をそこへ、なぞったらその長さの空の箱を作る。
+  // 押しただけで箱を作らないのは、選択を外そうとして空きを押す手癖で、箱が増えていくため。
   onDown(e) {
     if (e.button !== 0 || !this.gridEl || !this.gridEl.contains(e.target)) return;
-    const bb = this.bb();
-    const box = e.target.closest && e.target.closest(".arr-block");
-    const cell = this.cellAt(e);
-    if (box) {
-      const b = this.blockById(box.dataset.block);
-      if (!b) return;
-      if (!e.shiftKey && !this.selBlocks.has(b.id)) this.selBlocks.clear();
-      this.selBlocks.add(b.id);
-      const r = box.getBoundingClientRect();
-      this.drag = {
-        mode: e.clientX > r.right - ARR_GRIP ? "size" : "move",
-        part: Number(box.dataset.part), id: b.id,
-        at0: b.at, len0: b.len, beat0: this.beatAt(e),
-      };
-      this.paint();
+    if (e.target.closest(".arr-ghost")) return;          // 押すと作る。なぞる始点にはしない
+    const box = e.target.closest(".arr-block");
+    const c = this.cellAt(e);
+    if (!box) {
+      this.drag = { mode: "make", part: c.p, anchor: c.b, x0: e.clientX, y0: e.clientY, moved: false };
       return;
     }
-    // 空き。なぞって作る
-    this.selBlocks.clear();
-    this.drag = { mode: "make", part: cell.p, from: cell.b * bb, to: (cell.b + 1) * bb };
-    this.sel = { p0: cell.p, p1: cell.p, b0: cell.b, b1: cell.b };
-    this.paint();
+    const id = box.dataset.block;
+    // Shift は選び足す／外すだけ。行き先は出さない（足すたびにメニューが開くと、続けて選べない）
+    if (e.shiftKey) {
+      if (this.selBlocks.has(id)) this.selBlocks.delete(id); else this.selBlocks.add(id);
+      this.paintSel();
+      return;
+    }
+    if (!this.selBlocks.has(id)) this.selBlocks = new Set([id]);
+    this.paintSel();
+    const r = box.getBoundingClientRect();
+    const els = new Map();
+    this.gridEl.querySelectorAll(".arr-block").forEach((el) => els.set(el.dataset.block, el));
+    this.drag = {
+      mode: e.clientX > r.right - ARR_GRIP ? "size" : "move",
+      id, part: Number(box.dataset.part), part0: c.p, beat0: this.beatAt(e),
+      x0: e.clientX, y0: e.clientY, moved: false,
+      // 動かしている間は描き直さず、箱の位置だけを変える。曲に書くのは離したとき
+      // （動かすたびに楽譜まで組み直すと重く、Ctrl+Z も 1 回で戻らない）
+      picks: this.picked().map((x) => ({ ...x, at: x.b.at, len: x.b.len })), els,
+      shift: null,          // move: { beat, part }、size: 新しい len。収まる場所が無ければ null のまま
+    };
   }
 
   onMove(e) {
     const d = this.drag;
     if (!d) return;
-    const bb = this.bb();
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < ARR_SLOP) return;
+    if (!d.moved) { d.moved = true; this.closeGoTo(); }
     if (d.mode === "make") {
-      const c = this.cellAt(e);
-      this.sel = { p0: d.part, p1: d.part, b0: Math.min(d.sel0 == null ? c.b : d.sel0, c.b), b1: Math.max(d.sel0 == null ? c.b : d.sel0, c.b) };
-      if (d.sel0 == null) d.sel0 = c.b;
-      this.sel.b0 = Math.min(d.sel0, c.b); this.sel.b1 = Math.max(d.sel0, c.b);
+      const s = this.freeSpan(d.part, d.anchor, this.cellAt(e).b);
+      this.sel = s ? { p: d.part, b0: s.b0, b1: s.b1 } : null;
       this.paint();
       return;
     }
-    const b = this.blockById(d.id);
-    if (!b) return;
-    const delta = Math.round((this.beatAt(e) - d.beat0) / bb) * bb;    // 小節に吸い付く
-    if (d.mode === "move") b.at = Math.max(0, d.at0 + delta);
-    else b.len = Math.max(bb, d.len0 + delta);
-    this.ed.render();
+    const bb = this.bb();
+    const step = Math.round((this.beatAt(e) - d.beat0) / bb) * bb;       // 小節に吸い付く
+    if (d.mode === "size") this.dragSize(d, step, bb);
+    else this.dragMove(d, step, this.cellAt(e).p - d.part0);
   }
 
-  // 離したとき。作る／確定する／1 つ押しただけなら行き先を出す
+  // 重なる先へは行かない。収まる位置に来たときだけ動く
+  // （隣にぶつかると止まるが、飛び越えた向こうの空きには行ける）
+  dragSize(d, step, bb) {
+    const x = d.picks.find((p) => p.b.id === d.id);
+    if (!x) return;
+    const len = Math.max(bb, x.len + step);
+    if (this.collides(x.part, x.at, len, [x.b.id])) return;
+    d.shift = len;
+    this.placeEl(d.els.get(x.b.id), x.part, x.at, len);
+  }
+
+  // 選んでいる箱をまとめて動かす。横は小節、縦はパート
+  dragMove(d, step, rows) {
+    const n = this.parts().length;
+    const lo = Math.min(...d.picks.map((p) => p.part)), hi = Math.max(...d.picks.map((p) => p.part));
+    const dp = Math.max(-lo, Math.min(n - 1 - hi, rows));
+    const db = Math.max(-Math.min(...d.picks.map((p) => p.at)), step);
+    const ids = d.picks.map((p) => p.b.id);
+    if (d.picks.some((p) => this.collides(p.part + dp, p.at + db, p.len, ids))) return;
+    d.shift = { beat: db, part: dp };
+    d.picks.forEach((p) => this.placeEl(d.els.get(p.b.id), p.part + dp, p.at + db, p.len));
+  }
+
   onUp(e) {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
-    const bb = this.bb();
-    if (d.mode === "make") {
-      const from = this.sel.b0 * bb, to = (this.sel.b1 + 1) * bb;
-      this.ed.addBlock(d.part, from, to - from);
-      this.sel = null;
-      return;
+    if (d.mode === "make") { this.endMake(d); return; }
+    // 押しただけ ＝ 行き先と、このブロックへの操作を出す
+    if (!d.moved) { if (d.mode === "move" && e) this.openGoTo(e, d.part, d.id); return; }
+    this.commitDrag(d);
+  }
+
+  // なぞり終えたら箱を作る。押しただけなら選択を外して、入力位置をその小節の頭へ
+  endMake(d) {
+    const s = this.sel, bb = this.bb();
+    this.sel = null;
+    this.paint();
+    if (!d.moved) { this.selBlocks.clear(); this.paintSel(); this.setAt(d.anchor * bb); return; }
+    if (s) this.ed.addBlock(d.part, s.b0 * bb, (s.b1 - s.b0 + 1) * bb);
+  }
+
+  // 動かし終えた位置を曲に書く。変わっていなければ、元の位置で描き直すだけ
+  commitDrag(d) {
+    const x = d.picks.find((p) => p.b.id === d.id);
+    const same = d.shift == null
+      || (d.mode === "size" ? d.shift === x.len : !d.shift.beat && !d.shift.part);
+    if (same) { this.ed.render(); return; }
+    this.ed.pushUndo();
+    if (d.mode === "size") {
+      x.b.len = d.shift;
+    } else {
+      const parts = this.parts();
+      d.picks.forEach((p) => {
+        const from = parts[p.part], to = parts[p.part + d.shift.part];
+        from.blocks = from.blocks.filter((b) => b !== p.b);
+        p.b.at = p.at + d.shift.beat;
+        if (!Array.isArray(to.blocks)) to.blocks = [];
+        to.blocks.push(p.b);
+      });
+      parts.forEach((pt) => (pt.blocks || []).sort((a, b) => a.at - b.at));
+      // 掴んでいた箱がパートを移ったら、入力先もそこへ付いていく
+      if (d.shift.part) this.ed.setTrack(d.part + d.shift.part);
     }
     this.ed.save();
     this.ed.render();
-    // 動かしていないなら「押した」＝行き先を聞く
-    if (e && d.mode === "move" && Math.abs(this.beatAt(e) - d.beat0) < bb / 2) {
-      this.openGoTo(e, d.part, d.id);
+  }
+
+  // タッチがキャンセルされたら、掴んでいたものを放す（曲には書いていないので、描き直せば元どおり）
+  cancelDrag() {
+    if (!this.drag) return;
+    const moved = this.drag.moved;
+    this.drag = null;
+    this.sel = null;
+    this.paint();
+    if (moved) this.ed.render();
+  }
+
+  // ダブルクリック。ブロックならその中を開く（行き先を選ぶ手間を省く）。空きなら 1 小節の箱を作る
+  onDouble(e) {
+    if (!this.gridEl || !this.gridEl.contains(e.target)) return;
+    const box = e.target.closest && e.target.closest(".arr-block");
+    this.closeGoTo();
+    if (box) { this.ed.openBlock(Number(box.dataset.part), box.dataset.block); return; }
+    const c = this.cellAt(e), bb = this.bb();
+    if (!this.collides(c.p, c.b * bb, bb, [])) this.ed.addBlock(c.p, c.b * bb, bb);
+  }
+
+  // 右クリック。ブロックなら行き先と操作を出す（ブラウザのメニューを出さない）
+  onContext(e) {
+    if (!this.gridEl || !this.gridEl.contains(e.target)) return;
+    const box = e.target.closest && e.target.closest(".arr-block");
+    if (!box) return;
+    e.preventDefault();
+    if (!this.selBlocks.has(box.dataset.block)) {
+      this.selBlocks = new Set([box.dataset.block]);
+      this.paintSel();
     }
+    this.openGoTo(e, Number(box.dataset.part), box.dataset.block);
   }
 
-  blockById(id) {
-    let hit = null;
-    this.parts().forEach((pt) => (pt.blocks || []).forEach((b) => { if (b.id === id) hit = b; }));
-    return hit;
-  }
-  beatAt(e) {
-    const g = this.gridEl.getBoundingClientRect();
-    return Math.max(0, (e.clientX - g.left) / this.barW) * this.bb();
+  // part の中で [at, at+len) がほかのブロックに掛かるか（exclude の id は数えない）
+  collides(part, at, len, exclude) {
+    const pt = this.parts()[part];
+    return ((pt && pt.blocks) || []).some((b) =>
+      !exclude.includes(b.id) && b.at < at + len - 1e-6 && at < b.at + b.len - 1e-6);
   }
 
-  // 行き先。ロール（そのパートを編集する）と楽譜（組み上がりを見る）。
+  // なぞって作る範囲。押した小節から指している小節まで、ほかの箱に当たる手前で止める
+  freeSpan(part, anchor, cur) {
+    const bb = this.bb();
+    const free = (b) => b >= 0 && !this.collides(part, b * bb, bb, []);
+    if (!free(anchor)) return null;
+    let b0 = anchor, b1 = anchor;
+    const dir = cur < anchor ? -1 : 1;
+    for (let b = anchor + dir; dir < 0 ? b >= cur : b <= cur; b += dir) {
+      if (!free(b)) break;
+      if (dir < 0) b0 = b; else b1 = b;
+    }
+    return { b0, b1 };
+  }
+
+  // 行き先と、このブロックへの操作。行き先はロール（そのパートを編集する）と楽譜（組み上がりを見る）。
   // 押した場所のすぐ隣に出す — 何について聞かれているのかが位置で分かる。
+  // 操作（ループ・複製・消す）もここに置くのは、キー操作を知らなくても届くようにするため
   openGoTo(e, partIndex, blockId) {
     this.closeGoTo();
     const pop = document.createElement("div");
     pop.className = "arr-goto";
-    const item = (icon, label, sub, fn) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "arr-goto-item";
-      b.innerHTML = ICONS.svg(icon, 15);
-      const t = document.createElement("span");
-      t.className = "arr-goto-t";
-      t.textContent = label;
-      const u = document.createElement("span");
-      u.className = "arr-goto-s";
-      u.textContent = sub;
-      b.appendChild(t); b.appendChild(u);
-      b.addEventListener("click", () => { this.closeGoTo(); fn(); });
-      return b;
-    };
     const name = (this.parts()[partIndex] || {}).name || "このパート";
-    pop.appendChild(item("pencil", "編集", name + " のこのブロックを開く", () => {
-      this.ed.openBlock(partIndex, blockId);
-    }));
-    pop.appendChild(item("score", "楽譜で見る", "組み上がった譜面", () => this.ed.setView("score")));
+    const picked = this.picked();
+    const span = this.spanOf(picked);
+    const many = picked.length > 1 ? `選んだ ${picked.length} 個を` : "";
+    const item = (...a) => pop.appendChild(this.gotoItem(...a));
+    item("pencil", "編集", name + " のこのブロックを開く", () => this.ed.openBlock(partIndex, blockId));
+    item("score", "楽譜で見る", "組み上がった譜面", () => this.ed.setView("score"));
+    const sep = document.createElement("div");
+    sep.className = "arr-goto-sep";
+    pop.appendChild(sep);
+    item("loop", "ここをループ", barsLabel(span.from, span.to, this.bb()) + " 小節を繰り返す",
+      () => this.setLoopRange(span.from, span.to));
+    item("copy", many + "右に複製", "Ctrl+D", () => this.duplicate());
+    item("trash", many + "消す", "Delete", () => this.removeSel(), "danger");
     const box = this.el.getBoundingClientRect();
     pop.style.left = Math.max(4, e.clientX - box.left + this.el.scrollLeft + 6) + "px";
     pop.style.top = Math.max(4, e.clientY - box.top + this.el.scrollTop + 6) + "px";
@@ -425,9 +594,26 @@ class ArrangeView {
     this.gotoEl = pop;
     // 外を押したら閉じる。次のクリックで拾う（いま起きているクリックでは閉じない）
     setTimeout(() => {
+      if (this.gotoEl !== pop) return;
       this._closeGoTo = (ev) => { if (!pop.contains(ev.target)) this.closeGoTo(); };
       window.addEventListener("pointerdown", this._closeGoTo, true);
     }, 0);
+  }
+
+  gotoItem(icon, label, sub, fn, cls) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "arr-goto-item" + (cls ? " " + cls : "");
+    b.innerHTML = ICONS.svg(icon, 15);
+    const t = document.createElement("span");
+    t.className = "arr-goto-t";
+    t.textContent = label;
+    const u = document.createElement("span");
+    u.className = "arr-goto-s";
+    u.textContent = sub;
+    b.appendChild(t); b.appendChild(u);
+    b.addEventListener("click", () => { this.closeGoTo(); fn(); });
+    return b;
   }
 
   closeGoTo() {
@@ -435,50 +621,208 @@ class ArrangeView {
     if (this.gotoEl) { this.gotoEl.remove(); this.gotoEl = null; }
   }
 
+  // なぞって作っている範囲の枠
   paint() {
     if (!this.boxEl) return;
-    const s = this.drag && this.drag.mode === "make" ? this.sel : null;
+    const s = this.sel;
     this.boxEl.hidden = !s;
     if (!s) return;
     this.boxEl.style.left = s.b0 * this.barW + "px";
-    this.boxEl.style.top = s.p0 * ARR_LANE + "px";
+    this.boxEl.style.top = s.p * ARR_LANE + "px";
     this.boxEl.style.width = (s.b1 - s.b0 + 1) * this.barW + "px";
-    this.boxEl.style.height = (s.p1 - s.p0 + 1) * ARR_LANE + "px";
+    this.boxEl.style.height = ARR_LANE + "px";
   }
 
-  // ---- ブロックを控える・貼る・消す ----
+  // 選び直しだけのときは、枠だけ塗り替える（描き直さない）
+  paintSel() {
+    if (!this.gridEl) return;
+    this.gridEl.querySelectorAll(".arr-block").forEach((el) => {
+      el.classList.toggle("sel", this.selBlocks.has(el.dataset.block));
+    });
+  }
+
+  // ---- ループ ----
+  // 区間は曲が持ち（保存される）、オン/オフは画面の状態。
+  // 区間が無いままオンにしたら曲全体を繰り返す ＝ 押しても何も起きない、を作らない。
+  // どの操作も再生を止めない。鳴っていれば、次に積むところから効く（playback.js）
+  toggleLoop(on) {
+    this.loopOn = on == null ? !this.loopOn : !!on;
+    this.loopChanged();
+  }
+
+  // 繰り返す範囲（拍）。区間が無ければ曲全体。オフなら null
+  loopRange() {
+    const song = this.ed.song;
+    if (!this.loopOn || !song) return null;
+    if (song.loop) return { from: song.loop.from, to: song.loop.to };
+    const end = songEnd(song);
+    return end > 0 ? { from: 0, to: end } : null;
+  }
+
+  // 区間を引く・動かす・伸ばす（目盛り、ブロックの「ここをループ」）。
+  // 引いたら自動でオン ＝ 引いたのに鳴らない、を作らない。
+  // Ctrl+Z に積むのは区間が変わったときだけ（同じ区間でオンにするのは、ボタンを押したのと同じ）
+  setLoopRange(fromBeat, toBeat) {
+    const song = this.ed.song;
+    const next = song && edLoopOf({ from: fromBeat, to: toBeat });
+    if (!next) return;
+    const lp = song.loop;
+    if (!lp || lp.from !== next.from || lp.to !== next.to) {
+      this.ed.pushUndo();
+      song.loop = next;
+      this.ed.save();
+    }
+    this.loopOn = true;
+    this.loopChanged();
+  }
+
+  // 区間を消したら、ループも切る。区間だけ消えてオンが残ると、黙って曲全体の繰り返しに変わる
+  clearLoopRange() {
+    const song = this.ed.song;
+    if (!song || !song.loop) return;
+    this.ed.pushUndo();
+    song.loop = null;
+    this.loopOn = false;
+    this.ed.save();
+    this.loopChanged();
+  }
+
+  // ループの見た目（ボタン・全体とロールの帯）をそろえ、鳴っている再生に効かせる
+  loopChanged() {
+    const ed = this.ed;
+    this.refreshLoopBtn();
+    if (ed.onArrange()) this.paintLoop();
+    if (ed.onRoll()) ed.roll.paintLoop();
+    if (ed.playCtl) ed.playCtl.setLoop(this.loopRange());
+  }
+
+  // ボタンは区間を名乗る（「3–6」）。曲全体を繰り返すときは印だけ
+  refreshLoopBtn() {
+    const b = document.getElementById("ed-loop");
+    const song = this.ed.song;
+    if (!b) return;
+    const lp = song && song.loop;
+    const bars = lp ? barsLabel(lp.from, lp.to, edBarBeats(song)) : "";
+    const t = b.querySelector("b");
+    if (t) { t.textContent = bars; t.hidden = !bars; }
+    b.classList.toggle("rbtn-v", !!bars);
+    b.classList.toggle("on", this.loopOn);
+    b.setAttribute("aria-pressed", this.loopOn ? "true" : "false");
+    b.setAttribute("aria-label", lp ? `ループ ${bars} 小節` : "ループ");
+    b.title = (lp ? `ループ ${bars} 小節` : "ループ（区間が無ければ曲全体）")
+      + "。全体の目盛りをなぞると区間を引けます（右クリックで消す）";
+  }
+
+  // ループの帯（目盛り）と、面の上の区間。
+  // range はなぞっている最中の範囲で、引けば自動でオンになるので点いた姿で出す。
+  // 区間を引かずにオンにしたときは曲全体を帯で出す（何を繰り返しているのかを読めるように）。
+  // ループ中は区間の外を薄くする — 鳴らないところは薄く、はミュートしたパートと同じ読み方
+  paintLoop(range) {
+    if (!this.loopEl || !this.ed.song) return;
+    const song = this.ed.song;
+    const lp = range || song.loop || this.loopRange();
+    const on = !!range || this.loopOn;
+    this.loopEl.hidden = !lp;
+    this.outL.hidden = this.outR.hidden = !(lp && on);
+    if (!lp) return;
+    this.loopEl.classList.toggle("on", on);
+    this.loopEl.classList.toggle("whole", !range && !song.loop);
+    this.loopEl.style.left = this.xOf(lp.from) + "px";
+    this.loopEl.style.width = Math.max(2, this.xOf(lp.to - lp.from)) + "px";
+    this.outL.style.width = this.xOf(lp.from) + "px";
+    this.outR.style.left = this.xOf(lp.to) + "px";
+  }
+
+  // ---- 入力位置 ----
+  // 押した小節の頭・書き進めた位置・貼ったものの後ろ、へ動く。
+  // 見えないところへ送ったら、面を引き直してそこまで伸ばす
+  setAt(beat) {
+    this.at = Math.max(0, beat);
+    if (this.drawnBars && this.at / this.bb() > this.drawnBars - 1) this.ed.renderArrange();
+    if (this.caretEl) this.caretEl.style.left = this.xOf(this.at) + "px";
+    if (!this.el.hidden) this.follow(this.xOf(this.at));
+    this.ed.updateStatus();
+  }
+
+  // 小節ずつ動かす。小節の途中にいたら、まずその小節の頭（または次の頭）へ
+  moveAt(step) {
+    const bb = this.bb();
+    const bar = step < 0 ? Math.ceil(this.at / bb - 1e-6) : Math.floor(this.at / bb + 1e-6);
+    this.setAt(Math.max(0, bar + step) * bb);
+  }
+
+  // 全体・楽譜で書くときの書き込み先。入力位置の小節にある箱か、ちょうど終わったところの箱
+  // （書き進めて箱の終わりに来たら、同じ箱を伸ばして続ける。1 小節ごとに別の箱に割れない）。
+  // どちらも無ければ 1 小節の箱を作る。ロールの入力位置を、その箱の中の位置に合わせる
+  inputBlock() {
+    const pt = this.ed.curPart();
+    if (!Array.isArray(pt.blocks)) pt.blocks = [];
+    const at = this.at, bb = this.bb();
+    const hit = pt.blocks.find((b) => b.at <= at + 1e-6 && at < b.at + b.len - 1e-6)
+      || pt.blocks.find((b) => Math.abs(b.at + b.len - at) < 1e-6);
+    const b = hit || { id: edNewId(), at: Math.floor(at / bb + 1e-6) * bb, len: bb, roll: [] };
+    if (!hit) {
+      pt.blocks.push(b);
+      pt.blocks.sort((x, y) => x.at - y.at);
+    }
+    this.ed.blockId = b.id;
+    this.ed.roll.at = at - b.at;
+  }
+
+  // ---- ブロックを控える・貼る・複製する・消す ----
   // 掴んでいるブロックをそのまま控える。中の音は相対位置のままなので、
   // 貼るときに位置を書き換えるのは箱の at だけで済む。
+  // 控えたら、入力位置をそのすぐ後ろへ送る。続けて Ctrl+V で後ろに並ぶ
+  // （元の箱にぴったり重なって「貼れていない」ように見える、を作らない）。切り取りなら元の場所へ
   copySel(cut) {
     const picked = this.picked();
     if (!picked.length) return;
-    const base = Math.min(...picked.map((x) => x.b.at));
-    this.clip = picked.map((x) => ({
-      part: x.part,
-      at: x.b.at - base,                      // 先頭のブロックからの相対
-      len: x.b.len,
-      roll: x.b.roll.map((n) => ({ ...n })),
-    }));
+    const { from, to } = this.spanOf(picked);
+    this.clip = picked.map((x) => ({ part: x.part, at: x.b.at - from, len: x.b.len, roll: (x.b.roll || []).map((n) => ({ ...n })) }));
     if (cut) this.removeSel();
+    this.setAt(cut ? from : to);
   }
 
   // 貼る先は入力位置の小節。パートは控えたときの並びを保つ
   paste() {
     if (!this.clip || !this.clip.length) return;
     const bb = this.bb();
-    const at = Math.round((this.ed.roll ? this.ed.roll.at + this.ed.curBlockAt() : 0) / bb) * bb;
+    this.place(this.clip, Math.floor(this.at / bb + 1e-6) * bb);
+  }
+
+  // 選んでいるブロックを、すぐ後ろへ同じ並びで写す。短いかたまりを並べて曲にしていく、いちばん速い道
+  duplicate() {
+    const picked = this.picked();
+    if (!picked.length) return;
+    const { from, to } = this.spanOf(picked);
+    const bb = this.bb();
+    const len = Math.ceil((to - from) / bb - 1e-6) * bb;
+    this.place(picked.map((x) => ({ part: x.part, at: x.b.at - from, len: x.b.len, roll: x.b.roll || [] })), from + len);
+  }
+
+  // 控えた形（先頭からの相対位置）を at から置く。置いた箱を選び、入力位置をその後ろへ送る。
+  // 足す動作で、置き先にある箱は消さない。重なるなら、収まるところまで小節ずつ後ろへずらす
+  // （箱は重ねない。重なった箱は見分けが付かず、音だけが二重に鳴る）
+  place(items, at) {
+    const parts = this.parts();
+    const ok = items.filter((c) => parts[c.part]);
+    if (!ok.length) return;
+    const bb = this.bb();
+    while (ok.some((c) => this.collides(c.part, at + c.at, c.len, []))) at += bb;
     this.ed.pushUndo();
     const made = [];
-    this.clip.forEach((c) => {
-      const pt = this.parts()[c.part];
-      if (!pt) return;
+    let end = at;
+    ok.forEach((c) => {
+      const pt = parts[c.part];
       if (!Array.isArray(pt.blocks)) pt.blocks = [];
       const b = { id: edNewId(), at: at + c.at, len: c.len, roll: c.roll.map((n) => ({ ...n })) };
       pt.blocks.push(b);
       pt.blocks.sort((x, y) => x.at - y.at);
       made.push(b.id);
+      end = Math.max(end, b.at + b.len);
     });
     this.selBlocks = new Set(made);
+    this.at = end;
     this.ed.save();
     this.ed.render();
   }
@@ -496,11 +840,12 @@ class ArrangeView {
     this.ed.render();
   }
 
-  // 全部のブロックを選ぶ
+  // 全部のブロックを選ぶ（Ctrl+A）。ロールの「そのブロックの音を全部」に対して、
+  // ここは「全パートの全ブロック」＝この画面で掴める最大の範囲。
   selectAll() {
     this.selBlocks = new Set();
     this.parts().forEach((pt) => (pt.blocks || []).forEach((b) => this.selBlocks.add(b.id)));
-    this.ed.render();
+    this.paintSel();
   }
 
   // 掴んでいるブロックを、パート番号つきで取り出す
@@ -512,28 +857,34 @@ class ArrangeView {
     return out;
   }
 
-  // 再生ヘッドが見えるように横へ追う（ロールと同じ）
+  // 取り出したブロックが占める時間（曲の頭からの拍）
+  spanOf(picked) {
+    return {
+      from: Math.min(...picked.map((x) => x.b.at)),
+      to: Math.max(...picked.map((x) => x.b.at + x.b.len)),
+    };
+  }
+
+  // 再生ヘッドや入力位置が見えるように横へ追う。左の操作盤は面の上に貼り付いているので、
+  // 見えている幅はそのぶん狭い
   follow(x) {
-    const w = this.el.clientWidth;
-    if (x < this.el.scrollLeft + 60) this.el.scrollLeft = Math.max(0, x - 60);
-    else if (x > this.el.scrollLeft + w - 120) this.el.scrollLeft = x - w + 120;
+    const w = this.el.clientWidth - ARR_NAME;
+    if (x < this.el.scrollLeft + 24) this.el.scrollLeft = Math.max(0, x - 24);
+    else if (x > this.el.scrollLeft + w - 80) this.el.scrollLeft = x - w + 80;
   }
 
   setPlayhead(beat) {
     if (!this.headEl) return;
     this.headEl.hidden = beat == null || beat < 0;
     if (this.headEl.hidden) return;
-    const x = (beat / this.bb()) * this.barW;
+    const x = this.xOf(beat);
     this.headEl.style.left = x + "px";
-    this.follow(x + ARR_NAME);
+    this.follow(x);
   }
+}
 
-  // ブロックを全部選ぶ（Ctrl+A）。ロールの「そのパートの音を全部」に対して、
-  // ここは「全パート × 曲の全小節」＝この画面で掴める最大の範囲。
-  selectAll() {
-    const n = this.parts().length;
-    if (!n) return;
-    this.sel = { p0: 0, p1: n - 1, b0: 0, b1: Math.max(0, Math.ceil(songEnd(this.ed.song) / this.bb()) - 1) };
-    this.paint();
-  }
+// 小節の範囲を人の数え方で（1 から数え、終わりはその小節を含む）。同じ小節なら 1 つだけ
+function barsLabel(from, to, bb) {
+  const a = Math.floor(from / bb + 1e-6) + 1, z = Math.max(a, Math.ceil(to / bb - 1e-6));
+  return a === z ? String(a) : `${a}–${z}`;
 }

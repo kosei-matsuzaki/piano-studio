@@ -19,7 +19,7 @@ skill `frontend-design` があれば**先に読む**。配色・字・構造の�
 | `--renew` | **刷新。**方向から決め直して、全画面に当てる |
 | `--read-only` | 測って報告するだけ。書き換えない |
 
-`index.html` と `src/styles.css`(78KB)、`src/icons.js`(線画 SVG 18 種) が対象。**規定が無いのに画面から直さない** — 直した先が
+`index.html` と `src/styles.css`(78KB)、`src/icons.js`(線画 SVG 24 種) が対象。**規定が無いのに画面から直さない** — 直した先が
 散らばるだけで、次に足す画面もまた散る。
 
 ## 2. いまを測る

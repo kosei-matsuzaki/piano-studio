@@ -54,6 +54,15 @@ class RollEditor {
 
   // いま編集しているブロック。無ければ null（描くものが無い）
   block() { return this.ed.curBlock ? this.ed.curBlock() : null; }
+
+  // 箱の無いパートへ Tab で移ってきたとき、書く前に箱を作る。ロールは頭から描いているので、頭に 1 小節
+  ensureBlock() {
+    const pt = this.ed.curPart();
+    if (!pt || this.block()) return;
+    const b = { id: edNewId(), at: 0, len: edBarBeats(this.ed.song), roll: [] };
+    pt.blocks = [b];
+    this.ed.blockId = b.id;
+  }
   // ブロックの頭（曲の頭からの拍）。目盛りと再生ヘッドはこのぶんずらして読む
   origin() { const b = this.block(); return b ? b.at : 0; }
 
@@ -88,6 +97,7 @@ class RollEditor {
     wrap.appendChild(lane);
     this.el.appendChild(wrap);
     this.gridEl = grid;
+    this.paintLoop();
     // 初回だけ真ん中（C4 あたり）へ寄せる。上端は C8 で、まず使わない高さなので。
     // 呼び出し側がスクロール位置を戻すので、初回かどうかを渡せるようにしておく。
     this.first = !this._scrolled;
@@ -127,10 +137,31 @@ class RollEditor {
       mark.textContent = String(Math.round((b + this.origin()) / bb) + 1);
       ruler.appendChild(mark);
     }
+    this.loopEl = document.createElement("div");
+    this.loopEl.className = "roll-loop";
+    ruler.appendChild(this.loopEl);
     ruler.addEventListener("pointerdown", (e) => {
       this.setAt(this.beatAt(e.clientX - ruler.getBoundingClientRect().left));
     });
     return ruler;
+  }
+
+  // ループの区間を目盛りに出す。見るだけで、引くのは全体の目盛り。
+  // ブロックの外へ続いている側は、端の線を出さない（そこは区間の端ではない）
+  paintLoop() {
+    if (!this.loopEl) return;
+    const ed = this.ed;
+    const lp = (ed.song && ed.song.loop) || ed.loopRange();
+    const org = this.origin(), len = this.beats();
+    const a = lp ? Math.max(0, lp.from - org) : 0, z = lp ? Math.min(len, lp.to - org) : 0;
+    this.loopEl.hidden = !lp || z <= a;
+    if (this.loopEl.hidden) return;
+    this.loopEl.classList.toggle("on", !!(ed.arr && ed.arr.loopOn));
+    this.loopEl.classList.toggle("whole", !ed.song.loop);
+    this.loopEl.classList.toggle("open-l", lp.from < org);
+    this.loopEl.classList.toggle("open-r", lp.to > org + len);
+    this.loopEl.style.left = this.xOf(a) + "px";
+    this.loopEl.style.width = this.xOf(z - a) + "px";
   }
 
   // 黒鍵の段・拍と小節の線・音・キャレット・選択の矩形・再生ヘッド
@@ -221,6 +252,7 @@ class RollEditor {
       this.paint();
     } else {
       this.ed.pushUndo();
+      this.ed.prepareInput();                   // 箱の無いパートなら、ここで作る（置いた音を消さない）
       const n = { midi: this.midiAt(at.y), at: this.beatAt(at.x), dur: this.ed.curBeats || 1 };
       // 置いた長さは覚えて、次に置くときと鍵盤入力の既定にする
       this.rollOf(this.ed.track).push(n);
@@ -325,6 +357,7 @@ class RollEditor {
 
   // 置いた音がブロックからはみ出したら、小節単位で伸ばす。
   // 「置けない」で止めず、置いたぶんだけ箱が育つ（決めた挙動）。
+  // 伸びて同じパートの次の箱に当たったら、ひとつにまとめる（箱は重ねない。中の音はそのまま残す）
   grow() {
     const b = this.block();
     if (!b) return;
@@ -332,6 +365,13 @@ class RollEditor {
     const need = rollEnd(b.roll);
     if (need <= b.len) return;
     b.len = Math.ceil(need / bb) * bb;
+    const pt = this.ed.curPart();
+    const hitOf = () => pt.blocks.find((x) => x !== b && x.at >= b.at && x.at < b.at + b.len - 1e-6);
+    for (let x = hitOf(); x; x = hitOf()) {
+      (x.roll || []).forEach((n) => b.roll.push({ ...n, at: n.at + x.at - b.at }));
+      b.len = Math.max(b.len, x.at + x.len - b.at);
+      pt.blocks = pt.blocks.filter((y) => y !== x);
+    }
   }
 
   // ---- 入力位置 ----
@@ -340,6 +380,7 @@ class RollEditor {
     this.at = Math.max(0, this.snap(beat));
     if (this.caretEl) this.caretEl.style.left = this.xOf(this.at) + "px";
     this.follow(this.at);
+    this.ed.updateStatus();                     // 状態バーの「入力位置」も付いてくる
   }
   moveAt(step) { this.setAt(this.at + step * this.grid); }
 
@@ -361,10 +402,8 @@ class RollEditor {
   // 「指を離す動作」とみなし、直前に安定していた集合へ戻す。
   live(held) {
     if (!held || !held.length) return this.liveEnd();
-    if (!this.rec) {
-      this.ed.pushUndo();
-      this.rec = { at: this.at, dur: this.ed.curBeats || 1, map: new Map(), set: [], t: 0, stable: null };
-    }
+    // 履歴は呼ぶ側（editor.update）が、書き込み先の箱を用意する前に 1 段だけ積む
+    if (!this.rec) this.rec = { at: this.at, dur: this.ed.curBeats || 1, map: new Map(), set: [], t: 0, stable: null };
     const L = this.rec;
     const now = performance.now();
     if (L.set.length && now - L.t >= ED_LIFT_MS) L.stable = L.set;
@@ -429,8 +468,9 @@ class RollEditor {
 
   paste() {
     if (!this.clip.length || !this.ed.song) return;
-    const arr = this.rollOf(this.ed.track);
     this.ed.pushUndo();
+    this.ed.prepareInput();                   // 箱の無いパートなら、ここで作る（貼った音を消さない）
+    const arr = this.rollOf(this.ed.track);
     const put = this.clip.map((n) => ({ ...n, at: this.snap(this.at + n.at) }));
     arr.push(...put);
     this.sel = new Set(put);
