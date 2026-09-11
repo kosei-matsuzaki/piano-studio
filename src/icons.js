@@ -12,6 +12,8 @@ const ICONS = (() => {
   const S = {
     play: '<path d="M8 5.5v13l11-6.5z"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+    // 一時停止。再生ボタンが鳴っている間に名乗る
+    pause: '<rect x="7" y="5.5" width="3.5" height="13" rx="1"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1"/>',
     dice: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.6" cy="8.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.4" cy="15.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none"/>',
     pencil: '<path d="M4 20h4l10-10a2.6 2.6 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M9 6v7M15 6v7"/><path d="M6 15.5h12"/>',

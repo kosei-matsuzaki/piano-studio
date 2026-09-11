@@ -203,7 +203,7 @@ code:
       role: 音楽 Tips の実データ。docs/curriculum.md の写し。ロジックを持たない
       allow: []
     - name: features
-      path: ["src/modes.js", "src/compose.js", "src/editor.js", "src/playback.js", "src/rolledit.js", "src/arrange.js"]
+      path: ["src/modes.js", "src/compose.js", "src/editor.js", "src/playback.js", "src/seekbar.js", "src/rolledit.js", "src/arrange.js"]
       role: 機能ひとまとまり。楽譜エディタ・AI 生成・和音表示と Tips
       # isolate を付けない。compose.js → editor.js の ScoreLibrary 参照は
       # 「生成した曲を楽譜として開く」筋の通った依存で、切ると機能が成立しない
@@ -229,8 +229,8 @@ code:
       # class EditorMode が 1234 行。楽譜の状態機械 1 つで割る切れ目が無く、
       # ライブラリ・旧データ移行・譜面組み立てを出してもクラスだけで 1234 行残るので
       # 1100 には構造上届かない。
-      # いま 1659 行。編集をロールへ移した削りかす（呼ばれない 13 個と置き去りコメント）を
-      # 消し、拍子と曲の終端を roll.js へ出したぶん落ちた。
+      # 2026-09-09 に 1659 行まで落としたが、その後に伸びて上限を超えたまま（2026-09-12 に 1896 行）。
+      # 締め直すか言い直すかは未決。
       # 実測のすぐ上に置いて「これ以上増やさない」ラチェットにする
       # （2300 のような届かない値にすると恒久的に赤で、赤信号を無視する癖がつく）。
       # 判断の経緯は .claude/judgments.yml の file_lines:src/editor.js

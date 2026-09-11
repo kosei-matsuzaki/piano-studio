@@ -26,13 +26,13 @@ node --check src/editor.js
 | 場所 | 中身 |
 |---|---|
 | `index.html` | 画面のマークアップと `<script>` の読み込み順 |
-| `src/` | アプリ本体 16 枚。詳しい対応表は [docs/development.md](docs/development.md) |
+| `src/` | アプリ本体 17 枚。詳しい対応表は [docs/development.md](docs/development.md) |
 | `tools/` | AI 作曲モデルの前処理・学習（Python / PyTorch）。[tools/README.md](tools/README.md) |
 | `docs/` | 開発者向け文書。索引は [docs/README.md](docs/README.md) |
 
 層と依存の向きは `.claude/policy.yml` の `code.layers`。
 `base`(icons, music, roll) → `ui`(selectmenu) / `engine`(piano, neural) / `render`(visuals) /
-`data`(curriculum) → `features`(modes, compose, editor, playback, rolledit, arrange) → `entry`(main) の順で、
+`data`(curriculum) → `features`(modes, compose, editor, playback, seekbar, rolledit, arrange) → `entry`(main) の順で、
 下位から上位は参照しない。
 
 ## 決まりごと

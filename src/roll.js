@@ -86,6 +86,12 @@ function songEnd(song) {
 const ROLL_DYN = { pp: 0.32, p: 0.45, mp: 0.58, mf: 0.7, f: 0.85, ff: 1.0 };
 const ROLL_DYN_DEFAULT = 0.7;                 // 何も書かれていなければ mf
 
+// パートの音量（0〜1）。書いていなければ 1。全体の操作盤のつまみが書き、再生が強さに掛ける
+function partVol(p) {
+  const v = p && p.vol != null ? Number(p.vol) : 1;
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+}
+
 // アーティキュレーションのうち、強さに効くものだけ。長さへの影響は別（下の rollGate）
 const ROLL_ARTIC_VEL = { accent: 1.18, marcato: 1.28, tenuto: 1.0, staccato: 1.0, fermata: 1.0 };
 // 音を実際に鳴らす長さの割合。スタッカートは短く切る

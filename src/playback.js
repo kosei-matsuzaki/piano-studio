@@ -1,7 +1,7 @@
 // playback.js — 曲データを鳴らす。
 //
 // 楽譜のハイライト・鍵盤のヒント・メトロノーム・再生カーソルを、
-// 同じ拍時計に乗せて追従させる。呼ぶのは editor.js の play() だけ
+// 同じ拍時計に乗せて追従させる。始めるのは editor.js の play() だけ（位置を飛ばすのは seekbar.js から）
 // （AI 生成側は piano.playTonesOn を直に叩く別経路）。
 //
 // 鳴らす予定は頭で全部積まず、少し先（PLAY_AHEAD_MS）までを積み足していく。
@@ -13,7 +13,7 @@ const PLAY_AHEAD_MS = 160;   // どこまで先を積んでおくか
 const PLAY_TICK_MS = 40;     // 積み足す間隔。PLAY_AHEAD_MS より十分短くして、途切れさせない
 const PLAY_TAIL_MS = 150;    // 曲の終わりから片付けまでの間（最後の音の立ち上がりを切らない）
 
-// 再生を 1 回始める。返り値は { stop(), setLoop(range), refresh(song, host, range) }。
+// 再生を 1 回始める。返り値は { stop(), setLoop(range), refresh(song, host, range), seek(beat), position() }。
 // opts: { startBeat, loop: {from,to}|null, scrollEl, onBeat(beat|null), onEnd() }
 function playSong(piano, song, host, opts) {
   return new SongPlayer(piano, song, host, opts || {});
@@ -74,18 +74,19 @@ class SongPlayer {
     // 曲の終わりはブロックの箱で測る（全体画面の見た目と同じ）。音がはみ出していればそこまで
     this.endBeat = songEnd(song);
     parts.forEach((p, pi) => {
-      const on = anySolo ? !!(p && p.solo) : !(p && p.mute);
+      // 音量 0 のパートも鳴らさない（強さには下限 0.05 があるので、掛けるだけでは黙らない）
+      const on = (anySolo ? !!(p && p.solo) : !(p && p.mute)) && partVol(p) > 0;
       this.endBeat = Math.max(this.endBeat, this.partEvents(p, pi, on));
     });
     this.events.sort((a, b) => a.pos - b.pos);
   }
 
   // パート 1 つぶんの予定を足し、そのパートの終わり（拍）を返す。鳴らさないパートも長さには数える。
-  // 強さは音符が持つ（強弱記号と vel）。ここでパートに掛けるのは「混ぜ方」だけで、
+  // 強さは音符が持つ（強弱記号と vel）。ここでパートに掛けるのは「混ぜ方」とパートの音量だけで、
   // 先頭のパート＝主旋律をわずかに前へ出す。声部を持つパートは 2 本ぶん流す
   partEvents(p, pi, on) {
     const scored = rollToNotes(partNotes(p));
-    const gain = pi === 0 ? 1 : 0.82;
+    const gain = (pi === 0 ? 1 : 0.82) * partVol(p);
     let end = 0;
     [scored.notes, scored.notes2].forEach((arr, voice) => {
       if (!arr || !arr.length) return;
@@ -194,19 +195,22 @@ class SongPlayer {
 
   // b 拍目から積み直す。時刻がまだ来ていない予定は捨て、来ている予定はそのまま鳴らす
   // （描き直しの間は予定が走れず待たされる。捨てると、その間の音が落ちる）。
-  // carry なら、積んであったところから b までに始まるはずだった音も途中から拾う
-  rebase(b, carry, now) {
+  // carryFrom から b までに始まって、b でまだ鳴っているはずの音は途中から拾う（null なら拾わない）
+  rebase(b, carryFrom, now) {
     this.pending.forEach((due, id) => {
       if (due > now) { clearTimeout(id); this.pending.delete(id); }
     });
     if (this.endTimer) { clearTimeout(this.endTimer); this.endTimer = 0; }
-    this.carryFrom = carry && this.next.b <= b + 1e-6 ? this.next.b : null;
+    this.carryFrom = carryFrom;
     this.done = false;
     this.segs = [{ t: now, b }];
     this.next = { t: now, b };
     this.pump();
     if (!this.raf) this.raf = requestAnimationFrame(this.drawFn);
   }
+
+  // 積んであったところより先へ時計が進んでいたら（描き直しで待たされた）、その間に始まるはずだった音の起点
+  missedFrom(b) { return this.next.b <= b + 1e-6 ? this.next.b : null; }
 
   // 再生カーソル（縦線）。拍時計から毎フレーム読む
   draw() {
@@ -243,13 +247,21 @@ class SongPlayer {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     if (this.opts.onBeat) this.opts.onBeat(null);          // 再生ヘッドを消す（停止でも通る道）
-    Object.keys(this.state).forEach((k) => { this.state[k] = []; });
-    ((this.song && this.song.parts) || []).forEach((_, i) => [0, 1].forEach((v) => playMarks(trackMarks(this.host, i, v), -1)));
-    this.piano.setHints([]);
+    this.unlight();
     if (this.piano.releaseAllVoices) this.piano.releaseAllVoices();   // パート用の音源も止める
     if (this.host && this.host.setPlayCursor) this.host.setPlayCursor(-1);
     if (this.metro) this.metro.bindSong(false);   // フリー刻みに戻す
   }
+
+  // 鍵盤のヒントと楽譜の光りを消す（止めたとき・飛んだとき。残すと、鳴っていない音を指し続ける）
+  unlight() {
+    Object.keys(this.state).forEach((k) => { this.state[k] = []; });
+    ((this.song && this.song.parts) || []).forEach((_, i) => [0, 1].forEach((v) => playMarks(trackMarks(this.host, i, v), -1)));
+    this.piano.setHints([]);
+  }
+
+  // いま鳴らしている拍（一時停止したとき、そこを入力位置にするため）
+  position() { return this.finished ? null : this.beatNow(performance.now()); }
 
   stop() {
     this.pending.forEach((_, id) => clearTimeout(id));
@@ -266,7 +278,18 @@ class SongPlayer {
     const b = this.beatNow(now);
     const lp = this.loop = playLoopOf(r);
     const jump = lp && (b < lp.from - 1e-6 || b >= lp.to - 1e-6);
-    this.rebase(jump ? lp.from : b, !jump, now);
+    this.rebase(jump ? lp.from : b, jump ? null : this.missedFrom(b), now);
+  }
+
+  // 位置を飛ばす（位置のバー・目盛り）。鳴っている音と光りを消し、飛んだ先でまだ鳴っているはずの音から拾う。
+  // ループ中に区間の外を指したときの寄せ方は、呼ぶ側（editor.startBeat）が決める
+  seek(b) {
+    if (this.finished) return;
+    this.pending.forEach((_, id) => clearTimeout(id));
+    this.pending.clear();
+    this.unlight();
+    if (this.piano.releaseAllVoices) this.piano.releaseAllVoices();
+    this.rebase(Math.max(0, b), -Infinity, performance.now());
   }
 
   // 曲が編集されたら、いまの拍から新しい中身で積み直す。楽譜は描き直されているので host も替える。
@@ -280,6 +303,6 @@ class SongPlayer {
     this.scrolledRow = -1;
     if (r !== undefined) this.loop = playLoopOf(r);
     this.build();
-    this.rebase(b, true, now);
+    this.rebase(b, this.missedFrom(b), now);
   }
 }

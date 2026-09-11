@@ -86,7 +86,7 @@
           <span class="rsep" aria-hidden="true"></span>
 
           <button class="rbtn rbtn-play" id="ed-play" type="button" aria-label="再生" title="再生 (Space)"><span data-icon="play" data-icon-size="16"></span></button>
-          <button class="rbtn" id="ed-stop" type="button" aria-label="停止" title="停止 (Space / Esc)"><span data-icon="stop" data-icon-size="16"></span></button>
+          <button class="rbtn" id="ed-stop" type="button" aria-label="停止" title="停止して、鳴らし始めた位置へ戻る (Esc)"><span data-icon="stop" data-icon-size="16"></span></button>
           <button class="rbtn rbtn-loop" id="ed-loop" type="button" aria-pressed="false" aria-label="ループ" title="ループ オン/オフ。全体画面の目盛りをなぞると区間を決められます"><span data-icon="loop" data-icon-size="16"></span><b hidden></b></button>
           <button class="rbtn metro-toggle" id="metro-toggle" type="button" aria-pressed="false" aria-label="メトロノーム" title="メトロノーム オン/オフ（曲のテンポで鳴ります）"><span class="metro-ico" data-icon="metro" data-icon-size="16" aria-hidden="true"></span></button>
 
@@ -97,12 +97,9 @@
 
           <span class="rsep" aria-hidden="true"></span>
 
-          <span class="rwrap" data-pop>
-            <button class="rbtn rbtn-v" id="rb-part" type="button" aria-haspopup="true" aria-expanded="false" title="音を入れるパート"><b>—</b></button>
-            <span class="rpop" role="group" aria-label="入力先">
-              <span class="selbox sm"><span class="selcap">入力先</span><span class="selv"><select id="ed-part-sel"></select></span></span>
-            </span>
-          </span>
+          <!-- 楽譜は曲全体の組み上がり。ブロックからではなくここから開く（もう一度押すと全体へ戻る）。
+               入力先の欄は置かない（書く先はブロックで決まる。鍵盤の音色は下のドック） -->
+          <button class="rbtn" id="ed-score-btn" type="button" aria-pressed="false" title="楽譜で見る（曲全体を組み上げた譜面。もう一度押すと全体へ戻る）"><span data-icon="score" data-icon-size="16"></span></button>
           <span class="rwrap roll-only" data-pop>
             <button class="rbtn rbtn-v" id="rb-grid" type="button" aria-haspopup="true" aria-expanded="false" title="置く音が吸い付く刻み"><b>16分</b></button>
             <span class="rpop" role="group" aria-label="刻み">
@@ -110,12 +107,6 @@
                 <option value="1">4分</option><option value="0.5">8分</option>
                 <option value="0.25" selected>16分</option><option value="0.125">32分</option>
                 <option value="0.3333">3連</option></select></span></span>
-            </span>
-          </span>
-          <span class="rwrap zoom-only" data-pop>
-            <button class="rbtn rbtn-v" id="rb-zoom" type="button" aria-haspopup="true" aria-expanded="false" title="横の倍率"><b>100%</b></button>
-            <span class="rpop" role="group" aria-label="倍率">
-              <span class="stepper stepper-sm"><button class="step-btn" id="ed-zoom-out" type="button" aria-label="縮小"><span data-icon="minus" data-icon-size="14"></span></button><span id="ed-zoom-label">100%</span><button class="step-btn" id="ed-zoom-in" type="button" aria-label="拡大"><span data-icon="plus" data-icon-size="14"></span></button></span>
             </span>
           </span>
           <button class="rbtn" id="ed-chords-btn" type="button" aria-pressed="false" title="コード・進行を置く"><span data-icon="chord" data-icon-size="16"></span></button>
@@ -151,9 +142,18 @@
                 <!-- 基本の画面は「全体」。ロールと楽譜は、全体のブロックから降りていく先。
                      降りたら戻る道が要る（docs/design.md「全体が基本の画面」）。 -->
                 <div class="ed-staff-bar">
-                  <button class="ed-back" id="ed-back" type="button" hidden><span data-icon="chevronLeft" data-icon-size="14" aria-hidden="true"></span>全体へ戻る</button>
+                  <!-- 曲の位置のバー。中身は src/seekbar.js が組む（docs/design.md「曲の位置のバー」）。
+                       行の先頭に置き、この行には画面によって出たり消えたりするものを入れない（バーがずれる） -->
+                  <div class="seek" id="ed-seek"></div>
                   <p class="ed-status" id="ed-status"></p>
                   <span class="ed-hint-keys"></span>
+                </div>
+                <!-- いまどこを開いているか。ロールと楽譜のときだけ、描く面のすぐ上に出る。
+                     左端が全体へ戻る道（Esc でも戻る）。戻る道といまいる場所を同じ所で読む -->
+                <div class="ed-where" id="ed-where" hidden>
+                  <button class="ed-back" id="ed-back" type="button" title="全体へ戻る (Esc)"><span data-icon="chevronLeft" data-icon-size="14" aria-hidden="true"></span>全体</button>
+                  <span class="ed-where-sep" data-icon="chevronRight" data-icon-size="12" aria-hidden="true"></span>
+                  <span class="ed-where-t" id="ed-where-t"></span>
                 </div>
                 <div class="roll-wrap" id="ed-roll"></div>
                 <div class="arr-wrap" id="ed-arrange" hidden></div>
@@ -174,8 +174,8 @@
       <div class="np-degrees" id="free-degrees" aria-hidden="true"></div>
       <div class="np-staff" id="free-staff"></div>
     </div>
-      <!-- 鍵盤の操作は「オクターブ」と「キー」だけ。
-         音色は選んでいるパートの楽器に従うので選ばせない。
+      <!-- 鍵盤の操作は「オクターブ」「キー」「音色」。音色の既定は入れる先のパートの楽器で、
+         試し弾きで別の楽器を鳴らしたいときだけ選ぶ（上の列に入力先の欄は置かない）。
          メトロノームは曲のテンポで鳴るものなので、上のトランスポートへ移した。 -->
     <div class="toolbar">
       <div class="kbd-ctl">
@@ -190,6 +190,10 @@
         <span class="ed-label">キー</span>
         <!-- 左端(A キー)がどの音になるか。12音を並べて、押した音がそのまま選択になる。 -->
         <div class="tonic-chips" id="tonic-chips" role="group" aria-label="キー（左端の音）"></div>
+      </div>
+      <div class="kbd-ctl">
+        <span class="ed-label">音色</span>
+        <span class="selbox sm"><span class="selv"><select id="kbd-inst" aria-label="鍵盤の音色"></select></span></span>
       </div>
       <div class="kbd-ctl kbd-ctl-end">
         <span class="piano-status" id="audio-status"></span>
@@ -305,6 +309,7 @@
   <script src="src/rolledit.js"></script>
   <script src="src/arrange.js"></script>
   <script src="src/playback.js"></script>
+  <script src="src/seekbar.js"></script>
   <script src="src/editor.js"></script>
   <script src="src/main.js"></script>
 </body>

@@ -15,6 +15,23 @@ const ROLL_BEAT = 56;             // 1 拍ぶんの幅(px)。ズームで変わ�
 const ROLL_ZOOM = [28, 40, 56, 80, 112];
 const ROLL_EDGE = 7;              // 右端をつかんで長さを変えられる幅(px)
 const ROLL_BLACK = [1, 3, 6, 8, 10];
+const WHEEL_STEP = 40;            // 倍率を 1 段変えるまでに溜めるホイールの量（トラックパッドの細かい量をまとめる）
+
+// Ctrl（Mac は ⌘）＋ホイールで横の倍率を 1 段ずつ変える（ロールと全体で共通。倍率のボタンは置かない）。
+// 指している拍が指の下に残るように、描き直したあとで横へ送る。トラックパッドのつまむ操作も同じ道で届く
+function wheelZoom(view, e) {
+  if (!(e.ctrlKey || e.metaKey) || !view.gridEl) return;
+  e.preventDefault();                                   // ブラウザのページ拡大を奪う
+  view.wheelAcc = (view.wheelAcc || 0) + (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY);   // 行単位（Firefox）は px に直す
+  if (Math.abs(view.wheelAcc) < WHEEL_STEP) return;
+  const d = view.wheelAcc < 0 ? 1 : -1;
+  view.wheelAcc = 0;
+  const g = view.gridEl.getBoundingClientRect();
+  const beat = view.beatOfX(e.clientX - g.left);
+  const origin = g.left + view.el.scrollLeft;           // 横に流していないときの盤面の左端
+  if (!view.setZoom(d)) return;
+  view.el.scrollLeft = Math.max(0, origin + view.xOf(beat) - e.clientX);
+}
 
 class RollEditor {
   constructor(el, ed) {
@@ -28,6 +45,7 @@ class RollEditor {
     this.at = 0;                  // 最後に触った拍。貼り付け先になる
     this.drag = null;
     el.addEventListener("pointerdown", (e) => this.onDown(e));
+    el.addEventListener("wheel", (e) => wheelZoom(this, e), { passive: false });   // Ctrl＋ホイールで倍率
     window.addEventListener("pointermove", (e) => this.onMove(e));
     window.addEventListener("pointerup", () => this.onUp());
   }
@@ -41,6 +59,7 @@ class RollEditor {
   }
   get beatW() { return ROLL_ZOOM[this.zoom]; }
   xOf(beat) { return beat * this.beatW; }
+  beatOfX(x) { return x / this.beatW; }
   yOf(midi) { return (ROLL_HIGH - midi) * ROLL_ROW; }
   snap(beat) { return Math.max(0, Math.round(beat / this.grid) * this.grid); }
   beatAt(x) { return this.snap(x / this.beatW); }
@@ -140,8 +159,11 @@ class RollEditor {
     this.loopEl = document.createElement("div");
     this.loopEl.className = "roll-loop";
     ruler.appendChild(this.loopEl);
+    // 押すとそこへ飛ぶ。止まっていれば入力位置、鳴っていれば再生の位置（位置のバーを押したのと同じ）
     ruler.addEventListener("pointerdown", (e) => {
-      this.setAt(this.beatAt(e.clientX - ruler.getBoundingClientRect().left));
+      const at = this.beatAt(e.clientX - ruler.getBoundingClientRect().left);
+      if (this.ed.seek) this.ed.seek.jump(this.origin() + at);
+      else this.setAt(at);
     });
     return ruler;
   }
@@ -246,8 +268,9 @@ class RollEditor {
       this.drag = { mode, x: at.x, y: at.y, base: this.snapshot() };
     } else if (hit) {
       return;                                   // ほかのパートの音は触らない
-    } else if (e.shiftKey) {
-      // Shift＋空きのドラッグ＝範囲で選ぶ（そのままのドラッグは「置く」なので分ける）
+    } else if (!e.shiftKey) {
+      // 空きをなぞる＝範囲で選ぶ（押しただけなら選択が外れる）。音を置くのは Shift＋押す。
+      // 押すたびに音が増えると、選択を外そうと空きを押す手癖で音が置かれてしまう
       this.drag = { mode: "band", x: at.x, y: at.y };
       this.sel = new Set();
       this.paint();
@@ -341,11 +364,13 @@ class RollEditor {
   }
 
   // ---- 表示の倍率と刻み ----
+  // 1 段ずつ（Ctrl＋ホイール、wheelZoom）。変わったら true
   setZoom(d) {
     const z = Math.max(0, Math.min(ROLL_ZOOM.length - 1, this.zoom + d));
-    if (z === this.zoom) return;
+    if (z === this.zoom) return false;
     this.zoom = z;
-    this.ed.render();
+    this.ed.renderRoll();
+    return true;
   }
   setGrid(g) { this.grid = g > 0 ? g : 0.25; }
 
@@ -379,9 +404,10 @@ class RollEditor {
   // 鍵盤・コード・進行は、ここへ置かれて長さぶん進む。
   setAt(beat) {
     this.at = Math.max(0, this.snap(beat));
+    this.ed.resumeAt = null;                    // 入力位置を動かしたら、一時停止した続きの位置よりこちらが勝つ
     if (this.caretEl) this.caretEl.style.left = this.xOf(this.at) + "px";
     this.follow(this.at);
-    this.ed.updateStatus();                     // 状態バーの「入力位置」も付いてくる
+    this.ed.updateStatus();                     // 位置のバーも付いてくる
   }
   moveAt(step) { this.setAt(this.at + step * this.grid); }
 

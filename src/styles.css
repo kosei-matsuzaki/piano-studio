@@ -617,37 +617,41 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   border-right: 1px solid var(--border);
 }
 .arr-namepad { height: var(--arr-ruler); border-bottom: 1px solid var(--border); }
-.arr-names select:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: -2px; }
-/* パートの操作盤。1 行で完結させる（別の画面へ設定を探しに行かせない） */
+/* パートの操作盤。行は読むためのもので、押すとメニュー（名前・楽器・削除）、上下へつかむと並べ替え */
 .arr-name {
   height: var(--arr-lane);
   display: flex; flex-direction: column; justify-content: center; gap: 4px;
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--border-soft);
+  cursor: pointer;
+  touch-action: none;
 }
+.arr-name:hover { background: var(--surface-hover); }
 .arr-name.cur { background: var(--surface-inset); box-shadow: inset 2px 0 0 var(--accent); }
 /* 鳴らさないパートは、名前も音の印も引く（消さない。そこに在ることは見えていてよい） */
 .arr-name.off { opacity: 0.45; }
-.arr-name-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-/* 名前はその場で直せる。入力欄に見せず、押したときだけ枠が出る */
-.arr-name-t {
-  min-width: 0; width: 100%;
-  padding: 1px 3px;
-  background: none; border: 1px solid transparent; border-radius: var(--radius-xs);
-  color: var(--text); font-family: inherit; font-size: var(--fs-xs); font-weight: 700;
-  text-overflow: ellipsis;
+/* つかんで並べ替えている行。浮かせず、面と枠で示す（UI は浮かせない） */
+.arr-name.dragging { position: relative; z-index: 1; background: var(--surface-2); outline: 1px solid var(--border-strong); cursor: grabbing; }
+/* 落とす先。行の境目に線を引く */
+.arr-name-drop { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--accent-deep); pointer-events: none; }
+.arr-name-drop[hidden] { display: none; }
+.arr-name-head { display: flex; flex-direction: column; min-width: 0; }
+/* 名前は 1 行に収める（全部はメニューと title で読める）。楽器は名前の添え物なので小さく引く */
+.arr-name-t { font-size: var(--fs-xs); font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arr-name-i { font-size: var(--fs-micro); color: var(--muted); white-space: nowrap; }
+.arr-name-tools { display: flex; align-items: center; gap: 4px; }
+/* 音量。細い溝とつまみ（進捗バーと同じ作り）。つまみは値を持つだけなので、ランプにしない */
+.arr-vol {
+  flex: 1 1 auto; min-width: 0; height: 16px; margin: 0 0 0 4px;
+  appearance: none; -webkit-appearance: none; background: none; cursor: pointer;
 }
-.arr-name-t:hover { border-color: var(--border); }
-.arr-name-t:focus { background: var(--surface-1); border-color: var(--accent-deep); outline: none; }
-.arr-name-head > .selbox { width: 100%; }
-/* 楽器は名前の添え物なので、字は小さく色は引く。箱は .selbox.quiet が持つ */
-.arr-name-head .selbox select {
-  color: var(--muted-2); font-size: var(--fs-micro); font-weight: 500;
-  padding-left: 3px;
-}
-.arr-name-head .selbox:hover select { color: var(--text); }
-.arr-name-tools { display: flex; align-items: center; gap: 2px; }
-.arr-tool-sp { flex: 1; }
+.arr-vol::-webkit-slider-runnable-track { height: 4px; background: var(--surface-inset); border-radius: 999px; }
+.arr-vol::-moz-range-track { height: 4px; background: var(--surface-inset); border-radius: 999px; }
+.arr-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 999px; background: var(--muted); }
+.arr-vol::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 999px; background: var(--muted); }
+.arr-vol:hover::-webkit-slider-thumb { background: var(--text); }
+.arr-vol:hover::-moz-range-thumb { background: var(--text); }
+.arr-vol:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 1px; }
 .arr-tool {
   width: 20px; height: 18px;
   display: grid; place-items: center;
@@ -663,7 +667,6 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 /* 鳴らす・鳴らさないは「値が入っている」の規則。ソロだけランプで、いちばん強い指示だと示す */
 .arr-tool.m.on { color: var(--accent-deep); background: var(--accent-soft); border-color: var(--accent-deep); }
 .arr-tool.s.on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
-.arr-tool.del:hover { color: var(--danger); background: var(--danger-soft); }
 /* パートを足す。楽器を選んでから足すので、勝手に決まらない */
 .arr-add { padding: 8px 8px 10px 12px; }
 /* 縦に積む。横に並べると 188px の列では楽器名が字の途中で切れる（「エレクトリックピ…」）。
@@ -824,7 +827,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
    値はすべてトークンから引くので、テーマを替えれば向きごと入れ替わる
    （暗い地では高い音ほど明るく、明るい地では高い音ほど濃い）。
    JS が渡すのは「どのパートか」と「どのくらい高いか」だけ。 */
-.roll-note, .arr-note, .arr-block {
+.roll-note, .arr-note, .arr-block, .ed-where-sw {
   --h: var(--part-h-1);
   --t: 0.5;
   --note-c: hsl(var(--h) var(--part-s) calc(var(--part-l-lo) + (var(--part-l-hi) - var(--part-l-lo)) * var(--t)));
@@ -858,7 +861,7 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   pointer-events: none;
 }
 
-/* 範囲で選ぶときの枠（Shift＋空きのドラッグ）。そのままのドラッグは「置く」なので分けている */
+/* 範囲で選ぶときの枠（空きのドラッグ）。音を置くのは Shift＋押すなので分けている */
 .roll-band {
   position: absolute;
   border: 1px solid var(--accent-deep);
@@ -961,13 +964,28 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 
 /* 全体へ戻る。ロールと楽譜は全体から降りた先なので、必ず戻り道を出す */
 .ed-back {
-  display: inline-flex; align-items: center; gap: 5px;
-  height: var(--ctl-h-sm); padding: 0 11px;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: var(--ctl-h-sm); padding: 0 12px 0 8px;
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px;
-  color: var(--muted);
-  font-family: var(--font-legend); font-size: 13px; letter-spacing: 0.3px;
+  color: var(--text);
+  font-family: var(--font-legend); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.3px;
   cursor: pointer;
 }
+/* いまどこを開いているか。ロールと楽譜のときだけ、描く面のすぐ上に出る。
+   左端が全体へ戻る道で、その横にパートの色・名前・ブロックの小節（楽譜は「曲全体」）。
+   戻る道といまいる場所を同じ所で読む（docs/design.md「全体が基本の画面」） */
+.ed-where { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; margin: 0 0 8px; min-width: 0; }
+.ed-where[hidden] { display: none; }
+.ed-where-sep { display: inline-flex; color: var(--muted-2); }
+.ed-where-t {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  color: var(--muted); font-size: var(--fs-sm); font-feature-settings: var(--num); white-space: nowrap;
+}
+.ed-where-t b { color: var(--text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+/* ロールと楽譜では、操作の手引きもこの帯の右端に置く（位置のバーの行を 2 段にしない） */
+.ed-where .ed-hint-keys { margin-left: auto; }
+/* パートの色。全体の箱と同じ色相で、どのパートを開いているかを色でも言う（音と同じく四角） */
+.ed-where-sw { flex: none; width: 12px; height: 12px; background: var(--note-c); }
 .ed-back:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
 .ed-back[hidden] { display: none; }
 
@@ -993,11 +1011,25 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
 .arr-goto-item svg { grid-row: span 2; color: var(--muted); }
 .arr-goto-t { font-size: var(--fs-xs); font-weight: 700; }
 .arr-goto-s { grid-column: 2; font-size: var(--fs-micro); color: var(--muted-2); font-feature-settings: var(--num); }
-/* 行き先（編集・楽譜）と、このブロックへの操作（ループ・複製・消す）を分ける */
+/* 編集と、このブロックへの操作（複製・消す）を分ける。パートのメニューでは名前・楽器と削除を分ける */
 .arr-goto-sep { height: 1px; margin: 4px 0; background: var(--border-soft); }
 /* 消すは触るまで赤くしない（docs/design.md「ボタン」の危険） */
 .arr-goto-item.danger:hover { color: var(--danger); background: var(--danger-soft); }
 .arr-goto-item.danger:hover svg { color: var(--danger); }
+.arr-goto-item[disabled] { opacity: 0.35; cursor: default; }
+.arr-goto-item[disabled]:hover, .arr-goto-item.danger[disabled]:hover { background: none; color: var(--text); }
+.arr-goto-item.danger[disabled]:hover svg { color: var(--muted); }
+/* パートのメニュー。名前と楽器はその場で直す（別の画面へ行かせない） */
+.arr-partmenu { min-width: 208px; }
+.arr-pm-field { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: 8px; padding: 4px 8px; }
+.arr-pm-k { font-size: var(--fs-micro); font-weight: 700; color: var(--muted); }
+.arr-pm-name {
+  min-width: 0; height: var(--ctl-h-sm); padding: 0 8px;
+  background: var(--surface-inset); border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
+  color: var(--text); font-family: inherit; font-size: var(--fs-xs);
+}
+.arr-pm-name:focus { outline: none; border-color: var(--accent-deep); }
+.arr-pm-field .selbox { width: 100%; }
 
 /* ループ区間。目盛りの上に帯で出す。オフのときは引いてあることだけ示す。
    全体の目盛りでは端をつかんで伸び縮み、中をつかんで動かす。ロールの目盛りでは見るだけ */
@@ -1069,7 +1101,6 @@ body.lib-hidden #lib-toggle .pane-ico.b { display: grid; }
   font-family: var(--font-legend); font-size: var(--fs-micro); letter-spacing: 0.5px;
   color: var(--muted-2); white-space: nowrap;
 }
-#ed-part-sel { min-width: 96px; }
 
 /* ===== 浮かせるパネル（選択中の音符 / いま鳴っている和音）=====
    常設の枠を持たない。出す理由があるときだけ出て、説明している相手の隣に付く。
@@ -1368,14 +1399,6 @@ body[data-mode="learn"] .stage,
 .selbox.sm > .selcap { padding: 0 8px; }
 .selbox.sm > .selv::after { right: 9px; }
 .selbox.lg select { height: var(--ctl-h-lg); font-size: var(--fs-md); }
-/* 静かなセレクト。面と枠は触れるまで出さない。
-   読むものの中に置くセレクト（パート名の下の楽器）はこれ。値であることは矢印だけで足り、
-   箱まで常に出すと、その列が「設定の並び」に見えてしまう。 */
-.selbox.quiet { background: none; border-color: transparent; }
-.selbox.quiet:hover { background: var(--surface-inset); border-color: var(--border); }
-/* 高さは 3 段に乗せない。これは操作の的ではなく字の行で、隣の入力欄と行の高さをそろえる。
-   的の大きさが要らないのは、すぐ横に同じ幅の的（M / S / ↑ / ↓ / ✕）が並んでいるため。 */
-.selbox.quiet select { height: auto; padding-top: 2px; padding-bottom: 2px; }
 
 /* ===== セレクトの一覧 =====
    行は「箱」ではなく、楽譜の段と同じで左右いっぱいに走る。角丸を付けて内側に浮かせ、
@@ -1978,10 +2001,62 @@ input.ed-song-title:focus { background: var(--surface-1); border-color: var(--ac
 .ed-staff-bar .ed-part-add-btn { flex: none; }
 #ed-status { flex: 0 1 auto; margin: 0; min-width: 0; }
 .ed-status { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
-.ed-stat { display: inline-flex; align-items: baseline; gap: 6px; }
-.ed-stat-k { font-size: var(--fs-xs); font-weight: 700; color: var(--muted-2); }
-.ed-stat-v { font-size: var(--fs-sm); font-weight: 700; color: var(--text); font-feature-settings: var(--num); }
-.ed-stat-caret .ed-stat-v { color: var(--accent); }
+
+/* ===== 曲の位置のバー =====
+   曲全体の中で、いまどこを鳴らしているか（止まっていれば次にどこから鳴るか）。押す・つかむとそこへ飛ぶ。
+   溝は進捗バーと同じ作り（窪んだ面・丸薬形）。ランプの色で点くのは位置の線とループだけ
+   （docs/design.md「曲の位置のバー」）。 */
+/* 幅は画面で変えない（伸びない、狭いときだけ縮む）。押す場所を覚えられるように、どの画面でも同じ所に同じ長さ */
+.seek { display: flex; align-items: center; gap: 8px; flex: 0 1 640px; min-width: 0; }
+.seek[hidden] { display: none; }
+.seek-pos, .seek-len {
+  flex: none;
+  font-size: var(--fs-xs); font-weight: 700;
+  font-feature-settings: var(--num);
+  white-space: nowrap;
+}
+.seek-pos { min-width: 80px; color: var(--text); }
+.seek-len { color: var(--muted); }
+.seek-track { position: relative; flex: 1 1 auto; min-width: 120px; height: 24px; cursor: pointer; touch-action: none; }
+.seek-track:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 1px; border-radius: var(--radius-xs); }
+/* 溝とつまみは上下の真ん中へ。寸法を足し引きしてずらさない */
+.seek-groove {
+  position: absolute; left: 0; right: 0; top: 50%; height: 8px;
+  transform: translateY(-50%);
+  background: var(--surface-inset);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.seek-segs, .seek-seg, .seek-fill { position: absolute; top: 0; bottom: 0; }
+.seek-segs { left: 0; right: 0; }
+/* ブロックのある場所。どこが空いているかが読める */
+.seek-seg { background: var(--border-strong); }
+/* 鳴らし終えたところ。過ぎたところは「いま」ではないので、ランプにしない */
+.seek-fill { left: 0; background: color-mix(in srgb, var(--text) 20%, transparent); }
+/* ループの区間。目盛りの帯と同じ規則（オンでランプの端、区間なしの曲全体は端の線なし） */
+.seek-loop {
+  position: absolute; top: 4px; bottom: 4px;
+  background: var(--surface-hover);
+  border-left: 2px solid var(--muted-2);
+  border-right: 2px solid var(--muted-2);
+  pointer-events: none;
+}
+.seek-loop.on { background: var(--accent-soft); border-left-color: var(--accent); border-right-color: var(--accent); }
+.seek-loop.whole { border-color: transparent; }
+/* ロールで開いているブロック */
+.seek-win { position: absolute; top: 0; bottom: 0; border: 1px solid var(--muted); border-radius: var(--radius-xs); pointer-events: none; }
+.seek-loop[hidden], .seek-win[hidden] { display: none; }
+/* 位置のつまみ。線ではなく丸い点にして、つかめるものに見せる（丸薬形はつまみに許している）。
+   止まっていれば次に鳴らし始める位置（入力位置と同じ --accent）、鳴っていればプレイヘッド（--ink-cursor） */
+.seek-head {
+  position: absolute; top: 50%;
+  width: 12px; height: 12px;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+  border-radius: 999px;
+  pointer-events: none;
+}
+.seek-head.play { background: var(--ink-cursor); }
 
 /* 自由演奏：参考楽譜 */
 #fs-song { max-width: 260px; }

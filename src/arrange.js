@@ -36,24 +36,27 @@ class ArrangeView {
     el.addEventListener("pointerdown", (e) => this.onDown(e));
     el.addEventListener("dblclick", (e) => this.onDouble(e));
     el.addEventListener("contextmenu", (e) => this.onContext(e));
+    el.addEventListener("wheel", (e) => wheelZoom(this, e), { passive: false });   // Ctrl＋ホイールで倍率
     window.addEventListener("pointermove", (e) => this.onMove(e));
     window.addEventListener("pointerup", (e) => this.onUp(e));
     window.addEventListener("pointercancel", () => this.cancelDrag());
   }
 
   get barW() { return ARR_ZOOM[this.zoom]; }
-  // 倍率は 1 段ずつ。姉妹の RollEditor.setZoom と同じ引数の意味にしておく
-  // （editor.js の倍率ボタンが、どちらの画面にも同じ呼び方で届く）。
+  // 倍率は 1 段ずつ（Ctrl＋ホイール。rolledit.js の wheelZoom が姉妹の RollEditor と同じ呼び方で呼ぶ）。
+  // 変わったら true
   setZoom(d) {
     const z = Math.max(0, Math.min(ARR_ZOOM.length - 1, this.zoom + d));
-    if (z === this.zoom) return;
+    if (z === this.zoom) return false;
     this.zoom = z;
-    this.ed.render();
+    this.ed.renderArrange();
+    return true;
   }
 
   bb() { return edBarBeats(this.ed.song); }
   parts() { return (this.ed.song && this.ed.song.parts) || []; }
   xOf(beat) { return (beat / this.bb()) * this.barW; }
+  beatOfX(x) { return (x / this.barW) * this.bb(); }
 
   bars() {
     const bb = this.bb();
@@ -114,9 +117,8 @@ class ArrangeView {
   }
 
   // 左はパートの操作盤。横に流れても残る（sticky）。
-  // ここが「縦にパートが並んでいるのに何もできない」場所だったので、
-  // 名前・楽器・並べ替え・削除・ミュート/ソロを全部ここで完結させる。
-  // 楽譜画面の札を 2 回クリックしないと設定に辿り着けない、という導線をやめる。
+  // 行は読むためのもので、常に出すのは鳴らす/鳴らさない（M / S）と音量だけ。
+  // 名前・楽器・削除は行を押して出すメニューに、並べ替えは行を上下へつかんで動かす操作に置く。
   namesOf(parts) {
     const names = document.createElement("div");
     names.className = "arr-names";
@@ -129,9 +131,14 @@ class ArrangeView {
       n.className = "arr-name" + (i === this.ed.track ? " cur" : "")
         + ((anySolo ? !pt.solo : pt.mute) ? " off" : "");
       n.appendChild(this.nameHead(pt, i));
-      n.appendChild(this.nameTools(pt, i, parts.length));
+      n.appendChild(this.nameTools(pt, i));
+      n.addEventListener("pointerdown", (e) => this.partDown(e, i, n));
       names.appendChild(n);
     });
+    this.dropEl = document.createElement("div");       // 並べ替えで落とす先の線
+    this.dropEl.className = "arr-name-drop";
+    this.dropEl.hidden = true;
+    names.appendChild(this.dropEl);
     const add = document.createElement("div");
     add.className = "arr-add";
     add.appendChild(this.addRow());
@@ -139,58 +146,62 @@ class ArrangeView {
     return names;
   }
 
-  // 名前と楽器。名前はその場で直せる（別の画面へ行かせない）。
-  // どちらも触れるまで枠を出さない。操作盤は「設定の画面」ではないので、
-  // 箱が常に並んでいると、読むものより操作するものが多い列に見える。
+  // 名前と楽器。読むための字で、箱は出さない（設定の箱が常に並ぶと、読むものより操作するものが多い列に見える）
   nameHead(pt, i) {
     const head = document.createElement("div");
     head.className = "arr-name-head";
-    const nm = document.createElement("input");
+    head.title = "押すと名前・楽器・削除。上下へつかんで動かすと並べ替え";
+    const nm = document.createElement("span");
     nm.className = "arr-name-t";
-    nm.value = pt.name || "パート " + (i + 1);
-    nm.maxLength = 24;
-    nm.title = "パート名";
-    nm.addEventListener("focus", () => this.ed.setTrack(i));
-    nm.addEventListener("change", () => this.ed.setPartProp(i, "name", nm.value));
-    const inst = document.createElement("select");
+    nm.textContent = pt.name || "パート " + (i + 1);
+    const inst = document.createElement("span");
     inst.className = "arr-name-i";
-    inst.title = "楽器";
-    PART_INSTRUMENTS.forEach((k) => {
-      const o = document.createElement("option");
-      o.value = k; o.textContent = instLabel(k);
-      inst.appendChild(o);
-    });
-    inst.value = pt.inst;
-    inst.addEventListener("change", () => this.ed.setPartProp(i, "inst", inst.value));
+    inst.textContent = instLabel(pt.inst);
     head.appendChild(nm);
-    head.appendChild(selBox(inst, "sm quiet"));
+    head.appendChild(inst);
     return head;
   }
 
-  // 鳴らす/鳴らさない と 並べ替え・削除
-  nameTools(pt, i, count) {
+  // 鳴らす/鳴らさない と 音量。音量は曲を聴きながら何度も触るので、メニューの奥に入れない。
+  // 曲へ書くのは指を離したとき（動かすたびに書くと、そのたびに楽譜まで組み直す）
+  nameTools(pt, i) {
     const row = document.createElement("div");
     row.className = "arr-name-tools";
-    const btn = (cls, label, title, on, fn, disabled) => {
+    const btn = (cls, label, title, on, fn) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "arr-tool " + cls + (on ? " on" : "");
       b.textContent = label;
       b.title = title;
-      b.disabled = !!disabled;
       b.setAttribute("aria-pressed", on ? "true" : "false");
       b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
       return b;
     };
     row.appendChild(btn("m", "M", "このパートを鳴らさない", pt.mute, () => this.ed.togglePartSound(i, "mute")));
     row.appendChild(btn("s", "S", "このパートだけ鳴らす", pt.solo, () => this.ed.togglePartSound(i, "solo")));
-    const sp = document.createElement("span");
-    sp.className = "arr-tool-sp";
-    row.appendChild(sp);
-    row.appendChild(btn("mv", "↑", "1つ上へ", false, () => this.ed.movePart(i, -1), i === 0));
-    row.appendChild(btn("mv", "↓", "1つ下へ", false, () => this.ed.movePart(i, 1), i === count - 1));
-    row.appendChild(btn("del", "✕", "このパートを削除", false, () => this.ed.removePart(i), count <= 1));
+    const vol = document.createElement("input");
+    vol.type = "range"; vol.min = "0"; vol.max = "100"; vol.step = "1";
+    vol.className = "arr-vol";
+    vol.value = String(Math.round(partVol(pt) * 100));
+    const say = () => { vol.title = `音量 ${vol.value}%`; };
+    say();
+    vol.setAttribute("aria-label", (pt.name || "パート") + " の音量");
+    vol.addEventListener("input", say);
+    vol.addEventListener("change", () => this.ed.setPartProp(i, "vol", Number(vol.value) / 100));
+    row.appendChild(vol);
     return row;
+  }
+
+  // 楽器のセレクト（パートを足す行と、パートのメニュー）
+  instSelect(value) {
+    const sel = document.createElement("select");
+    PART_INSTRUMENTS.forEach((k) => {
+      const o = document.createElement("option");
+      o.value = k; o.textContent = instLabel(k);
+      sel.appendChild(o);
+    });
+    sel.value = value;
+    return sel;
   }
 
   // パートを足す。楽器を選んでから足す（勝手に決めない）。
@@ -199,16 +210,10 @@ class ArrangeView {
   addRow() {
     const row = document.createElement("div");
     row.className = "arr-add-row";
-    const sel = document.createElement("select");
+    const used = new Set(this.parts().map((p) => p.inst));
+    const sel = this.instSelect(PART_INSTRUMENTS.find((k) => !used.has(k)) || "piano");
     sel.className = "arr-add-inst";
     sel.title = "足すパートの楽器";
-    PART_INSTRUMENTS.forEach((k) => {
-      const o = document.createElement("option");
-      o.value = k; o.textContent = instLabel(k);
-      sel.appendChild(o);
-    });
-    const used = new Set(this.parts().map((p) => p.inst));
-    sel.value = PART_INSTRUMENTS.find((k) => !used.has(k)) || "piano";
     const b = document.createElement("button");
     b.type = "button";
     b.className = "arr-add-btn";
@@ -262,8 +267,11 @@ class ArrangeView {
       if (!rd) return;
       const d = rd;
       rd = null;
+      // 押しただけ ＝ その小節の頭へ飛ぶ。鳴っていれば再生も（位置のバーを押したのと同じ）
+      const at = Math.floor(d.beat0 / bb) * bb;
       if (d.range) this.setLoopRange(d.range.from, d.range.to);
-      else this.setAt(Math.floor(d.beat0 / bb) * bb);        // 押しただけ ＝ その小節の頭へ
+      else if (this.ed.seek) this.ed.seek.jump(at);
+      else this.setAt(at);
     });
     ruler.addEventListener("pointercancel", () => { rd = null; this.paintLoop(); });
     ruler.addEventListener("pointerleave", () => { if (!rd) delete ruler.dataset.spot; });
@@ -406,7 +414,7 @@ class ArrangeView {
       return;
     }
     const id = box.dataset.block;
-    // Shift は選び足す／外すだけ。行き先は出さない（足すたびにメニューが開くと、続けて選べない）
+    // Shift は選び足す／外すだけ。メニューは出さない（足すたびにメニューが開くと、続けて選べない）
     if (e.shiftKey) {
       if (this.selBlocks.has(id)) this.selBlocks.delete(id); else this.selBlocks.add(id);
       this.paintSel();
@@ -414,6 +422,7 @@ class ArrangeView {
     }
     if (!this.selBlocks.has(id)) this.selBlocks = new Set([id]);
     this.paintSel();
+    this.pickTrack(Number(box.dataset.part));         // 押したブロックのパートが、鍵盤で入れる先になる
     const r = box.getBoundingClientRect();
     const els = new Map();
     this.gridEl.querySelectorAll(".arr-block").forEach((el) => els.set(el.dataset.block, el));
@@ -429,6 +438,7 @@ class ArrangeView {
   }
 
   onMove(e) {
+    if (this.partDrag) { this.dragPart(e); return; }
     const d = this.drag;
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < ARR_SLOP) return;
@@ -469,11 +479,12 @@ class ArrangeView {
   }
 
   onUp(e) {
+    if (this.partDrag) { this.endPartDrag(e); return; }
     const d = this.drag;
     this.drag = null;
     if (!d) return;
     if (d.mode === "make") { this.endMake(d); return; }
-    // 押しただけ ＝ 行き先と、このブロックへの操作を出す
+    // 押しただけ ＝ メニュー（編集と、このブロックへの操作）を出す
     if (!d.moved) { if (d.mode === "move" && e) this.openGoTo(e, d.part, d.id); return; }
     this.commitDrag(d);
   }
@@ -515,6 +526,7 @@ class ArrangeView {
 
   // タッチがキャンセルされたら、掴んでいたものを放す（曲には書いていないので、描き直せば元どおり）
   cancelDrag() {
+    if (this.partDrag) { this.partDrag = null; this.ed.renderArrange(); return; }
     if (!this.drag) return;
     const moved = this.drag.moved;
     this.drag = null;
@@ -523,7 +535,7 @@ class ArrangeView {
     if (moved) this.ed.render();
   }
 
-  // ダブルクリック。ブロックならその中を開く（行き先を選ぶ手間を省く）。空きなら 1 小節の箱を作る
+  // ダブルクリック。ブロックならその中を開く（メニューを経る手間を省く）。空きなら 1 小節の箱を作る
   onDouble(e) {
     if (!this.gridEl || !this.gridEl.contains(e.target)) return;
     const box = e.target.closest && e.target.closest(".arr-block");
@@ -533,7 +545,7 @@ class ArrangeView {
     if (!this.collides(c.p, c.b * bb, bb, [])) this.ed.addBlock(c.p, c.b * bb, bb);
   }
 
-  // 右クリック。ブロックなら行き先と操作を出す（ブラウザのメニューを出さない）
+  // 右クリック。ブロックならメニューを出す（ブラウザのメニューを出さない）
   onContext(e) {
     if (!this.gridEl || !this.gridEl.contains(e.target)) return;
     const box = e.target.closest && e.target.closest(".arr-block");
@@ -567,38 +579,45 @@ class ArrangeView {
     return { b0, b1 };
   }
 
-  // 行き先と、このブロックへの操作。行き先はロール（そのパートを編集する）と楽譜（組み上がりを見る）。
+  // ブロックのメニュー。編集（ロールへ降りる）と、このブロックへの操作（複製・消す）。
   // 押した場所のすぐ隣に出す — 何について聞かれているのかが位置で分かる。
-  // 操作（ループ・複製・消す）もここに置くのは、キー操作を知らなくても届くようにするため
+  // 操作もここに置くのは、キー操作を知らなくても届くようにするため。
+  // 楽譜は曲全体を見るもの（丸ボタン）、ループは時間の操作（目盛り）なので、ここには置かない
   openGoTo(e, partIndex, blockId) {
-    this.closeGoTo();
-    const pop = document.createElement("div");
-    pop.className = "arr-goto";
+    const pop = this.popAt(e, "arr-goto");
     const name = (this.parts()[partIndex] || {}).name || "このパート";
     const picked = this.picked();
-    const span = this.spanOf(picked);
     const many = picked.length > 1 ? `選んだ ${picked.length} 個を` : "";
     const item = (...a) => pop.appendChild(this.gotoItem(...a));
     item("pencil", "編集", name + " のこのブロックを開く", () => this.ed.openBlock(partIndex, blockId));
-    item("score", "楽譜で見る", "組み上がった譜面", () => this.ed.setView("score"));
-    const sep = document.createElement("div");
-    sep.className = "arr-goto-sep";
-    pop.appendChild(sep);
-    item("loop", "ここをループ", barsLabel(span.from, span.to, this.bb()) + " 小節を繰り返す",
-      () => this.setLoopRange(span.from, span.to));
+    pop.appendChild(this.sepEl());
     item("copy", many + "右に複製", "Ctrl+D", () => this.duplicate());
     item("trash", many + "消す", "Delete", () => this.removeSel(), "danger");
+  }
+
+  // 押した場所のすぐ隣に出す浮き窓（ブロックとパートのメニュー）。外を押したら閉じる。
+  // 次のクリックで拾う（いま起きているクリックでは閉じない）。セレクトの一覧は body に出るので、外に数えない
+  popAt(e, cls) {
+    this.closeGoTo();
+    const pop = document.createElement("div");
+    pop.className = cls;
     const box = this.el.getBoundingClientRect();
     pop.style.left = Math.max(4, e.clientX - box.left + this.el.scrollLeft + 6) + "px";
     pop.style.top = Math.max(4, e.clientY - box.top + this.el.scrollTop + 6) + "px";
     this.el.appendChild(pop);
     this.gotoEl = pop;
-    // 外を押したら閉じる。次のクリックで拾う（いま起きているクリックでは閉じない）
     setTimeout(() => {
       if (this.gotoEl !== pop) return;
-      this._closeGoTo = (ev) => { if (!pop.contains(ev.target)) this.closeGoTo(); };
+      this._closeGoTo = (ev) => { if (!pop.contains(ev.target) && !ev.target.closest(".selmenu")) this.closeGoTo(); };
       window.addEventListener("pointerdown", this._closeGoTo, true);
     }, 0);
+    return pop;
+  }
+
+  sepEl() {
+    const s = document.createElement("div");
+    s.className = "arr-goto-sep";
+    return s;
   }
 
   gotoItem(icon, label, sub, fn, cls) {
@@ -619,7 +638,105 @@ class ArrangeView {
 
   closeGoTo() {
     if (this._closeGoTo) { window.removeEventListener("pointerdown", this._closeGoTo, true); this._closeGoTo = null; }
-    if (this.gotoEl) { this.gotoEl.remove(); this.gotoEl = null; }
+    const pop = this.gotoEl;
+    if (!pop) return;
+    this.gotoEl = null;
+    if (pop.contains(document.activeElement)) document.activeElement.blur();   // 打ちかけの名前を捨てない
+    pop.remove();
+  }
+
+  // ---- パートの行 ----
+  // 押したら入力先をそのパートにしてメニューを出す。上下へつかんで動かしたら並べ替え
+  partDown(e, i, row) {
+    if (e.button !== 0 || e.target.closest("button, input, select")) return;
+    const rects = [...this.el.querySelectorAll(".arr-name")].map((r) => r.getBoundingClientRect());
+    this.partDrag = { i, row, y0: e.clientY, moved: false, to: i, rects };
+  }
+
+  // つかんだ行を指に付けて動かし、落とす先に線を出す。つかんだ行は浮かせず枠で示す（UI は浮かせない）
+  dragPart(e) {
+    const d = this.partDrag;
+    const dy = e.clientY - d.y0;
+    if (!d.moved && Math.abs(dy) < ARR_SLOP) return;
+    if (!d.moved) { d.moved = true; d.row.classList.add("dragging"); this.closeGoTo(); }
+    d.row.style.transform = `translateY(${dy}px)`;
+    // 行き先。半行ぶん動かせば 1 段移る（行は同じ高さなので、動かした距離を行の高さで割る）。
+    // 指が隣の行の中ほどを越えるまで待つと、行を丸ごと重ねても並べ替わらない
+    const h = d.rects[0].height;
+    d.to = Math.max(0, Math.min(d.rects.length - 1, d.i + Math.round(dy / h)));
+    const top = this.dropEl.parentElement.getBoundingClientRect().top;
+    const r = d.rects[d.to];
+    this.dropEl.hidden = d.to === d.i;
+    this.dropEl.style.top = (d.to > d.i ? r.bottom : r.top) - top + "px";
+  }
+
+  endPartDrag(e) {
+    const d = this.partDrag;
+    this.partDrag = null;
+    if (!d.moved) { this.pickTrack(d.i); this.openPartMenu(e, d.i, true); return; }
+    if (d.to !== d.i) this.ed.movePart(d.i, d.to - d.i);
+    else this.ed.renderArrange();
+  }
+
+  // 入力先（鍵盤で入れる先）をそのパートにする。描き直さずに、行とレーンの印だけ替える
+  pickTrack(i) {
+    if (this.ed.track !== i) this.ed.setTrack(i);
+    this.el.querySelectorAll(".arr-name").forEach((r, k) => r.classList.toggle("cur", k === i));
+    this.el.querySelectorAll(".arr-lane").forEach((r, k) => r.classList.toggle("cur", k === i));
+  }
+
+  // パートのメニュー。名前と楽器はその場で直し、削除もここ（ブロックのメニューと同じ出方）。
+  // 名前は描き直さずに行の字だけ替える（描き直すとメニューが外れ、そのとき押していた物にも届かない）。
+  // 楽器を替えたら描き直して、同じ場所に開き直す。at は押した場所（clientX / clientY）
+  openPartMenu(at, i, focusName) {
+    const pt = this.parts()[i];
+    if (!pt) return;
+    this.pmAt = { clientX: at.clientX, clientY: at.clientY };
+    const pop = this.popAt(this.pmAt, "arr-goto arr-partmenu");
+    const nm = document.createElement("input");
+    nm.className = "arr-pm-name";
+    nm.value = pt.name || "";
+    nm.maxLength = 24;
+    nm.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();                  // 画面全体の Esc（停止・入力位置を頭へ）へは渡さない
+      if (ev.key === "Escape") { nm.value = pt.name || ""; this.closeGoTo(); } else nm.blur();
+    });
+    nm.addEventListener("change", () => this.renamePart(i, nm.value));
+    const inst = this.instSelect(pt.inst);
+    inst.addEventListener("change", () => {
+      this.ed.setPartProp(i, "inst", inst.value);
+      this.openPartMenu(this.pmAt, i, false);
+    });
+    pop.appendChild(this.pmField("名前", nm));
+    pop.appendChild(this.pmField("楽器", selBox(inst, "sm")));
+    pop.appendChild(this.sepEl());
+    const last = this.parts().length <= 1;
+    const del = this.gotoItem("trash", "このパートを削除", last ? "最後の 1 つは消せません" : "中のブロックも消えます（Ctrl+Z で戻せる）",
+      () => this.ed.removePart(i), "danger");
+    del.disabled = last;
+    pop.appendChild(del);
+    if (focusName) { nm.focus(); nm.select(); }
+  }
+
+  // 名前だけ直す。描き直さずに行の字を差し替える
+  renamePart(i, name) {
+    this.ed.setPartProp(i, "name", name, false);
+    const pt = this.parts()[i], row = this.el.querySelectorAll(".arr-name")[i];
+    const t = row && row.querySelector(".arr-name-t");
+    if (pt && t) t.textContent = pt.name;
+  }
+
+  pmField(label, control) {
+    const row = document.createElement("label");
+    row.className = "arr-pm-field";
+    const k = document.createElement("span");
+    k.className = "arr-pm-k";
+    k.textContent = label;
+    row.appendChild(k);
+    row.appendChild(control);
+    return row;
   }
 
   // なぞって作っている範囲の枠
@@ -660,7 +777,7 @@ class ArrangeView {
     return end > 0 ? { from: 0, to: end } : null;
   }
 
-  // 区間を引く・動かす・伸ばす（目盛り、ブロックの「ここをループ」）。
+  // 区間を引く・動かす・伸ばす（目盛り。時間の操作は目盛りに集め、ブロックのメニューには置かない）。
   // 引いたら自動でオン ＝ 引いたのに鳴らない、を作らない。
   // Ctrl+Z に積むのは区間が変わったときだけ（同じ区間でオンにするのは、ボタンを押したのと同じ）
   setLoopRange(fromBeat, toBeat) {
@@ -694,6 +811,7 @@ class ArrangeView {
     this.refreshLoopBtn();
     if (ed.onArrange()) this.paintLoop();
     if (ed.onRoll()) ed.roll.paintLoop();
+    if (ed.seek) ed.seek.update();
     if (ed.playCtl) ed.playCtl.setLoop(this.loopRange());
   }
 
