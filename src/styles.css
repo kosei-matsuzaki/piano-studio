@@ -1645,19 +1645,10 @@ body[data-mode="learn"] .stage,
 .staff-label.solfege { fill: var(--ink-solfege); font-weight: 700; font-size: 13.5px; }
 .staff-bracket-line { fill: none; stroke: var(--ink-mark-line); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .staff-bracket-text { text-anchor: middle; font-size: 12.5px; font-weight: 700; fill: var(--ink-mark); }
-/* いま鳴っている音の印。ロール・全体の再生ヘッドと同じ「いま」の色（ランプ）にする。
-   紙の上なので、面ではなく淡い塗りで示す */
+/* いま鳴っている音の印（AI 生成・音楽Tips・和音表示の楽譜）。ロール・全体の再生ヘッドと同じ「いま」の色（ランプ）にする。
+   紙の上なので、面ではなく淡い塗りで示す。楽譜エディタは見るだけなので、この枠を作らない */
 .staff-note-hl { fill: var(--accent); fill-opacity: 0.38; opacity: 0; transition: opacity var(--dur-base) ease; }
 .staff-note-hl.on { opacity: 1; }
-.staff-host.editable .staff-note-hl { pointer-events: all; cursor: pointer; }
-.staff-host.editable .staff-note-hl:hover { opacity: 0.45; }
-.staff-note-hl.sel {
-  opacity: 1 !important;
-  fill: var(--pick);
-  fill-opacity: 0.42;
-  stroke: var(--pick);
-  stroke-width: 1.5;
-}
 .staff-barline { stroke: var(--ink); stroke-width: 1.2; }
 .staff-dyn { font-family: var(--font-score); font-style: italic; font-weight: 700; font-size: 15px; fill: var(--ink-dyn); }
 .staff-expr { font-family: var(--font-score); font-style: italic; font-size: 13px; fill: var(--ink-2); }

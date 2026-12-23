@@ -261,6 +261,7 @@ function splitMeasures(entries, barBeats) {
 //   barBeats:4         … この拍数ごとに小節線を引く。
 //   measuresPerRow:n   … 段（システム）あたりの小節数の上限。
 //   ottava:bool        … 加線 3 本以上の音が続くところを 8va / 8vb で書く（楽譜エディタ。Tips は書いたとおりの高さ）。
+//   marks:false        … 音符のハイライト枠を作らない（楽譜エディタ。見るだけの楽譜で、再生位置はカーソルの縦線が言う）。
 //   fitWidth:px        … 描画に使える幅（scale を掛ける前のユーザー座標）。密な小節で
 //                        縮小してつぶれないよう、この幅に収まる小節数まで自動で段を分ける。
 //   ※ SVG の表示寸法は CSS（.staff-host svg { max-width:100%; height:auto }）が
@@ -860,9 +861,9 @@ function renderStaff(noteSpecs, opts) {
         });
       }
 
-      // ハイライト枠。休符にも枠を付ける（再生位置の表示・楽譜エディタでの選択用）。
-      // 小節先頭の枠は _measureMark に控える。
-      if (svg) {
+      // ハイライト枠。休符にも枠を付ける（再生位置の表示用。AI 生成と音楽Tips が使う）。
+      // 小節先頭の枠は _measureMark に控える。楽譜エディタは marks:false で作らない
+      if (svg && opts.marks !== false) {
         rowNotes.forEach(({ sn, e, measure }) => {
           let rect;
           if (e.rest || !e.names.length) {
@@ -881,7 +882,7 @@ function renderStaff(noteSpecs, opts) {
 
       // 伴奏の各段のハイライト枠。その段の下線（ト音記号=di30 / ヘ音記号=di18）を基準に配置。
       // 休符も対象。
-      if (svg) lowers.forEach((L) => {
+      if (svg && opts.marks !== false) lowers.forEach((L) => {
         const botY = L.stave.getYForLine(4);
         const yOfL = (di) => botY - (di - L.def.botDi) * 5;
         L.rowNotes.forEach(({ sn, e }) => {

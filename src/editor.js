@@ -407,6 +407,7 @@ function renderSongStaff(song, fitWidth) {
     // 詰めるぶん 1 段に多く入る。拍数の少ない拍子はさらに多く
     measuresPerRow: bb <= 3 ? 10 : 8,
     ottava: true,                         // 高すぎる・低すぎる音は 8va / 8vb でまとめる（五線から飛び出させない）
+    marks: false,                         // 音符のハイライト枠は出さない（見るだけの楽譜。再生位置はカーソルの縦線が言う）
     fitWidth: w,
     clef: staves[0].clef,
     staveNames: staves.map((s) => s.name),
@@ -975,7 +976,6 @@ class EditorMode {
     this.refreshChordRootMarks();   // ダイアトニックチップを現在のキーに追従
     if (!this.song) { this.stopPlay(); this.renderRoll(); this.updateStatus(); return; }
     const host = renderSongStaff(this.song, this.staffEl.clientWidth || 700);
-    host.classList.add("editable");
     this.host = host;
     this.staffEl.appendChild(host);
     this.setStaffScroll(prevScroll);   // 直前のスクロール位置を復元（アニメーションなし）
