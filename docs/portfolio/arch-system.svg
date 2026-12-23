@@ -1,56 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 624" width="360" height="624" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 748" width="360" height="748" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',sans-serif">
 <title>Piano Studio のシステム構成</title>
-<defs><marker id="piano-studio-arch-system-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="d-head" d="M0,0.5 L7.5,4 L0,7.5 z" fill="#9aa2b0"/></marker></defs>
-<rect class="d-bg" width="360" height="624" fill="#0f1116"/>
-<rect class="d-frame" x="8" y="112" width="344" height="98" fill="#0a0b0e" stroke="#232733"/>
-<text class="d-frame-label" x="342" y="127" text-anchor="end" font-size="12" fill="#6b7382">開発 PC（学習はここで済ませる）</text>
-<rect class="d-frame" x="8" y="354" width="344" height="152" fill="#0a0b0e" stroke="#232733"/>
-<text class="d-frame-label" x="342" y="369" text-anchor="end" font-size="12" fill="#6b7382">ブラウザの中</text>
-<text class="d-tier" x="10" y="22" font-size="12" fill="#6b7382">公開データセット</text>
-<rect class="d-ext" x="10.0" y="30" width="340" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
-<text class="d-name-ext" x="21.0" y="49" font-size="13" fill="#9aa2b0">9 データセット</text>
-<text class="d-sub" x="21.0" y="66" font-size="12" fill="#9aa2b0">POP909 ほか</text>
-<line class="d-line" x1="60" y1="81" x2="60" y2="107" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-system-ah)"/>
-<text class="d-flow" x="72" y="98.0" font-size="12" fill="#9aa2b0">MIDI・コード注釈</text>
-<text class="d-tier" x="20" y="146" font-size="12" fill="#6b7382">前処理・学習（Python）</text>
-<rect class="d-box" x="20.0" y="154" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
-<text class="d-name" x="31.0" y="173" font-size="13" fill="#e9ecf1">prepare_*.py</text>
-<text class="d-sub" x="31.0" y="190" font-size="12" fill="#9aa2b0">共通のコーパスへ変換</text>
-<rect class="d-box" x="184.0" y="154" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
-<text class="d-name" x="195.0" y="173" font-size="13" fill="#e9ecf1">PyTorch</text>
-<text class="d-sub" x="195.0" y="190" font-size="12" fill="#9aa2b0">Transformer・LSTM</text>
-<line class="d-line" x1="60" y1="221" x2="60" y2="247" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-system-ah)"/>
-<text class="d-flow" x="72" y="238.0" font-size="12" fill="#9aa2b0">学習済みの重み</text>
-<text class="d-tier" x="10" y="264" font-size="12" fill="#6b7382">配布物（静的ファイル）</text>
-<rect class="d-box" x="10.0" y="272" width="166.0" height="46" fill="#151820" stroke="#363c4b"/>
-<text class="d-name" x="21.0" y="291" font-size="13" fill="#e9ecf1">index.html</text>
-<text class="d-sub" x="21.0" y="308" font-size="12" fill="#9aa2b0">開くだけで起動</text>
-<rect class="d-box" x="184.0" y="272" width="166.0" height="46" fill="#151820" stroke="#363c4b"/>
-<text class="d-name" x="195.0" y="291" font-size="13" fill="#e9ecf1">model.js</text>
-<text class="d-sub" x="195.0" y="308" font-size="12" fill="#9aa2b0">重み 12MB</text>
-<line class="d-line" x1="60" y1="323" x2="60" y2="349" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-system-ah)"/>
-<text class="d-flow" x="72" y="340.0" font-size="12" fill="#9aa2b0">HTML・JS・重み</text>
-<text class="d-tier" x="20" y="388" font-size="12" fill="#6b7382">実行</text>
-<rect class="d-box" x="20.0" y="396" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
-<rect class="d-key" x="20.0" y="396" width="3" height="46" fill="#46e2ce"/>
-<text class="d-name" x="31.0" y="415" font-size="13" fill="#e9ecf1">neural.js</text>
-<text class="d-sub" x="31.0" y="432" font-size="12" fill="#9aa2b0">自作の推論エンジン</text>
-<rect class="d-ext" x="184.0" y="396" width="156.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
-<text class="d-name-ext" x="195.0" y="415" font-size="13" fill="#9aa2b0">Tone.js</text>
-<text class="d-sub" x="195.0" y="432" font-size="12" fill="#9aa2b0">17 の楽器で鳴らす</text>
-<rect class="d-ext" x="20.0" y="450" width="156.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
-<text class="d-name-ext" x="31.0" y="469" font-size="13" fill="#9aa2b0">VexFlow</text>
-<text class="d-sub" x="31.0" y="486" font-size="12" fill="#9aa2b0">五線譜を描く</text>
-<rect class="d-ext" x="184.0" y="450" width="156.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
-<text class="d-name-ext" x="195.0" y="469" font-size="13" fill="#9aa2b0">localStorage</text>
-<text class="d-sub" x="195.0" y="486" font-size="12" fill="#9aa2b0">曲を保存</text>
-<line class="d-line" x1="60" y1="517" x2="60" y2="543" stroke="#9aa2b0" stroke-width="1.25" marker-start="url(#piano-studio-arch-system-ah)"/>
-<text class="d-flow" x="72" y="534.0" font-size="12" fill="#9aa2b0">ライブラリ・音源</text>
-<text class="d-tier" x="10" y="560" font-size="12" fill="#6b7382">CDN（外部）</text>
-<rect class="d-ext" x="10.0" y="568" width="166.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
-<text class="d-name-ext" x="21.0" y="587" font-size="13" fill="#9aa2b0">cdnjs / jsDelivr</text>
-<text class="d-sub" x="21.0" y="604" font-size="12" fill="#9aa2b0">Tone.js・VexFlow</text>
-<rect class="d-ext" x="184.0" y="568" width="166.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
-<text class="d-name-ext" x="195.0" y="587" font-size="13" fill="#9aa2b0">音源サンプル</text>
-<text class="d-sub" x="195.0" y="604" font-size="12" fill="#9aa2b0">Salamander・GM</text>
+<defs><marker id="piano-studio-arch-system-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.5 L7.5,4 L0,7.5 z" fill="#9aa2b0"/></marker></defs>
+<rect class="d-bg" width="360" height="748" fill="#0f1116"/>
+<rect x="6" y="120" width="348" height="128" rx="10" fill="#e9ecf1" fill-opacity="0.035" stroke="#363c4b"/>
+<path transform="translate(15 126) scale(0.625)" d="M5 5h14v10H5zM2.5 19h19l-2-4h-15z" fill="none" stroke="#9aa2b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="36" y="138" font-size="12" font-weight="600" fill="#9aa2b0">開発 PC（学習はここで済ませる）</text>
+<rect x="6" y="402" width="348" height="168" rx="10" fill="#e9ecf1" fill-opacity="0.035" stroke="#363c4b"/>
+<path transform="translate(15 408) scale(0.625)" d="M3 4.5h18v14H3zM3 8.5h18M6 6.5h1M8.5 6.5h1" fill="none" stroke="#9aa2b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="36" y="420" font-size="12" font-weight="600" fill="#9aa2b0">ブラウザの中</text>
+<rect x="6" y="6" width="348" height="78" rx="8" fill="#4fbf87" fill-opacity="0.09" stroke="#4fbf87" stroke-opacity="0.55"/>
+<text x="16" y="21" font-size="12" font-weight="600" fill="#4fbf87">公開データセット</text>
+<rect x="14" y="28" width="332" height="48" rx="6" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<rect x="22" y="37" width="26" height="26" rx="6" fill="#9aa2b0" fill-opacity="0.12"/>
+<path transform="translate(27 42) scale(0.667)" d="M3 4.5h18v15H3zM3 9.5h18M3 14.5h18M9 4.5v15" fill="none" stroke="#9aa2b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="47" font-size="13" font-weight="500" fill="#9aa2b0">9 データセット</text>
+<text x="54" y="64" font-size="12" fill="#9aa2b0">POP909 ほか</text>
+<line x1="180" y1="87" x2="180" y2="117" stroke="#9aa2b0" stroke-width="1.3" marker-end="url(#piano-studio-arch-system-ah)"/>
+<rect x="122.1" y="92" width="115.8" height="20" rx="10" fill="#151820" stroke="#363c4b"/>
+<text x="180" y="106" text-anchor="middle" font-size="12" fill="#9aa2b0">MIDI・コード注釈</text>
+<rect x="14" y="148" width="332" height="92" rx="8" fill="#e39a4b" fill-opacity="0.09" stroke="#e39a4b" stroke-opacity="0.55"/>
+<text x="24" y="163" font-size="12" font-weight="600" fill="#e39a4b">前処理・学習（Python）</text>
+<rect x="22" y="170" width="155" height="62" rx="6" fill="#0a0b0e" stroke="#363c4b"/>
+<rect x="30" y="179" width="26" height="26" rx="6" fill="#e39a4b" fill-opacity="0.18"/>
+<path transform="translate(35 184) scale(0.667)" d="M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z" fill="#3776AB"/>
+<text x="62" y="189" font-size="13" font-weight="500" fill="#e9ecf1">prepare_*.py</text>
+<text x="62" y="206" font-size="12" fill="#9aa2b0">共通の</text>
+<text x="62" y="220" font-size="12" fill="#9aa2b0">コーパスへ変換</text>
+<rect x="183" y="170" width="155" height="62" rx="6" fill="#0a0b0e" stroke="#363c4b"/>
+<rect x="191" y="179" width="26" height="26" rx="6" fill="#e39a4b" fill-opacity="0.18"/>
+<path transform="translate(196 184) scale(0.667)" d="M12.005 0L4.952 7.053a9.865 9.865 0 000 14.022 9.866 9.866 0 0014.022 0c3.984-3.9 3.986-10.205.085-14.023l-1.744 1.743c2.904 2.905 2.904 7.634 0 10.538s-7.634 2.904-10.538 0-2.904-7.634 0-10.538l4.647-4.646.582-.665zm3.568 3.899a1.327 1.327 0 00-1.327 1.327 1.327 1.327 0 001.327 1.328A1.327 1.327 0 0016.9 5.226 1.327 1.327 0 0015.573 3.9z" fill="#EE4C2C"/>
+<text x="223" y="189" font-size="13" font-weight="500" fill="#e9ecf1">PyTorch</text>
+<text x="223" y="206" font-size="12" fill="#9aa2b0">Transformer・</text>
+<text x="223" y="220" font-size="12" fill="#9aa2b0">LSTM</text>
+<line x1="180" y1="255" x2="180" y2="285" stroke="#9aa2b0" stroke-width="1.3" marker-end="url(#piano-studio-arch-system-ah)"/>
+<rect x="130" y="260" width="100" height="20" rx="10" fill="#151820" stroke="#363c4b"/>
+<text x="180" y="274" text-anchor="middle" font-size="12" fill="#9aa2b0">学習済みの重み</text>
+<rect x="6" y="288" width="348" height="78" rx="8" fill="#4fbf87" fill-opacity="0.09" stroke="#4fbf87" stroke-opacity="0.55"/>
+<text x="16" y="303" font-size="12" font-weight="600" fill="#4fbf87">配布物（静的ファイル）</text>
+<rect x="14" y="310" width="163" height="48" rx="6" fill="#0a0b0e" stroke="#363c4b"/>
+<rect x="22" y="319" width="26" height="26" rx="6" fill="#4fbf87" fill-opacity="0.18"/>
+<path transform="translate(27 324) scale(0.667)" d="M6 2.5h8l5 5V21.5H6zM14 2.5v5h5M9 13h7M9 17h5" fill="none" stroke="#4fbf87" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="329" font-size="13" font-weight="500" fill="#e9ecf1">index.html</text>
+<text x="54" y="346" font-size="12" fill="#9aa2b0">開くだけで起動</text>
+<rect x="183" y="310" width="163" height="48" rx="6" fill="#0a0b0e" stroke="#363c4b"/>
+<rect x="191" y="319" width="26" height="26" rx="6" fill="#4fbf87" fill-opacity="0.18"/>
+<path transform="translate(196 324) scale(0.667)" d="M6 2.5h8l5 5V21.5H6zM14 2.5v5h5M9 13h7M9 17h5" fill="none" stroke="#4fbf87" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="223" y="329" font-size="13" font-weight="500" fill="#e9ecf1">model.js</text>
+<text x="223" y="346" font-size="12" fill="#9aa2b0">重み 12MB</text>
+<line x1="180" y1="369" x2="180" y2="399" stroke="#9aa2b0" stroke-width="1.3" marker-end="url(#piano-studio-arch-system-ah)"/>
+<rect x="127.1" y="374" width="105.8" height="20" rx="10" fill="#151820" stroke="#363c4b"/>
+<text x="180" y="388" text-anchor="middle" font-size="12" fill="#9aa2b0">HTML・JS・重み</text>
+<rect x="14" y="430" width="332" height="132" rx="8" fill="#a283f0" fill-opacity="0.09" stroke="#a283f0" stroke-opacity="0.55"/>
+<text x="24" y="445" font-size="12" font-weight="600" fill="#a283f0">実行</text>
+<rect x="22" y="452" width="155" height="48" rx="6" fill="#0a0b0e" stroke="#46e2ce" stroke-width="1.6"/>
+<rect x="30" y="461" width="26" height="26" rx="6" fill="#a283f0" fill-opacity="0.18"/>
+<path transform="translate(35 466) scale(0.667)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#a283f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="471" font-size="13" font-weight="500" fill="#e9ecf1">neural.js</text>
+<text x="62" y="488" font-size="12" fill="#9aa2b0">自作の推論エンジン</text>
+<rect x="183" y="452" width="155" height="48" rx="6" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<rect x="191" y="461" width="26" height="26" rx="6" fill="#9aa2b0" fill-opacity="0.12"/>
+<path transform="translate(196 466) scale(0.667)" d="M4 9h4l5-4v14l-5-4H4zM16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10" fill="none" stroke="#9aa2b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="223" y="471" font-size="13" font-weight="500" fill="#9aa2b0">Tone.js</text>
+<text x="223" y="488" font-size="12" fill="#9aa2b0">17 の楽器で鳴らす</text>
+<rect x="22" y="506" width="155" height="48" rx="6" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<rect x="30" y="515" width="26" height="26" rx="6" fill="#9aa2b0" fill-opacity="0.12"/>
+<path transform="translate(35 520) scale(0.667)" d="M9 18V5.5l11-2.5v12.5M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" fill="none" stroke="#9aa2b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="525" font-size="13" font-weight="500" fill="#9aa2b0">VexFlow</text>
+<text x="62" y="542" font-size="12" fill="#9aa2b0">五線譜を描く</text>
+<rect x="183" y="506" width="155" height="48" rx="6" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<rect x="191" y="515" width="26" height="26" rx="6" fill="#9aa2b0" fill-opacity="0.12"/>
+<path transform="translate(196 520) scale(0.667)" d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" fill="none" stroke="#9aa2b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="223" y="525" font-size="13" font-weight="500" fill="#9aa2b0">localStorage</text>
+<text x="223" y="542" font-size="12" fill="#9aa2b0">曲を保存</text>
+<line x1="180" y1="577" x2="180" y2="607" stroke="#9aa2b0" stroke-width="1.3" marker-start="url(#piano-studio-arch-system-ah)"/>
+<rect x="124" y="582" width="112" height="20" rx="10" fill="#151820" stroke="#363c4b"/>
+<text x="180" y="596" text-anchor="middle" font-size="12" fill="#9aa2b0">ライブラリ・音源</text>
+<rect x="6" y="610" width="348" height="132" rx="8" fill="#8b93a3" fill-opacity="0.09" stroke="#8b93a3" stroke-opacity="0.55"/>
+<text x="16" y="625" font-size="12" font-weight="600" fill="#8b93a3">CDN（外部）</text>
+<rect x="14" y="632" width="332" height="48" rx="6" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<rect x="22" y="641" width="26" height="26" rx="6" fill="#9aa2b0" fill-opacity="0.12"/>
+<path transform="translate(27 646) scale(0.667)" d="M11.851 0L.811 4.02l1.56 14.7L11.85 24l9.6-5.28 1.74-14.76zm.062 4.622a6.668 6.75 0 0 1 2.666.572 12.507 12.507 0 0 0-2.59 1.95c-.045-.02-.092-.031-.138-.045a1.181 1.181 0 0 0-.346-.056c-.071 0-.141.01-.21.021a8.91 8.91 0 0 1-.615-2.318 6.668 6.75 0 0 1 1.171-.122 6.668 6.75 0 0 1 .062-.002zm-1.99.312a9.763 9.763 0 0 0 .69 2.504 1.213 1.213 0 0 0-.328.825 1.202 1.202 0 0 0 .18.63c-.937 1.294-1.656 2.803-1.905 4.31-.01.056-.013.11-.02.166-.282.09-.515.284-.656.54-.987-.333-1.885-.968-2.615-2.022a6.668 6.75 0 0 1-.026-.515 6.668 6.75 0 0 1 4.68-6.438zm5.507.709a6.668 6.75 0 0 1 2.53 2.9c-.377.953-1.049 1.892-1.893 2.727a1.242 1.242 0 0 0-.644-.184 1.243 1.243 0 0 0-.768.27c-.462-.354-.91-.737-1.318-1.168-.333-.35-.637-.73-.921-1.123.19-.215.31-.494.31-.802 0-.212-.061-.41-.159-.586 1.058-1.008 2.112-1.67 2.863-2.034zm-3.925 1.982a.624.624 0 0 1 .346.114.624.624 0 0 1 .292.524.624.624 0 0 1-.292.524.626.626 0 0 1-.346.113.634.634 0 0 1-.638-.637c0-.355.283-.638.638-.638zm-.441 1.771a1.205 1.205 0 0 0 .675.062c.036.05.075.097.112.148a11.438 11.438 0 0 0 .921 1.119 12.103 12.103 0 0 0 1.446 1.277c-.032.11-.054.224-.054.342a1.236 1.236 0 0 0 .066.38 9.91 9.91 0 0 1-2.118 1.042c-.087.029-.173.052-.261.078a7.735 7.735 0 0 1-1.87.332 1.15 1.15 0 0 0-.66-.773c.004-.024.005-.049.01-.073.219-1.333.873-2.73 1.733-3.934zm7.272.19a6.668 6.75 0 0 1 .245 1.786 6.668 6.75 0 0 1-.259 1.856 9.993 9.993 0 0 1-1.666-.63 1.243 1.243 0 0 0-.065-.713 9.434 9.434 0 0 0 1.745-2.3zm-2.913 2.101c.367 0 .657.291.657.658s-.291.657-.657.657c-.367 0-.658-.29-.658-.657s.29-.658.658-.658zm.837 1.59a10.79 10.79 0 0 0 1.802.688 6.668 6.75 0 0 1-6.149 4.157 6.668 6.75 0 0 1-.062-.004 6.668 6.75 0 0 1-.042 0c-.087-.042-.168-.08-.266-.129-.312-.154-.667-.352-.846-.5a3.796 3.796 0 0 1-1.294-2.03c.21-.111.38-.284.487-.495a8.428 8.428 0 0 0 1.96-.306 9.11 9.11 0 0 0 .513-.154 11.083 11.083 0 0 0 2.341-1.13c.205.143.452.23.719.23a1.248 1.248 0 0 0 .837-.328zm-10.707.116a5.761 5.761 0 0 0 2.212 1.298 1.146 1.146 0 0 0 .857.87 4.602 4.602 0 0 0 1.24 2.222 6.668 6.75 0 0 1-4.31-4.39zm3.327.464c.331 0 .595.263.595.596s-.264.595-.595.595a.59.59 0 0 1-.596-.595.591.591 0 0 1 .596-.596z" fill="#E84D3D"/>
+<text x="54" y="651" font-size="13" font-weight="500" fill="#9aa2b0">cdnjs / jsDelivr</text>
+<text x="54" y="668" font-size="12" fill="#9aa2b0">Tone.js・VexFlow</text>
+<rect x="14" y="686" width="332" height="48" rx="6" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<rect x="22" y="695" width="26" height="26" rx="6" fill="#9aa2b0" fill-opacity="0.12"/>
+<path transform="translate(27 700) scale(0.667)" d="M4 9h4l5-4v14l-5-4H4zM16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10" fill="none" stroke="#9aa2b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="705" font-size="13" font-weight="500" fill="#9aa2b0">音源サンプル</text>
+<text x="54" y="722" font-size="12" fill="#9aa2b0">Salamander・GM</text>
 </svg>
