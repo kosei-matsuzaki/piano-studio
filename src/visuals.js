@@ -21,10 +21,10 @@ function diOf(name) {
 }
 
 // 拍数（1拍＝4分音符）→ VexFlow の音価。近い値に丸め、付点も返す。
-//   4=全, 3=付点2分, 2=2分, 1.5=付点4分, 1=4分, 0.75=付点8分, 0.5=8分, 0.25=16分
+//   4=全, 3=付点2分, 2=2分, 1.5=付点4分, 1=4分, 0.75=付点8分, 0.5=8分, 0.375=付点16分, 0.25=16分, 0.125=32分
 const DUR_TABLE = [
   [4, "w", 0], [3, "h", 1], [2, "h", 0], [1.5, "q", 1],
-  [1, "q", 0], [0.75, "8", 1], [0.5, "8", 0], [0.25, "16", 0],
+  [1, "q", 0], [0.75, "8", 1], [0.5, "8", 0], [0.375, "16", 1], [0.25, "16", 0], [0.125, "32", 0],
 ];
 function beatsToDur(beats) {
   const b = beats == null ? 4 : beats;
@@ -33,29 +33,44 @@ function beatsToDur(beats) {
   return { duration: best[1], dots: best[2] };
 }
 
-// 譜面で正確に表せる音価（16分=1スロット単位）。全, 付点2分, 2分, 付点4分, 4分, 付点8分, 8分, 16分。
-const REP_SLOTS = [16, 12, 8, 6, 4, 3, 2, 1];
-// スロット数 n を、表せる音価の並びに貪欲分解（例: 5→[4,1], 13→[12,1]）。
+// 譜面で正確に表せる音価（32分=1スロット単位）。全, 付点2分, 2分, 付点4分, 4分, 付点8分, 8分, 付点16分, 16分, 32分。
+// 16 分までしか持たないと、32 分音符が 16 分に丸められて倍の長さで書かれ、小節の帳尻合わせで後ろの音が削られる
+const SLOT_BEATS = 1 / 8;
+const REP_SLOTS = [32, 24, 16, 12, 8, 6, 4, 3, 2, 1];
+// スロット数 n を、表せる音価の並びに貪欲分解（例: 10→[8,2], 26→[24,2]）。
 function decomposeSlots(n) {
   const out = [];
   let r = Math.max(1, Math.round(n));
   while (r > 0) { let took = 1; for (const s of REP_SLOTS) if (s <= r) { took = s; break; } out.push(took); r -= took; }
   return out;
 }
-// 1小節分のエントリを、表せる音価の並びに整える（合計が barBeats*4 スロットになるよう末尾で調整）。
+
+// 休符の割り方。拍の途中（pos はスロット位置）から始まる休符は、まず次の拍の頭まで
+// 32 分・16 分・8 分で埋め、拍の頭からは長い順に詰める。長い順だけで割ると、32 分ずれた位置に
+// 付点 2 分休符が来て、どこが拍の頭か読めない。拍（4 分）は 8 スロット
+function restPieces(pos, n) {
+  const out = [];
+  let at = pos, r = Math.max(1, Math.round(n));
+  while (r > 0 && at % 8) {
+    const s = [4, 2, 1].find((v) => v <= r && at % v === 0) || 1;
+    out.push(s); at += s; r -= s;
+  }
+  return r > 0 ? out.concat(decomposeSlots(r)) : out;
+}
+// 1小節分のエントリを、表せる音価の並びに整える（合計が barBeats ぶんのスロットになるよう末尾で調整）。
 // 返り値: [{ base:元エントリ, beats, tieStart, tieEnd }]（tie=同じ音符の分割を後でつなぐ）。
 function tileMeasure(measure, barBeats) {
-  // 連符の音符は「書かれる音価」がそのまま表せる値なので、16分グリッドへの分解も
+  // 連符の音符は「書かれる音価」がそのまま表せる値なので、スロットの格子への分解も
   // 小節合計の帳尻合わせもしない（分解すると連符のまとまりが壊れる）。
   const items = measure.map((e) => ({
     e,
     tup: !!e.tup,
-    slots: Math.max(1, Math.round((e.beats == null ? 4 : e.beats) * 4)),
+    slots: Math.max(1, Math.round((e.beats == null ? 4 : e.beats) / SLOT_BEATS)),
   }));
   if (barBeats) {                                            // 小節拍数が決まっているときだけ合計を合わせる
     // 連符ぶんは「鳴る長さ」で数える（書かれる音価の合計は小節より長くなるため）
-    const soundingSlots = (it) => it.tup ? (it.e.beats * it.e.tup.den / it.e.tup.num) * 4 : it.slots;
-    const total = Math.round(barBeats * 4);
+    const soundingSlots = (it) => it.tup ? (it.e.beats * it.e.tup.den / it.e.tup.num) / SLOT_BEATS : it.slots;
+    const total = Math.round(barBeats / SLOT_BEATS);
     let d = total - items.reduce((sum, it) => sum + soundingSlots(it), 0);
     d = Math.round(d);
     for (let i = items.length - 1; i >= 0 && d !== 0; i--) { // 差分を末尾から吸収（1未満にはしない）
@@ -65,10 +80,16 @@ function tileMeasure(measure, barBeats) {
     }
   }
   const out = [];
+  let pos = 0;                                               // 小節の頭からのスロット位置（休符を拍の頭にそろえる）
   items.forEach(({ e, slots, tup }) => {
-    if (tup) { out.push({ base: e, beats: e.beats, tieStart: false, tieEnd: false }); return; }
-    const pieces = decomposeSlots(slots);
-    pieces.forEach((ps, idx) => out.push({ base: e, beats: ps * 0.25, tieStart: idx > 0, tieEnd: idx < pieces.length - 1 }));
+    if (tup) {
+      out.push({ base: e, beats: e.beats, tieStart: false, tieEnd: false });
+      pos += (e.beats * e.tup.den / e.tup.num) / SLOT_BEATS;   // 丸めずに足す（1 つずつ丸めると 3 連符の並びでずれが溜まる）
+      return;
+    }
+    const pieces = e.rest ? restPieces(Math.round(pos), slots) : decomposeSlots(slots);
+    pieces.forEach((ps, idx) => out.push({ base: e, beats: ps * SLOT_BEATS, tieStart: idx > 0, tieEnd: idx < pieces.length - 1 }));
+    pos += slots;
   });
   return out;
 }
