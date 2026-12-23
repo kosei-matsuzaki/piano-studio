@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 624" width="360" height="624" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',sans-serif">
+<title>Piano Studio のシステム構成</title>
+<defs><marker id="piano-studio-arch-system-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="d-head" d="M0,0.5 L7.5,4 L0,7.5 z" fill="#9aa2b0"/></marker></defs>
+<rect class="d-bg" width="360" height="624" fill="#0f1116"/>
+<rect class="d-frame" x="8" y="112" width="344" height="98" fill="#0a0b0e" stroke="#232733"/>
+<text class="d-frame-label" x="342" y="127" text-anchor="end" font-size="12" fill="#6b7382">開発 PC（学習はここで済ませる）</text>
+<rect class="d-frame" x="8" y="354" width="344" height="152" fill="#0a0b0e" stroke="#232733"/>
+<text class="d-frame-label" x="342" y="369" text-anchor="end" font-size="12" fill="#6b7382">ブラウザの中</text>
+<text class="d-tier" x="10" y="22" font-size="12" fill="#6b7382">公開データセット</text>
+<rect class="d-ext" x="10.0" y="30" width="340" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<text class="d-name-ext" x="21.0" y="49" font-size="13" fill="#9aa2b0">9 データセット</text>
+<text class="d-sub" x="21.0" y="66" font-size="12" fill="#9aa2b0">POP909 ほか</text>
+<line class="d-line" x1="60" y1="81" x2="60" y2="107" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-system-ah)"/>
+<text class="d-flow" x="72" y="98.0" font-size="12" fill="#9aa2b0">MIDI・コード注釈</text>
+<text class="d-tier" x="20" y="146" font-size="12" fill="#6b7382">前処理・学習（Python）</text>
+<rect class="d-box" x="20.0" y="154" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="31.0" y="173" font-size="13" fill="#e9ecf1">prepare_*.py</text>
+<text class="d-sub" x="31.0" y="190" font-size="12" fill="#9aa2b0">共通のコーパスへ変換</text>
+<rect class="d-box" x="184.0" y="154" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="195.0" y="173" font-size="13" fill="#e9ecf1">PyTorch</text>
+<text class="d-sub" x="195.0" y="190" font-size="12" fill="#9aa2b0">Transformer・LSTM</text>
+<line class="d-line" x1="60" y1="221" x2="60" y2="247" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-system-ah)"/>
+<text class="d-flow" x="72" y="238.0" font-size="12" fill="#9aa2b0">学習済みの重み</text>
+<text class="d-tier" x="10" y="264" font-size="12" fill="#6b7382">配布物（静的ファイル）</text>
+<rect class="d-box" x="10.0" y="272" width="166.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="21.0" y="291" font-size="13" fill="#e9ecf1">index.html</text>
+<text class="d-sub" x="21.0" y="308" font-size="12" fill="#9aa2b0">開くだけで起動</text>
+<rect class="d-box" x="184.0" y="272" width="166.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="195.0" y="291" font-size="13" fill="#e9ecf1">model.js</text>
+<text class="d-sub" x="195.0" y="308" font-size="12" fill="#9aa2b0">重み 12MB</text>
+<line class="d-line" x1="60" y1="323" x2="60" y2="349" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-system-ah)"/>
+<text class="d-flow" x="72" y="340.0" font-size="12" fill="#9aa2b0">HTML・JS・重み</text>
+<text class="d-tier" x="20" y="388" font-size="12" fill="#6b7382">実行</text>
+<rect class="d-box" x="20.0" y="396" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<rect class="d-key" x="20.0" y="396" width="3" height="46" fill="#46e2ce"/>
+<text class="d-name" x="31.0" y="415" font-size="13" fill="#e9ecf1">neural.js</text>
+<text class="d-sub" x="31.0" y="432" font-size="12" fill="#9aa2b0">自作の推論エンジン</text>
+<rect class="d-ext" x="184.0" y="396" width="156.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<text class="d-name-ext" x="195.0" y="415" font-size="13" fill="#9aa2b0">Tone.js</text>
+<text class="d-sub" x="195.0" y="432" font-size="12" fill="#9aa2b0">17 の楽器で鳴らす</text>
+<rect class="d-ext" x="20.0" y="450" width="156.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<text class="d-name-ext" x="31.0" y="469" font-size="13" fill="#9aa2b0">VexFlow</text>
+<text class="d-sub" x="31.0" y="486" font-size="12" fill="#9aa2b0">五線譜を描く</text>
+<rect class="d-ext" x="184.0" y="450" width="156.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<text class="d-name-ext" x="195.0" y="469" font-size="13" fill="#9aa2b0">localStorage</text>
+<text class="d-sub" x="195.0" y="486" font-size="12" fill="#9aa2b0">曲を保存</text>
+<line class="d-line" x1="60" y1="517" x2="60" y2="543" stroke="#9aa2b0" stroke-width="1.25" marker-start="url(#piano-studio-arch-system-ah)"/>
+<text class="d-flow" x="72" y="534.0" font-size="12" fill="#9aa2b0">ライブラリ・音源</text>
+<text class="d-tier" x="10" y="560" font-size="12" fill="#6b7382">CDN（外部）</text>
+<rect class="d-ext" x="10.0" y="568" width="166.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<text class="d-name-ext" x="21.0" y="587" font-size="13" fill="#9aa2b0">cdnjs / jsDelivr</text>
+<text class="d-sub" x="21.0" y="604" font-size="12" fill="#9aa2b0">Tone.js・VexFlow</text>
+<rect class="d-ext" x="184.0" y="568" width="166.0" height="46" fill="none" stroke="#363c4b" stroke-dasharray="4 3"/>
+<text class="d-name-ext" x="195.0" y="587" font-size="13" fill="#9aa2b0">音源サンプル</text>
+<text class="d-sub" x="195.0" y="604" font-size="12" fill="#9aa2b0">Salamander・GM</text>
+</svg>

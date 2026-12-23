@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 538" width="360" height="538" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',sans-serif">
+<title>Piano Studio のアプリケーション構成</title>
+<defs><marker id="piano-studio-arch-app-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="d-head" d="M0,0.5 L7.5,4 L0,7.5 z" fill="#9aa2b0"/></marker></defs>
+<rect class="d-bg" width="360" height="538" fill="#0f1116"/>
+<rect class="d-frame" x="8" y="10" width="344" height="512" fill="#0a0b0e" stroke="#232733"/>
+<text class="d-frame-label" x="342" y="25" text-anchor="end" font-size="12" fill="#6b7382">ブラウザの中（script の順が依存の順）</text>
+<text class="d-tier" x="20" y="44" font-size="12" fill="#6b7382">入口</text>
+<rect class="d-box" x="20.0" y="52" width="320" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="31.0" y="71" font-size="13" fill="#e9ecf1">main.js</text>
+<text class="d-sub" x="31.0" y="88" font-size="12" fill="#9aa2b0">組み立て・鍵盤の入力</text>
+<line class="d-line" x1="60" y1="103" x2="60" y2="129" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-app-ah)"/>
+<text class="d-flow" x="72" y="120.0" font-size="12" fill="#9aa2b0">初期化・入力</text>
+<text class="d-tier" x="20" y="146" font-size="12" fill="#6b7382">機能</text>
+<rect class="d-box" x="20.0" y="154" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="31.0" y="173" font-size="13" fill="#e9ecf1">editor.js</text>
+<text class="d-sub" x="31.0" y="190" font-size="12" fill="#9aa2b0">曲の保存・パート</text>
+<rect class="d-box" x="184.0" y="154" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="195.0" y="173" font-size="13" fill="#e9ecf1">arrange・rolledit</text>
+<text class="d-sub" x="195.0" y="190" font-size="12" fill="#9aa2b0">全体とロールの編集</text>
+<rect class="d-box" x="20.0" y="208" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="31.0" y="227" font-size="13" fill="#e9ecf1">compose.js</text>
+<text class="d-sub" x="31.0" y="244" font-size="12" fill="#9aa2b0">AI 生成・伴奏づけ</text>
+<rect class="d-box" x="184.0" y="208" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="195.0" y="227" font-size="13" fill="#e9ecf1">playback.js</text>
+<text class="d-sub" x="195.0" y="244" font-size="12" fill="#9aa2b0">先読みして再生</text>
+<line class="d-line" x1="60" y1="259" x2="60" y2="285" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-app-ah)"/>
+<text class="d-flow" x="72" y="276.0" font-size="12" fill="#9aa2b0">発音・描画・生成</text>
+<text class="d-tier" x="20" y="302" font-size="12" fill="#6b7382">エンジン・描画・データ</text>
+<rect class="d-box" x="20.0" y="310" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="31.0" y="329" font-size="13" fill="#e9ecf1">piano.js</text>
+<text class="d-sub" x="31.0" y="346" font-size="12" fill="#9aa2b0">音色と発音</text>
+<rect class="d-box" x="184.0" y="310" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<rect class="d-key" x="184.0" y="310" width="3" height="46" fill="#46e2ce"/>
+<text class="d-name" x="195.0" y="329" font-size="13" fill="#e9ecf1">neural.js</text>
+<text class="d-sub" x="195.0" y="346" font-size="12" fill="#9aa2b0">Transformer / LSTM</text>
+<rect class="d-box" x="20.0" y="364" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="31.0" y="383" font-size="13" fill="#e9ecf1">visuals.js</text>
+<text class="d-sub" x="31.0" y="400" font-size="12" fill="#9aa2b0">五線と 8va/8vb</text>
+<rect class="d-box" x="184.0" y="364" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="195.0" y="383" font-size="13" fill="#e9ecf1">curriculum.js</text>
+<text class="d-sub" x="195.0" y="400" font-size="12" fill="#9aa2b0">Tips 52 パート</text>
+<line class="d-line" x1="60" y1="415" x2="60" y2="441" stroke="#9aa2b0" stroke-width="1.25" marker-end="url(#piano-studio-arch-app-ah)"/>
+<text class="d-flow" x="72" y="432.0" font-size="12" fill="#9aa2b0">音名・コードの定義</text>
+<text class="d-tier" x="20" y="458" font-size="12" fill="#6b7382">基礎</text>
+<rect class="d-box" x="20.0" y="466" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="31.0" y="485" font-size="13" fill="#e9ecf1">music.js</text>
+<text class="d-sub" x="31.0" y="502" font-size="12" fill="#9aa2b0">コード理論と判定</text>
+<rect class="d-box" x="184.0" y="466" width="156.0" height="46" fill="#151820" stroke="#363c4b"/>
+<text class="d-name" x="195.0" y="485" font-size="13" fill="#e9ecf1">roll.js</text>
+<text class="d-sub" x="195.0" y="502" font-size="12" fill="#9aa2b0">ロールを記譜に変換</text>
+</svg>
